@@ -1,0 +1,537 @@
+import { sql } from 'drizzle-orm'
+import {
+  bigint,
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid
+} from 'drizzle-orm/pg-core'
+import type { TenantSettings, FiscalConfig } from '../../shared/types'
+
+/**
+ * Reglas del modelo (ver docs/investigacion/03 §3.1 y §3.4):
+ * - tenant_id en TODAS las tablas, también las hijas.
+ * - Cada tabla padre expone UNIQUE (tenant_id, id) para que las FK hijas sean
+ *   compuestas: es imposible apuntar a una fila de otro tenant.
+ * - Dinero en enteros COP. Nada se borra: se anula con motivo.
+ * - RLS + FORCE se activan en la migración 0001 (SQL a mano).
+ */
+
+export const roleEnum = pgEnum('user_role', ['admin', 'cajero', 'mesero', 'cocina'])
+export const taxCodeEnum = pgEnum('tax_code', ['INC8', 'IVA19', 'EXCL'])
+export const channelEnum = pgEnum('order_channel', ['mesa', 'llevar', 'qr'])
+export const orderStatusEnum = pgEnum('order_status', ['open', 'closed', 'void'])
+export const itemStatusEnum = pgEnum('item_status', [
+  'draft',
+  'sent',
+  'preparing',
+  'ready',
+  'served',
+  'void',
+  'rejected_sold_out'
+])
+export const paymentMethodEnum = pgEnum('payment_method', [
+  'efectivo',
+  'datafono',
+  'nequi',
+  'daviplata',
+  'breb',
+  'transferencia'
+])
+export const cashMovementTypeEnum = pgEnum('cash_movement_type', ['in', 'out'])
+export const fiscalDocTypeEnum = pgEnum('fiscal_doc_type', ['pos_electronico', 'factura', 'nota_ajuste', 'interno'])
+export const tableShapeEnum = pgEnum('table_shape', ['round', 'square', 'rect'])
+
+const tenantId = () => uuid('tenant_id').notNull()
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+
+export const tenants = pgTable('tenants', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  nit: text('nit').notNull(),
+  taxRegime: text('tax_regime').notNull().default('responsable_inc'),
+  fiscalProvider: text('fiscal_provider').notNull().default('simulated'),
+  fiscalConfig: jsonb('fiscal_config').$type<FiscalConfig>().notNull(),
+  settings: jsonb('settings').$type<TenantSettings>().notNull(),
+  createdAt: createdAt()
+})
+
+/** Contadores por tenant (secuencia de eventos, consecutivo fiscal, número de orden). */
+export const counters = pgTable(
+  'counters',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    name: text('name').notNull(),
+    value: bigint('value', { mode: 'number' }).notNull().default(0)
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.name] })]
+)
+
+export const locations = pgTable(
+  'locations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId().references(() => tenants.id),
+    name: text('name').notNull(),
+    address: text('address')
+  },
+  (t) => [unique('locations_tenant_id_uq').on(t.tenantId, t.id)]
+)
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId().references(() => tenants.id),
+    name: text('name').notNull(),
+    role: roleEnum('role').notNull(),
+    pinHash: text('pin_hash').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt()
+  },
+  (t) => [unique('users_tenant_id_uq').on(t.tenantId, t.id)]
+)
+
+export const floors = pgTable(
+  'floors',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    locationId: uuid('location_id').notNull(),
+    name: text('name').notNull(),
+    sort: integer('sort').notNull().default(0)
+  },
+  (t) => [
+    unique('floors_tenant_id_uq').on(t.tenantId, t.id),
+    foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] })
+  ]
+)
+
+export const diningTables = pgTable(
+  'tables',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    floorId: uuid('floor_id').notNull(),
+    label: text('label').notNull(),
+    seats: integer('seats').notNull().default(4),
+    shape: tableShapeEnum('shape').notNull().default('square'),
+    posX: integer('pos_x').notNull().default(0),
+    posY: integer('pos_y').notNull().default(0),
+    parentTableId: uuid('parent_table_id'),
+    qrToken: text('qr_token').notNull(),
+    active: boolean('active').notNull().default(true),
+    sort: integer('sort').notNull().default(0)
+  },
+  (t) => [
+    unique('tables_tenant_id_uq').on(t.tenantId, t.id),
+    unique('tables_tenant_label_uq').on(t.tenantId, t.label),
+    // El token del QR se resuelve sin tenant (ruta pública), por eso es único global.
+    // Es aleatorio de 128 bits: no filtra existencia entre tenants.
+    uniqueIndex('tables_qr_token_uq').on(t.qrToken),
+    foreignKey({ columns: [t.tenantId, t.floorId], foreignColumns: [floors.tenantId, floors.id] }),
+    foreignKey({ columns: [t.tenantId, t.parentTableId], foreignColumns: [t.tenantId, t.id] })
+  ]
+)
+
+export const stations = pgTable(
+  'stations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    locationId: uuid('location_id').notNull(),
+    name: text('name').notNull(),
+    sort: integer('sort').notNull().default(0)
+  },
+  (t) => [
+    unique('stations_tenant_id_uq').on(t.tenantId, t.id),
+    foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] })
+  ]
+)
+
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    sort: integer('sort').notNull().default(0),
+    defaultStationId: uuid('default_station_id'),
+    active: boolean('active').notNull().default(true)
+  },
+  (t) => [
+    unique('categories_tenant_id_uq').on(t.tenantId, t.id),
+    foreignKey({ columns: [t.tenantId, t.defaultStationId], foreignColumns: [stations.tenantId, stations.id] })
+  ]
+)
+
+export const products = pgTable(
+  'products',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    categoryId: uuid('category_id').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    allergens: text('allergens').array().notNull().default(sql`'{}'::text[]`),
+    price: integer('price').notNull(),
+    taxCode: taxCodeEnum('tax_code').notNull().default('INC8'),
+    stationId: uuid('station_id').notNull(),
+    imageUrl: text('image_url'),
+    sort: integer('sort').notNull().default(0),
+    sku: text('sku'),
+    /** false = retirado de la carta (no es "agotado") */
+    isAvailable: boolean('is_available').notNull().default(true),
+    /** Agotado manual hasta esta hora (inicio del día siguiente, hora local del tenant) */
+    soldOutUntil: timestamp('sold_out_until', { withTimezone: true }),
+    /** Porciones contadas ("platos del día"); null = sin contador. En 0 queda agotado */
+    portionsLeft: integer('portions_left'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    unique('products_tenant_id_uq').on(t.tenantId, t.id),
+    index('products_tenant_category_idx').on(t.tenantId, t.categoryId),
+    foreignKey({ columns: [t.tenantId, t.categoryId], foreignColumns: [categories.tenantId, categories.id] }),
+    foreignKey({ columns: [t.tenantId, t.stationId], foreignColumns: [stations.tenantId, stations.id] })
+  ]
+)
+
+export const modifierGroups = pgTable(
+  'modifier_groups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    name: text('name').notNull(),
+    minSelect: integer('min_select').notNull().default(0),
+    maxSelect: integer('max_select').notNull().default(1),
+    sort: integer('sort').notNull().default(0),
+    active: boolean('active').notNull().default(true)
+  },
+  (t) => [unique('modifier_groups_tenant_id_uq').on(t.tenantId, t.id)]
+)
+
+export const modifiers = pgTable(
+  'modifiers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    groupId: uuid('group_id').notNull(),
+    name: text('name').notNull(),
+    priceDelta: integer('price_delta').notNull().default(0),
+    sort: integer('sort').notNull().default(0),
+    active: boolean('active').notNull().default(true)
+  },
+  (t) => [
+    unique('modifiers_tenant_id_uq').on(t.tenantId, t.id),
+    foreignKey({ columns: [t.tenantId, t.groupId], foreignColumns: [modifierGroups.tenantId, modifierGroups.id] })
+  ]
+)
+
+export const productModifierGroups = pgTable(
+  'product_modifier_groups',
+  {
+    tenantId: tenantId(),
+    productId: uuid('product_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    sort: integer('sort').notNull().default(0)
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.productId, t.groupId] }),
+    foreignKey({ columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] }),
+    foreignKey({ columns: [t.tenantId, t.groupId], foreignColumns: [modifierGroups.tenantId, modifierGroups.id] })
+  ]
+)
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    locationId: uuid('location_id').notNull(),
+    /** Número corto visible en la comanda (consecutivo por tenant) */
+    number: integer('number').notNull(),
+    tableId: uuid('table_id'),
+    channel: channelEnum('channel').notNull(),
+    status: orderStatusEnum('status').notNull().default('open'),
+    guests: integer('guests'),
+    notes: text('notes'),
+    version: integer('version').notNull().default(1),
+    openedBy: uuid('opened_by').notNull(),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    billRequestedAt: timestamp('bill_requested_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    voidedBy: uuid('voided_by'),
+    voidReason: text('void_reason')
+  },
+  (t) => [
+    unique('orders_tenant_id_uq').on(t.tenantId, t.id),
+    unique('orders_tenant_number_uq').on(t.tenantId, t.number),
+    index('orders_tenant_status_idx').on(t.tenantId, t.status),
+    index('orders_tenant_closed_idx').on(t.tenantId, t.closedAt),
+    // Una mesa tiene a lo sumo una orden abierta
+    uniqueIndex('orders_one_open_per_table_uq')
+      .on(t.tenantId, t.tableId)
+      .where(sql`status = 'open' and table_id is not null`),
+    foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }),
+    foreignKey({ columns: [t.tenantId, t.tableId], foreignColumns: [diningTables.tenantId, diningTables.id] }),
+    foreignKey({ columns: [t.tenantId, t.openedBy], foreignColumns: [users.tenantId, users.id] }),
+    foreignKey({ columns: [t.tenantId, t.voidedBy], foreignColumns: [users.tenantId, users.id] })
+  ]
+)
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    orderId: uuid('order_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    nameSnapshot: text('name_snapshot').notNull(),
+    /** Precio unitario del producto al momento de pedir (sin modificadores) */
+    unitPriceSnapshot: integer('unit_price_snapshot').notNull(),
+    qty: integer('qty').notNull(),
+    taxCodeSnapshot: taxCodeEnum('tax_code_snapshot').notNull(),
+    /** Tarifa en puntos básicos: 800 = 8 % */
+    taxRateBps: integer('tax_rate_bps').notNull(),
+    /** (unitario + modificadores) × cantidad, impuesto incluido */
+    lineTotal: integer('line_total').notNull(),
+    /** Impuesto contenido en line_total */
+    taxAmount: integer('tax_amount').notNull(),
+    notes: text('notes'),
+    course: integer('course').notNull().default(1),
+    seat: integer('seat'),
+    /** Curso retenido: cocina no lo prepara hasta que lo "disparen" */
+    held: boolean('held').notNull().default(false),
+    status: itemStatusEnum('status').notNull().default('draft'),
+    stationId: uuid('station_id').notNull(),
+    /** Agrupa los ítems enviados juntos: es el "ticket" de cocina */
+    sendBatchId: uuid('send_batch_id'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    firedAt: timestamp('fired_at', { withTimezone: true }),
+    preparingAt: timestamp('preparing_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    servedAt: timestamp('served_at', { withTimezone: true }),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    voidedBy: uuid('voided_by'),
+    voidReason: text('void_reason')
+  },
+  (t) => [
+    unique('order_items_tenant_id_uq').on(t.tenantId, t.id),
+    index('order_items_tenant_order_idx').on(t.tenantId, t.orderId),
+    index('order_items_tenant_station_status_idx').on(t.tenantId, t.stationId, t.status),
+    foreignKey({ columns: [t.tenantId, t.orderId], foreignColumns: [orders.tenantId, orders.id] }),
+    foreignKey({ columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] }),
+    foreignKey({ columns: [t.tenantId, t.stationId], foreignColumns: [stations.tenantId, stations.id] }),
+    foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] }),
+    foreignKey({ columns: [t.tenantId, t.voidedBy], foreignColumns: [users.tenantId, users.id] })
+  ]
+)
+
+export const orderItemModifiers = pgTable(
+  'order_item_modifiers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    orderItemId: uuid('order_item_id').notNull(),
+    modifierId: uuid('modifier_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    groupNameSnapshot: text('group_name_snapshot').notNull(),
+    nameSnapshot: text('name_snapshot').notNull(),
+    priceDeltaSnapshot: integer('price_delta_snapshot').notNull()
+  },
+  (t) => [
+    index('order_item_modifiers_item_idx').on(t.tenantId, t.orderItemId),
+    foreignKey({ columns: [t.tenantId, t.orderItemId], foreignColumns: [orderItems.tenantId, orderItems.id] }),
+    foreignKey({ columns: [t.tenantId, t.modifierId], foreignColumns: [modifiers.tenantId, modifiers.id] }),
+    foreignKey({ columns: [t.tenantId, t.groupId], foreignColumns: [modifierGroups.tenantId, modifierGroups.id] })
+  ]
+)
+
+/** Feed de tiempo real y auditoría. seq es monotónico por tenant y sin huecos. */
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    orderId: uuid('order_id'),
+    type: text('type').notNull(),
+    channels: text('channels').array().notNull(),
+    /** Solo IDs y estados: nunca datos personales */
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    actorId: uuid('actor_id'),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.seq] })]
+)
+
+export const cashSessions = pgTable(
+  'cash_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    locationId: uuid('location_id').notNull(),
+    openedBy: uuid('opened_by').notNull(),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    openingFloat: integer('opening_float').notNull(),
+    closedBy: uuid('closed_by'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    countedCash: integer('counted_cash'),
+    expectedCash: integer('expected_cash'),
+    difference: integer('difference'),
+    notes: text('notes')
+  },
+  (t) => [
+    unique('cash_sessions_tenant_id_uq').on(t.tenantId, t.id),
+    // Un solo turno abierto por sede
+    uniqueIndex('cash_sessions_one_open_uq').on(t.tenantId, t.locationId).where(sql`closed_at is null`),
+    foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }),
+    foreignKey({ columns: [t.tenantId, t.openedBy], foreignColumns: [users.tenantId, users.id] }),
+    foreignKey({ columns: [t.tenantId, t.closedBy], foreignColumns: [users.tenantId, users.id] })
+  ]
+)
+
+export const cashMovements = pgTable(
+  'cash_movements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    cashSessionId: uuid('cash_session_id').notNull(),
+    type: cashMovementTypeEnum('type').notNull(),
+    amount: integer('amount').notNull(),
+    reason: text('reason').notNull(),
+    actorId: uuid('actor_id').notNull(),
+    createdAt: createdAt()
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.cashSessionId], foreignColumns: [cashSessions.tenantId, cashSessions.id] }),
+    foreignKey({ columns: [t.tenantId, t.actorId], foreignColumns: [users.tenantId, users.id] })
+  ]
+)
+
+export const payments = pgTable(
+  'payments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    orderId: uuid('order_id').notNull(),
+    cashSessionId: uuid('cash_session_id').notNull(),
+    /** Agrupa los medios de pago de un mismo cobro (una "parte" de la cuenta) */
+    chargeId: uuid('charge_id').notNull(),
+    splitKind: text('split_kind').notNull().default('full'),
+    method: paymentMethodEnum('method').notNull(),
+    /** Valor aplicado a la cuenta, sin propina */
+    amount: integer('amount').notNull(),
+    /** Propina voluntaria: fuera de la base del INC */
+    tipAmount: integer('tip_amount').notNull().default(0),
+    receivedAmount: integer('received_amount'),
+    changeAmount: integer('change_amount').notNull().default(0),
+    reference: text('reference'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: createdAt(),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    voidReason: text('void_reason')
+  },
+  (t) => [
+    unique('payments_tenant_id_uq').on(t.tenantId, t.id),
+    index('payments_tenant_order_idx').on(t.tenantId, t.orderId),
+    index('payments_tenant_created_idx').on(t.tenantId, t.createdAt),
+    foreignKey({ columns: [t.tenantId, t.orderId], foreignColumns: [orders.tenantId, orders.id] }),
+    foreignKey({ columns: [t.tenantId, t.cashSessionId], foreignColumns: [cashSessions.tenantId, cashSessions.id] }),
+    foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] })
+  ]
+)
+
+export const paymentAllocations = pgTable(
+  'payment_allocations',
+  {
+    tenantId: tenantId(),
+    paymentId: uuid('payment_id').notNull(),
+    orderItemId: uuid('order_item_id').notNull(),
+    amount: integer('amount').notNull()
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.paymentId, t.orderItemId] }),
+    foreignKey({ columns: [t.tenantId, t.paymentId], foreignColumns: [payments.tenantId, payments.id] }),
+    foreignKey({ columns: [t.tenantId, t.orderItemId], foreignColumns: [orderItems.tenantId, orderItems.id] })
+  ]
+)
+
+export const fiscalDocuments = pgTable(
+  'fiscal_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    orderId: uuid('order_id').notNull(),
+    type: fiscalDocTypeEnum('type').notNull(),
+    provider: text('provider').notNull(),
+    providerDocId: text('provider_doc_id'),
+    number: text('number').notNull(),
+    cudeCufe: text('cude_cufe'),
+    qrUrl: text('qr_url'),
+    status: text('status').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    error: text('error'),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    unique('fiscal_documents_tenant_id_uq').on(t.tenantId, t.id),
+    unique('fiscal_documents_tenant_number_uq').on(t.tenantId, t.number),
+    // Un documento POS por orden
+    uniqueIndex('fiscal_documents_one_per_order_uq').on(t.tenantId, t.orderId, t.type),
+    foreignKey({ columns: [t.tenantId, t.orderId], foreignColumns: [orders.tenantId, orders.id] })
+  ]
+)
+
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    key: text('key').notNull(),
+    scope: text('scope').notNull(),
+    requestHash: text('request_hash').notNull(),
+    statusCode: integer('status_code'),
+    response: jsonb('response'),
+    createdAt: createdAt()
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })]
+)
+
+/** Tablas de tenant (todas): las recorren la migración RLS y los tests de aislamiento */
+export const TENANT_TABLES = [
+  'tenants',
+  'counters',
+  'locations',
+  'users',
+  'floors',
+  'tables',
+  'stations',
+  'categories',
+  'products',
+  'modifier_groups',
+  'modifiers',
+  'product_modifier_groups',
+  'orders',
+  'order_items',
+  'order_item_modifiers',
+  'order_events',
+  'cash_sessions',
+  'cash_movements',
+  'payments',
+  'payment_allocations',
+  'fiscal_documents',
+  'idempotency_keys'
+] as const
