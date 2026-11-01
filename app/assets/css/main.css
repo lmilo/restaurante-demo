@@ -1,0 +1,122 @@
+@import 'tailwindcss';
+/* Copia de _branding/tokens.css. Si cambia un token, cámbialo allá y vuelve a copiar */
+@import './tokens.css';
+
+/* Modo oscuro opcional del personal: <html data-theme="dark">. La cocina es oscura siempre por su superficie */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* Variantes por superficie para los pocos casos en que un componente cambia de forma, no solo de color */
+@custom-variant carta (&:where([data-surface=carta], [data-surface=carta] *));
+@custom-variant cocina (&:where([data-surface=cocina], [data-surface=cocina] *));
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Superficies anidadas (galería, modo presentación): el contenedor pinta su propio fondo */
+  [data-surface] {
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button:not(:disabled), [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  /* Foco visible siempre, con anillo doble (2 px de separación + 2 px de color) */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* La TV de cocina no tiene teclado ni puntero: sin cursor ni selección */
+  [data-surface='cocina'] {
+    cursor: none;
+    user-select: none;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--action), transparent 70%);
+  }
+}
+
+@layer utilities {
+  /* Etiquetas en versalitas: estados, encabezados de sección del personal */
+  .caps {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps);
+    font-weight: 800;
+  }
+
+  /* Trama diagonal: señal redundante de "atención" y "tarde" en cocina y de agotado en la carta */
+  .stripe {
+    background-image: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.14) 0 10px, transparent 10px 20px);
+  }
+
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Pulso del ticket tarde (cocina). Con reduced-motion la duración es 0 y no pulsa */
+@keyframes kds-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(239 90 76 / 0.55); }
+  50% { box-shadow: 0 0 0 8px rgb(239 90 76 / 0); }
+}
+
+@keyframes live-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes skeleton {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
