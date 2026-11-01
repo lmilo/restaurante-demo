@@ -1,0 +1,565 @@
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import type { ItemStatus, OrderChannel } from '../../shared/types'
+import {
+  diningTables,
+  locations,
+  orderItemModifiers,
+  orderItems,
+  orders,
+  paymentAllocations,
+  payments,
+  products
+} from '../db/schema'
+import { nextCounter, uuidv7, type TenantCtx } from '../db/tenant'
+import { CH } from './channels'
+import { DomainError, badRequest, conflict, notFound } from './errors'
+import { availability, loadModifierTree } from './menu'
+import { lineAmounts } from './money'
+
+export const BILLABLE: ItemStatus[] = ['sent', 'preparing', 'ready', 'served']
+export const ACTIVE_KITCHEN: ItemStatus[] = ['sent', 'preparing']
+
+type OrderRow = typeof orders.$inferSelect
+type ItemRow = typeof orderItems.$inferSelect
+
+export interface NewItemInput {
+  id?: string
+  productId: string
+  qty: number
+  modifierIds?: string[]
+  notes?: string | null
+  course?: number
+  seat?: number | null
+  hold?: boolean
+}
+
+// ---------------------------------------------------------------- lectura
+
+export async function lockOrder(ctx: TenantCtx, orderId: string): Promise<OrderRow> {
+  const [o] = await ctx.tx.select().from(orders).where(eq(orders.id, orderId)).for('update')
+  if (!o) throw notFound('Orden')
+  return o
+}
+
+export function assertOpen(o: OrderRow) {
+  if (o.status !== 'open') throw conflict('order_not_open', 'La orden no está abierta', { status: o.status })
+}
+
+export function kitchenState(items: Pick<ItemRow, 'status'>[]) {
+  const live = items.filter((i) => i.status !== 'void' && i.status !== 'rejected_sold_out')
+  if (live.length === 0) return 'sin_items' as const
+  if (live.some((i) => i.status === 'ready')) return 'listo' as const
+  if (live.some((i) => i.status === 'sent' || i.status === 'preparing')) return 'en_cocina' as const
+  if (live.every((i) => i.status === 'draft')) return 'borrador' as const
+  if (live.some((i) => i.status === 'draft')) return 'con_borrador' as const
+  return 'servido' as const
+}
+
+export function computeTotals(items: ItemRow[], paymentRows: { amount: number; tipAmount: number }[]) {
+  const billable = items.filter((i) => BILLABLE.includes(i.status))
+  const total = billable.reduce((a, i) => a + i.lineTotal, 0)
+  const tax = billable.reduce((a, i) => a + i.taxAmount, 0)
+  const paid = paymentRows.reduce((a, p) => a + p.amount, 0)
+  const tips = paymentRows.reduce((a, p) => a + p.tipAmount, 0)
+  // Borradores aún no enviados: no se cobran, pero la mesera ve cuánto suman
+  const draftTotal = items.filter((i) => i.status === 'draft').reduce((a, i) => a + i.lineTotal, 0)
+  return { subtotal: total - tax, tax, total, paid, tips, balance: total - paid, draftTotal }
+}
+
+export async function loadOrderParts(ctx: TenantCtx, orderId: string) {
+  const items = await ctx.tx
+    .select()
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId))
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id))
+  const itemIds = items.map((i) => i.id)
+  const mods = itemIds.length
+    ? await ctx.tx.select().from(orderItemModifiers).where(inArray(orderItemModifiers.orderItemId, itemIds))
+    : []
+  const pays = await ctx.tx
+    .select()
+    .from(payments)
+    .where(and(eq(payments.orderId, orderId), isNull(payments.voidedAt)))
+    .orderBy(asc(payments.createdAt))
+  const allocs = pays.length
+    ? await ctx.tx
+        .select()
+        .from(paymentAllocations)
+        .where(inArray(paymentAllocations.paymentId, pays.map((p) => p.id)))
+    : []
+  return { items, mods, pays, allocs }
+}
+
+export async function getOrderView(ctx: TenantCtx, orderId: string) {
+  const [o] = await ctx.tx.select().from(orders).where(eq(orders.id, orderId))
+  if (!o) throw notFound('Orden')
+  const table = o.tableId
+    ? (await ctx.tx.select().from(diningTables).where(eq(diningTables.id, o.tableId)))[0]
+    : undefined
+  const { items, mods, pays, allocs } = await loadOrderParts(ctx, orderId)
+  const totals = computeTotals(items, pays)
+  const paidByItem = new Map<string, number>()
+  for (const a of allocs) paidByItem.set(a.orderItemId, (paidByItem.get(a.orderItemId) ?? 0) + a.amount)
+
+  return {
+    id: o.id,
+    number: o.number,
+    channel: o.channel,
+    status: o.status,
+    tableId: o.tableId,
+    tableLabel: table?.label ?? null,
+    guests: o.guests,
+    notes: o.notes,
+    version: o.version,
+    openedBy: o.openedBy,
+    openedAt: o.openedAt.toISOString(),
+    billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
+    closedAt: o.closedAt?.toISOString() ?? null,
+    voidReason: o.voidReason,
+    kitchenState: kitchenState(items),
+    paymentState: totals.total === 0 ? 'sin_cargos' : totals.balance <= 0 ? 'pagada' : totals.paid > 0 ? 'parcial' : 'pendiente',
+    totals,
+    items: items.map((i) => ({
+      id: i.id,
+      productId: i.productId,
+      name: i.nameSnapshot,
+      unitPrice: i.unitPriceSnapshot,
+      qty: i.qty,
+      modifiers: mods
+        .filter((m) => m.orderItemId === i.id)
+        .map((m) => ({ id: m.modifierId, groupId: m.groupId, group: m.groupNameSnapshot, name: m.nameSnapshot, priceDelta: m.priceDeltaSnapshot })),
+      lineTotal: i.lineTotal,
+      taxCode: i.taxCodeSnapshot,
+      taxRateBps: i.taxRateBps,
+      taxAmount: i.taxAmount,
+      notes: i.notes,
+      course: i.course,
+      seat: i.seat,
+      held: i.held,
+      status: i.status,
+      stationId: i.stationId,
+      sendBatchId: i.sendBatchId,
+      paidAmount: paidByItem.get(i.id) ?? 0,
+      sentAt: i.sentAt?.toISOString() ?? null,
+      readyAt: i.readyAt?.toISOString() ?? null,
+      servedAt: i.servedAt?.toISOString() ?? null,
+      voidReason: i.voidReason
+    })),
+    payments: pays.map((p) => ({
+      id: p.id,
+      chargeId: p.chargeId,
+      splitKind: p.splitKind,
+      method: p.method,
+      amount: p.amount,
+      tipAmount: p.tipAmount,
+      receivedAmount: p.receivedAmount,
+      changeAmount: p.changeAmount,
+      reference: p.reference,
+      createdAt: p.createdAt.toISOString()
+    }))
+  }
+}
+
+export type OrderView = Awaited<ReturnType<typeof getOrderView>>
+
+// ---------------------------------------------------------------- escritura
+
+export async function defaultLocationId(ctx: TenantCtx) {
+  const [loc] = await ctx.tx.select().from(locations).limit(1)
+  if (!loc) throw new DomainError(500, 'no_location', 'El tenant no tiene sede')
+  return loc.id
+}
+
+export async function createOrder(
+  ctx: TenantCtx,
+  input: { id?: string; channel: OrderChannel; tableId?: string | null; guests?: number | null; notes?: string | null }
+) {
+  if (input.id) {
+    const [existing] = await ctx.tx.select().from(orders).where(eq(orders.id, input.id))
+    if (existing) return getOrderView(ctx, existing.id)
+  }
+  if (input.channel === 'mesa' && !input.tableId) throw badRequest('table_required', 'Una orden de mesa necesita tableId')
+  if (input.channel !== 'mesa' && input.tableId) throw badRequest('table_not_allowed', 'Solo las órdenes de mesa llevan tableId')
+
+  if (input.tableId) {
+    const [table] = await ctx.tx.select().from(diningTables).where(eq(diningTables.id, input.tableId)).for('update')
+    if (!table || !table.active) throw notFound('Mesa')
+    if (table.parentTableId) {
+      throw conflict('table_merged', 'La mesa está unida a otra; abre la orden en la mesa principal', {
+        parentTableId: table.parentTableId
+      })
+    }
+    const [open] = await ctx.tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.tableId, table.id), eq(orders.status, 'open')))
+    if (open) throw conflict('table_occupied', 'La mesa ya tiene una orden abierta', { orderId: open.id })
+  }
+
+  const id = input.id ?? uuidv7()
+  await ctx.tx.insert(orders).values({
+    id,
+    tenantId: ctx.tenantId,
+    locationId: await defaultLocationId(ctx),
+    number: await nextCounter(ctx.tx, ctx.tenantId, 'order_number'),
+    tableId: input.tableId ?? null,
+    channel: input.channel,
+    guests: input.guests ?? null,
+    notes: input.notes ?? null,
+    openedBy: ctx.actorId!
+  })
+  ctx.emit({
+    type: 'order.opened',
+    orderId: id,
+    channels: [CH.waiter, CH.cashier, CH.dashboard],
+    payload: { orderId: id, tableId: input.tableId ?? null, channel: input.channel }
+  })
+  return getOrderView(ctx, id)
+}
+
+/** Valida min/max de cada grupo del producto y que los modificadores le pertenezcan */
+export function validateModifiers(
+  productName: string,
+  groups: { id: string; name: string; minSelect: number; maxSelect: number; modifiers: { id: string }[] }[],
+  chosen: string[]
+) {
+  const unique = [...new Set(chosen)]
+  const allowed = new Map(groups.flatMap((g) => g.modifiers.map((m) => [m.id, g.id] as const)))
+  const foreign = unique.filter((id) => !allowed.has(id))
+  if (foreign.length) {
+    throw badRequest('invalid_modifier', `Modificadores que no aplican a ${productName}`, { modifierIds: foreign })
+  }
+  for (const g of groups) {
+    const n = unique.filter((id) => allowed.get(id) === g.id).length
+    if (n < g.minSelect || n > g.maxSelect) {
+      throw badRequest('modifier_group_selection', `${productName}: "${g.name}" pide entre ${g.minSelect} y ${g.maxSelect}`, {
+        groupId: g.id,
+        min: g.minSelect,
+        max: g.maxSelect,
+        selected: n
+      })
+    }
+  }
+  return unique
+}
+
+/**
+ * Agrega ítems en borrador. No rechaza agotados: eso se decide al enviar, para
+ * que un pedido armado sin conexión no se pierda (vuelve como rejected_sold_out).
+ * Un ítem con `id` ya existente se ignora (reintento seguro desde la cola offline).
+ */
+export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemInput[]) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  if (items.length === 0) throw badRequest('no_items', 'No hay ítems para agregar')
+
+  const clientIds = items.map((i) => i.id).filter((x): x is string => !!x)
+  const existing = clientIds.length
+    ? await ctx.tx.select({ id: orderItems.id, orderId: orderItems.orderId }).from(orderItems).where(inArray(orderItems.id, clientIds))
+    : []
+  if (existing.some((e) => e.orderId !== orderId)) throw conflict('item_id_taken', 'Un id de ítem ya pertenece a otra orden')
+  const skip = new Set(existing.map((e) => e.id))
+  const fresh = items.filter((i) => !i.id || !skip.has(i.id))
+
+  const productIds = [...new Set(fresh.map((i) => i.productId))]
+  const prods = productIds.length ? await ctx.tx.select().from(products).where(inArray(products.id, productIds)) : []
+  const byId = new Map(prods.map((p) => [p.id, p]))
+  const tree = await loadModifierTree(ctx, productIds)
+
+  const created: string[] = []
+  for (const input of fresh) {
+    const p = byId.get(input.productId)
+    if (!p || !p.isAvailable) throw badRequest('invalid_product', 'Producto inexistente o retirado de la carta', { productId: input.productId })
+    if (!Number.isInteger(input.qty) || input.qty < 1 || input.qty > 50) throw badRequest('invalid_qty', 'Cantidad inválida')
+    const groups = tree.get(p.id) ?? []
+    const modIds = validateModifiers(p.name, groups, input.modifierIds ?? [])
+    const chosen = groups.flatMap((g) => g.modifiers.filter((m) => modIds.includes(m.id)).map((m) => ({ ...m, group: g })))
+    const amounts = lineAmounts(p.price, chosen.map((m) => m.priceDelta), input.qty, p.taxCode)
+    const id = input.id ?? uuidv7()
+    await ctx.tx.insert(orderItems).values({
+      id,
+      tenantId: ctx.tenantId,
+      orderId,
+      productId: p.id,
+      nameSnapshot: p.name,
+      unitPriceSnapshot: p.price,
+      qty: input.qty,
+      taxCodeSnapshot: p.taxCode,
+      taxRateBps: amounts.taxRateBps,
+      lineTotal: amounts.lineTotal,
+      taxAmount: amounts.taxAmount,
+      notes: input.notes ?? null,
+      course: input.course ?? 1,
+      seat: input.seat ?? null,
+      held: input.hold ?? false,
+      stationId: p.stationId,
+      createdBy: ctx.actorId!
+    })
+    if (chosen.length) {
+      await ctx.tx.insert(orderItemModifiers).values(
+        chosen.map((m) => ({
+          tenantId: ctx.tenantId,
+          orderItemId: id,
+          modifierId: m.id,
+          groupId: m.group.id,
+          groupNameSnapshot: m.group.name,
+          nameSnapshot: m.name,
+          priceDeltaSnapshot: m.priceDelta
+        }))
+      )
+    }
+    created.push(id)
+  }
+  await bumpVersion(ctx, orderId)
+  if (created.length) {
+    ctx.emit({ type: 'order.items_added', orderId, channels: [CH.waiter], payload: { orderId, itemIds: created } })
+  }
+  return { itemIds: created, skipped: [...skip], order: await getOrderView(ctx, orderId) }
+}
+
+async function bumpVersion(ctx: TenantCtx, orderId: string) {
+  await ctx.tx.update(orders).set({ version: sql`${orders.version} + 1` }).where(eq(orders.id, orderId))
+}
+
+/**
+ * Envía a cocina los borradores (todos o `itemIds`).
+ *
+ * Bloquea los productos involucrados en orden de id (sin interbloqueos entre
+ * envíos concurrentes) y descuenta porciones en la misma transacción: dos
+ * meseras no pueden vender la última porción a la vez. Un ítem sin
+ * disponibilidad suficiente queda `rejected_sold_out` y se avisa a la mesera.
+ */
+export async function sendOrder(
+  ctx: TenantCtx,
+  orderId: string,
+  opts: { itemIds?: string[]; holdCourses?: number[] } = {}
+) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const drafts = (
+    await ctx.tx
+      .select()
+      .from(orderItems)
+      .where(and(eq(orderItems.orderId, orderId), eq(orderItems.status, 'draft')))
+      .orderBy(asc(orderItems.createdAt), asc(orderItems.id))
+  ).filter((i) => !opts.itemIds || opts.itemIds.includes(i.id))
+
+  const batchId = uuidv7()
+  if (drafts.length === 0) {
+    return { orderId, batchId: null, sent: [] as string[], rejected: [], order: await getOrderView(ctx, orderId) }
+  }
+
+  const productIds = [...new Set(drafts.map((d) => d.productId))].sort()
+  const locked = await ctx.tx
+    .select()
+    .from(products)
+    .where(inArray(products.id, productIds))
+    .orderBy(asc(products.id))
+    .for('update')
+  const stock = new Map(locked.map((p) => [p.id, { ...p }]))
+  const now = new Date()
+
+  const sent: ItemRow[] = []
+  const rejected: { itemId: string; productId: string; reason: string }[] = []
+  for (const item of drafts) {
+    const p = stock.get(item.productId)!
+    const a = availability(p, now)
+    const enough = p.portionsLeft === null || p.portionsLeft >= item.qty
+    if (!a.available || !enough) {
+      rejected.push({ itemId: item.id, productId: item.productId, reason: a.unavailableReason ?? 'portions_exhausted' })
+      continue
+    }
+    if (p.portionsLeft !== null) p.portionsLeft -= item.qty
+    sent.push(item)
+  }
+
+  const changedProducts = locked.filter((orig) => orig.portionsLeft !== stock.get(orig.id)!.portionsLeft)
+  for (const orig of changedProducts) {
+    await ctx.tx
+      .update(products)
+      .set({ portionsLeft: stock.get(orig.id)!.portionsLeft, updatedAt: now })
+      .where(eq(products.id, orig.id))
+  }
+
+  const holdCourses = new Set(opts.holdCourses ?? [])
+  for (const item of sent) {
+    await ctx.tx
+      .update(orderItems)
+      .set({ status: 'sent', sentAt: now, sendBatchId: batchId, held: item.held || holdCourses.has(item.course) })
+      .where(eq(orderItems.id, item.id))
+  }
+  if (rejected.length) {
+    await ctx.tx
+      .update(orderItems)
+      .set({ status: 'rejected_sold_out', voidReason: 'agotado al enviar' })
+      .where(inArray(orderItems.id, rejected.map((r) => r.itemId)))
+  }
+  await bumpVersion(ctx, orderId)
+
+  if (sent.length) {
+    const stationIds = [...new Set(sent.map((i) => i.stationId))]
+    ctx.emit({
+      type: 'order.sent',
+      orderId,
+      channels: [CH.waiter, CH.cashier, CH.dashboard, ...stationIds.map(CH.kitchen)],
+      payload: { orderId, tableId: order.tableId, batchId, itemIds: sent.map((i) => i.id), stationIds }
+    })
+  }
+  if (rejected.length) {
+    ctx.emit({
+      type: 'item.rejected_sold_out',
+      orderId,
+      channels: [CH.waiter],
+      payload: { orderId, tableId: order.tableId, itemIds: rejected.map((r) => r.itemId), productIds: rejected.map((r) => r.productId) }
+    })
+  }
+  if (changedProducts.length) {
+    ctx.emit({
+      type: 'product.availability_changed',
+      channels: [CH.menu, CH.waiter, 'kitchen'],
+      payload: { products: changedProducts.map((p) => ({ id: p.id, ...availability(stock.get(p.id)!, now) })) }
+    })
+  }
+
+  return {
+    orderId,
+    batchId: sent.length ? batchId : null,
+    sent: sent.map((i) => i.id),
+    rejected,
+    order: await getOrderView(ctx, orderId)
+  }
+}
+
+/** Dispara un curso retenido: cocina ya puede prepararlo */
+export async function fireCourse(ctx: TenantCtx, orderId: string, course: number) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const fired = await ctx.tx
+    .update(orderItems)
+    .set({ held: false, firedAt: new Date() })
+    .where(
+      and(
+        eq(orderItems.orderId, orderId),
+        eq(orderItems.course, course),
+        eq(orderItems.held, true),
+        inArray(orderItems.status, ['draft', 'sent'])
+      )
+    )
+    .returning()
+  if (fired.length) {
+    await bumpVersion(ctx, orderId)
+    const stationIds = [...new Set(fired.filter((i) => i.status === 'sent').map((i) => i.stationId))]
+    ctx.emit({
+      type: 'order.course_fired',
+      orderId,
+      channels: [CH.waiter, ...stationIds.map(CH.kitchen)],
+      payload: { orderId, course, itemIds: fired.map((i) => i.id), stationIds }
+    })
+  }
+  return { orderId, course, itemIds: fired.map((i) => i.id), order: await getOrderView(ctx, orderId) }
+}
+
+/** Anula un ítem con motivo. Si cocina no lo había empezado, devuelve la porción */
+export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, reason: string) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const [item] = await ctx.tx
+    .select()
+    .from(orderItems)
+    .where(and(eq(orderItems.id, itemId), eq(orderItems.orderId, orderId)))
+  if (!item) throw notFound('Ítem')
+  if (item.status === 'void' || item.status === 'rejected_sold_out') throw conflict('item_already_void', 'El ítem ya está anulado')
+  const [alloc] = await ctx.tx.select().from(paymentAllocations).where(eq(paymentAllocations.orderItemId, itemId)).limit(1)
+  if (alloc) throw conflict('item_paid', 'El ítem ya tiene pagos asignados')
+
+  await ctx.tx
+    .update(orderItems)
+    .set({ status: 'void', voidedAt: new Date(), voidedBy: ctx.actorId, voidReason: reason })
+    .where(eq(orderItems.id, itemId))
+
+  if (item.status === 'sent') {
+    const [p] = await ctx.tx.select().from(products).where(eq(products.id, item.productId)).for('update')
+    if (p && p.portionsLeft !== null) {
+      const [row] = await ctx.tx
+        .update(products)
+        .set({ portionsLeft: p.portionsLeft + item.qty, updatedAt: new Date() })
+        .where(eq(products.id, p.id))
+        .returning()
+      ctx.emit({
+        type: 'product.availability_changed',
+        channels: [CH.menu, CH.waiter, 'kitchen'],
+        payload: { products: [{ id: row!.id, ...availability(row!) }] }
+      })
+    }
+  }
+  await bumpVersion(ctx, orderId)
+  const wasInKitchen = item.status !== 'draft'
+  ctx.emit({
+    type: 'item.voided',
+    orderId,
+    channels: [CH.waiter, CH.cashier, ...(wasInKitchen ? [CH.kitchen(item.stationId)] : []), CH.dashboard],
+    payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status }
+  })
+  return getOrderView(ctx, orderId)
+}
+
+/** La mesera marca entregados los ítems listos */
+export async function serveItems(ctx: TenantCtx, orderId: string, itemIds?: string[]) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const conds = [eq(orderItems.orderId, orderId), eq(orderItems.status, 'ready')]
+  if (itemIds?.length) conds.push(inArray(orderItems.id, itemIds))
+  const served = await ctx.tx
+    .update(orderItems)
+    .set({ status: 'served', servedAt: new Date() })
+    .where(and(...conds))
+    .returning()
+  if (served.length) {
+    await bumpVersion(ctx, orderId)
+    ctx.emit({
+      type: 'item.status_changed',
+      orderId,
+      channels: [CH.waiter, CH.dashboard],
+      payload: { orderId, itemIds: served.map((i) => i.id), status: 'served' }
+    })
+  }
+  return getOrderView(ctx, orderId)
+}
+
+export async function requestBill(ctx: TenantCtx, orderId: string) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  await ctx.tx.update(orders).set({ billRequestedAt: new Date(), version: sql`${orders.version} + 1` }).where(eq(orders.id, orderId))
+  ctx.emit({
+    type: 'order.bill_requested',
+    orderId,
+    channels: [CH.waiter, CH.cashier],
+    payload: { orderId, tableId: order.tableId }
+  })
+  return getOrderView(ctx, orderId)
+}
+
+/** Anula una orden completa (sin pagos) con motivo; los ítems vivos quedan anulados */
+export async function voidOrder(ctx: TenantCtx, orderId: string, reason: string) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const [pay] = await ctx.tx.select().from(payments).where(and(eq(payments.orderId, orderId), isNull(payments.voidedAt))).limit(1)
+  if (pay) throw conflict('order_has_payments', 'La orden tiene pagos; no se puede anular')
+  const now = new Date()
+  const live = and(eq(orderItems.orderId, orderId), inArray(orderItems.status, ['draft', 'sent', 'preparing', 'ready', 'served']))
+  const voided = await ctx.tx.select().from(orderItems).where(live)
+  await ctx.tx.update(orderItems).set({ status: 'void', voidedAt: now, voidedBy: ctx.actorId, voidReason: reason }).where(live)
+  await ctx.tx
+    .update(orders)
+    .set({ status: 'void', voidedAt: now, voidedBy: ctx.actorId, voidReason: reason, closedAt: now, version: sql`${orders.version} + 1` })
+    .where(eq(orders.id, orderId))
+  if (order.tableId) await ctx.tx.update(diningTables).set({ parentTableId: null }).where(eq(diningTables.parentTableId, order.tableId))
+  const stationIds = [...new Set(voided.filter((i) => i.status !== 'draft').map((i) => i.stationId))]
+  ctx.emit({
+    type: 'order.voided',
+    orderId,
+    channels: [CH.waiter, CH.cashier, CH.dashboard, ...stationIds.map(CH.kitchen)],
+    payload: { orderId, tableId: order.tableId, itemIds: voided.map((i) => i.id), stationIds }
+  })
+  return getOrderView(ctx, orderId)
+}

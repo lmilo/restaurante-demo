@@ -1,0 +1,24 @@
+import { z } from 'zod'
+import { PAYMENT_METHODS, ROLES } from '../../shared/types'
+
+/** Esquemas zod reutilizados por varios endpoints */
+export const uuid = z.uuid()
+export const money = z.number().int().min(0).max(100_000_000)
+export const positiveMoney = z.number().int().min(1).max(100_000_000)
+export const reason = z.string().trim().min(3).max(200)
+
+export const newItem = z.object({
+  id: uuid.optional(),
+  productId: uuid,
+  qty: z.number().int().min(1).max(50).default(1),
+  modifierIds: z.array(uuid).max(20).default([]),
+  notes: z.string().trim().max(200).nullish(),
+  course: z.number().int().min(1).max(5).default(1),
+  seat: z.number().int().min(1).max(30).nullish(),
+  hold: z.boolean().optional()
+})
+
+export const paymentMethod = z.enum(PAYMENT_METHODS as [string, ...string[]]).transform((m) => m as (typeof PAYMENT_METHODS)[number])
+export const role = z.enum(ROLES as [string, ...string[]]).transform((r) => r as (typeof ROLES)[number])
+export const pin = z.string().regex(/^\d{4}$/, 'El PIN debe tener 4 dígitos')
+export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)

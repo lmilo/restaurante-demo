@@ -1,0 +1,192 @@
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import type { TableState } from '../../shared/types'
+import { diningTables, floors, orderItems, orders, payments } from '../db/schema'
+import type { TenantCtx } from '../db/tenant'
+import { CH } from './channels'
+import { badRequest, conflict, notFound } from './errors'
+import { computeTotals, createOrder, getOrderView, lockOrder } from './orders'
+
+/**
+ * Estado derivado de la mesa, de mayor a menor prioridad:
+ * pidio_cuenta > listo_para_servir > en_cocina > ocupada > libre
+ */
+export function deriveTableState(order: { billRequestedAt: Date | null } | undefined, items: { status: string }[]): TableState {
+  if (!order) return 'libre'
+  if (order.billRequestedAt) return 'pidio_cuenta'
+  if (items.some((i) => i.status === 'ready')) return 'listo_para_servir'
+  if (items.some((i) => i.status === 'sent' || i.status === 'preparing')) return 'en_cocina'
+  return 'ocupada'
+}
+
+export async function listTables(ctx: TenantCtx) {
+  const floorRows = await ctx.tx.select().from(floors).orderBy(asc(floors.sort))
+  const tables = await ctx.tx
+    .select()
+    .from(diningTables)
+    .where(eq(diningTables.active, true))
+    .orderBy(asc(diningTables.sort), asc(diningTables.label))
+  const open = await ctx.tx
+    .select()
+    .from(orders)
+    .where(and(eq(orders.status, 'open'), eq(orders.channel, 'mesa')))
+  const orderIds = open.map((o) => o.id)
+  const items = orderIds.length ? await ctx.tx.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)) : []
+  const pays = orderIds.length
+    ? await ctx.tx.select().from(payments).where(and(inArray(payments.orderId, orderIds), isNull(payments.voidedAt)))
+    : []
+
+  const byTable = new Map(open.map((o) => [o.tableId!, o]))
+  const view = (t: typeof diningTables.$inferSelect) => {
+    // Una mesa unida muestra el estado y la orden de la principal
+    const ownerId = t.parentTableId ?? t.id
+    const o = byTable.get(ownerId)
+    const its = o ? items.filter((i) => i.orderId === o.id) : []
+    const totals = o ? computeTotals(its, pays.filter((p) => p.orderId === o.id)) : null
+    return {
+      id: t.id,
+      floorId: t.floorId,
+      label: t.label,
+      seats: t.seats,
+      shape: t.shape,
+      posX: t.posX,
+      posY: t.posY,
+      parentTableId: t.parentTableId,
+      qrToken: t.qrToken,
+      state: deriveTableState(o, its),
+      order: o
+        ? {
+            id: o.id,
+            number: o.number,
+            guests: o.guests,
+            openedAt: o.openedAt.toISOString(),
+            billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
+            total: totals!.total,
+            balance: totals!.balance,
+            counts: {
+              draft: its.filter((i) => i.status === 'draft').length,
+              inKitchen: its.filter((i) => i.status === 'sent' || i.status === 'preparing').length,
+              ready: its.filter((i) => i.status === 'ready').length,
+              served: its.filter((i) => i.status === 'served').length
+            }
+          }
+        : null
+    }
+  }
+  return {
+    floors: floorRows.map((f) => ({ id: f.id, name: f.name, sort: f.sort })),
+    tables: tables.map(view)
+  }
+}
+
+export async function openTable(ctx: TenantCtx, tableId: string, input: { guests?: number | null; orderId?: string }) {
+  return createOrder(ctx, { id: input.orderId, channel: 'mesa', tableId, guests: input.guests ?? null })
+}
+
+async function lockTable(ctx: TenantCtx, tableId: string) {
+  const [t] = await ctx.tx.select().from(diningTables).where(eq(diningTables.id, tableId)).for('update')
+  if (!t || !t.active) throw notFound('Mesa')
+  return t
+}
+
+async function openOrderOf(ctx: TenantCtx, tableId: string) {
+  const [o] = await ctx.tx.select().from(orders).where(and(eq(orders.tableId, tableId), eq(orders.status, 'open')))
+  return o
+}
+
+/** Mueve la orden abierta de una mesa a otra libre. Las mesas unidas a la de origen se liberan */
+export async function moveTable(ctx: TenantCtx, fromTableId: string, toTableId: string) {
+  if (fromTableId === toTableId) throw badRequest('same_table', 'La mesa de origen y destino son la misma')
+  // Bloqueo en orden de id para evitar interbloqueos entre movimientos cruzados
+  const [a, b] = [fromTableId, toTableId].sort()
+  await lockTable(ctx, a!)
+  await lockTable(ctx, b!)
+  const to = (await ctx.tx.select().from(diningTables).where(eq(diningTables.id, toTableId)))[0]!
+  if (to.parentTableId) throw conflict('table_merged', 'La mesa destino está unida a otra')
+  const order = await openOrderOf(ctx, fromTableId)
+  if (!order) throw conflict('table_free', 'La mesa de origen no tiene orden abierta')
+  if (await openOrderOf(ctx, toTableId)) throw conflict('table_occupied', 'La mesa destino ya está ocupada')
+
+  await ctx.tx.update(orders).set({ tableId: toTableId }).where(eq(orders.id, order.id))
+  await ctx.tx.update(diningTables).set({ parentTableId: null }).where(eq(diningTables.parentTableId, fromTableId))
+  ctx.emit({
+    type: 'table.moved',
+    orderId: order.id,
+    channels: [CH.waiter, CH.cashier, 'kitchen'],
+    payload: { orderId: order.id, fromTableId, toTableId }
+  })
+  return getOrderView(ctx, order.id)
+}
+
+/**
+ * Une mesas a una principal. Si una mesa unida tenía orden abierta, sus ítems
+ * pasan a la orden de la principal y su orden queda anulada con motivo (o, si la
+ * principal estaba libre, la orden simplemente cambia de mesa).
+ */
+export async function mergeTables(ctx: TenantCtx, targetTableId: string, tableIds: string[]) {
+  const sources = [...new Set(tableIds)].filter((id) => id !== targetTableId)
+  if (sources.length === 0) throw badRequest('no_tables', 'Indica al menos una mesa para unir')
+  for (const id of [targetTableId, ...sources].sort()) await lockTable(ctx, id)
+  const target = (await ctx.tx.select().from(diningTables).where(eq(diningTables.id, targetTableId)))[0]!
+  if (target.parentTableId) throw conflict('table_merged', 'La mesa principal está unida a otra')
+
+  let targetOrder = await openOrderOf(ctx, targetTableId)
+  const movedItems: string[] = []
+  for (const sourceId of sources) {
+    const source = (await ctx.tx.select().from(diningTables).where(eq(diningTables.id, sourceId)))[0]!
+    if (source.parentTableId && source.parentTableId !== targetTableId) {
+      throw conflict('table_merged', `La mesa ${source.label} ya está unida a otra`)
+    }
+    const children = await ctx.tx.select({ id: diningTables.id }).from(diningTables).where(eq(diningTables.parentTableId, sourceId))
+    if (children.length) throw conflict('table_is_parent', `La mesa ${source.label} es principal de otras mesas`)
+    const sourceOrder = await openOrderOf(ctx, sourceId)
+    if (sourceOrder) {
+      await lockOrder(ctx, sourceOrder.id)
+      if (!targetOrder) {
+        await ctx.tx.update(orders).set({ tableId: targetTableId }).where(eq(orders.id, sourceOrder.id))
+        targetOrder = { ...sourceOrder, tableId: targetTableId }
+      } else {
+        const [pay] = await ctx.tx
+          .select()
+          .from(payments)
+          .where(and(eq(payments.orderId, sourceOrder.id), isNull(payments.voidedAt)))
+          .limit(1)
+        if (pay) throw conflict('order_has_payments', `La orden de la mesa ${source.label} ya tiene pagos`)
+        const moved = await ctx.tx
+          .update(orderItems)
+          .set({ orderId: targetOrder.id })
+          .where(eq(orderItems.orderId, sourceOrder.id))
+          .returning({ id: orderItems.id })
+        movedItems.push(...moved.map((m) => m.id))
+        await ctx.tx
+          .update(orders)
+          .set({ status: 'void', voidedAt: new Date(), voidedBy: ctx.actorId, voidReason: `unida a la mesa ${target.label}`, closedAt: new Date() })
+          .where(eq(orders.id, sourceOrder.id))
+      }
+    }
+    await ctx.tx.update(diningTables).set({ parentTableId: targetTableId }).where(eq(diningTables.id, sourceId))
+  }
+  ctx.emit({
+    type: 'table.merged',
+    orderId: targetOrder?.id ?? null,
+    channels: [CH.waiter, CH.cashier, 'kitchen'],
+    payload: { targetTableId, tableIds: sources, orderId: targetOrder?.id ?? null, itemIds: movedItems }
+  })
+  return listTables(ctx)
+}
+
+/** Separa las mesas unidas a esta principal */
+export async function unmergeTables(ctx: TenantCtx, targetTableId: string) {
+  await lockTable(ctx, targetTableId)
+  const freed = await ctx.tx
+    .update(diningTables)
+    .set({ parentTableId: null })
+    .where(eq(diningTables.parentTableId, targetTableId))
+    .returning({ id: diningTables.id })
+  ctx.emit({
+    type: 'table.unmerged',
+    channels: [CH.waiter, CH.cashier],
+    payload: { targetTableId, tableIds: freed.map((f) => f.id) }
+  })
+  return listTables(ctx)
+}
+

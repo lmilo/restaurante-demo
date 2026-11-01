@@ -1,0 +1,187 @@
+import { sql } from 'drizzle-orm'
+import { PAYMENT_METHODS } from '../../shared/types'
+import type { TenantCtx } from '../db/tenant'
+import { loadSettings } from './menu'
+import { localDateKey, startOfLocalDay } from './time'
+
+const BILLABLE_SQL = sql`('sent','preparing','ready','served')`
+/** postgres-js no serializa Date dentro de sql`` crudo: va como ISO con cast explícito */
+const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`
+
+type Row = Record<string, unknown>
+const num = (v: unknown) => Number(v ?? 0)
+
+async function rows<T = Row>(ctx: TenantCtx, query: ReturnType<typeof sql>): Promise<T[]> {
+  return (await ctx.tx.execute(query)) as unknown as T[]
+}
+
+/**
+ * Ventas = suma de líneas cobrables de las órdenes cerradas (pagadas) en el
+ * rango. Los medios de pago y las propinas salen de los pagos del rango.
+ * Las propinas se reportan en total, sin desglose por mesera (decisión §1 de la propuesta).
+ */
+async function salesBetween(ctx: TenantCtx, from: Date, to: Date) {
+  const [r] = await rows(ctx, sql`
+    select coalesce(sum(i.line_total), 0) as sales, count(distinct o.id) as orders
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}`)
+  const sales = num(r!.sales)
+  const orders = num(r!.orders)
+  return { sales, orders, avgTicket: orders ? Math.round(sales / orders) : 0 }
+}
+
+export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
+  const settings = await loadSettings(ctx)
+  const tz = settings.timezone
+  const from = startOfLocalDay(now, tz)
+  const to = startOfLocalDay(now, tz, 1)
+  const lateSec = settings.kitchenThresholds.lateMin * 60
+
+  const summary = await salesBetween(ctx, from, to)
+
+  const byHour = await rows(ctx, sql`
+    select extract(hour from o.closed_at at time zone ${tz})::int as hour, coalesce(sum(i.line_total), 0) as sales, count(distinct o.id) as orders
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}
+    group by 1 order by 1`)
+
+  const byChannel = await rows(ctx, sql`
+    select o.channel, coalesce(sum(i.line_total), 0) as sales, count(distinct o.id) as orders
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}
+    group by 1`)
+
+  const byMethod = await rows(ctx, sql`
+    select method, coalesce(sum(amount), 0) as amount, coalesce(sum(tip_amount), 0) as tips, count(*) as count
+    from payments where voided_at is null and created_at >= ${ts(from)} and created_at < ${ts(to)}
+    group by 1`)
+
+  const topProducts = await rows(ctx, sql`
+    select i.product_id, i.name_snapshot as name, sum(i.qty) as qty, sum(i.line_total) as sales
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}
+    group by 1, 2 order by qty desc, sales desc limit 10`)
+
+  const kitchenTimes = await rows(ctx, sql`
+    select i.product_id, i.name_snapshot as name, count(*) as items,
+      round(avg(extract(epoch from i.ready_at - greatest(i.sent_at, coalesce(i.fired_at, i.sent_at)))))::int as avg_seconds
+    from order_items i
+    where i.ready_at >= ${ts(from)} and i.ready_at < ${ts(to)} and i.sent_at is not null
+    group by 1, 2 order by avg_seconds desc`)
+
+  // Ticket tarde: desde el envío (o disparo) hasta el último ítem listo supera lateMin; o sigue abierto y ya lo superó
+  const late = await rows(ctx, sql`
+    select o.id as order_id, o.number, i.send_batch_id as batch_id, i.station_id,
+      extract(epoch from coalesce(max(i.ready_at), now()) - min(greatest(i.sent_at, coalesce(i.fired_at, i.sent_at))))::int as seconds,
+      bool_and(i.ready_at is not null) as done
+    from order_items i join orders o on o.id = i.order_id and o.tenant_id = i.tenant_id
+    where i.sent_at >= ${ts(from)} and i.sent_at < ${ts(to)} and i.status in ${BILLABLE_SQL} and not i.held
+    group by 1, 2, 3, 4
+    having extract(epoch from coalesce(max(i.ready_at), now()) - min(greatest(i.sent_at, coalesce(i.fired_at, i.sent_at)))) > ${lateSec}
+    order by seconds desc`)
+
+  const [live] = await rows(ctx, sql`
+    select count(distinct o.id) as open_orders, coalesce(sum(i.line_total) filter (where i.status in ${BILLABLE_SQL}), 0) as open_amount,
+      count(distinct o.table_id) as occupied_tables
+    from orders o left join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'open'`)
+
+  const methodMap = new Map(byMethod.map((m) => [m.method as string, m]))
+  return {
+    date: localDateKey(now, tz),
+    timezone: tz,
+    generatedAt: now.toISOString(),
+    sales: summary.sales,
+    orders: summary.orders,
+    avgTicket: summary.avgTicket,
+    tipsTotal: byMethod.reduce((a, m) => a + num(m.tips), 0),
+    live: { openOrders: num(live?.open_orders), openAmount: num(live?.open_amount), occupiedTables: num(live?.occupied_tables) },
+    byHour: Array.from({ length: 24 }, (_, h) => {
+      const r = byHour.find((x) => num(x.hour) === h)
+      return { hour: h, sales: num(r?.sales), orders: num(r?.orders) }
+    }),
+    byChannel: ['mesa', 'llevar', 'qr'].map((c) => {
+      const r = byChannel.find((x) => x.channel === c)
+      return { channel: c, sales: num(r?.sales), orders: num(r?.orders) }
+    }),
+    byMethod: PAYMENT_METHODS.map((m) => ({
+      method: m,
+      amount: num(methodMap.get(m)?.amount),
+      tips: num(methodMap.get(m)?.tips),
+      count: num(methodMap.get(m)?.count)
+    })),
+    topProducts: topProducts.map((p) => ({ productId: p.product_id as string, name: p.name as string, qty: num(p.qty), sales: num(p.sales) })),
+    kitchen: {
+      thresholds: settings.kitchenThresholds,
+      avgByProduct: kitchenTimes.map((k) => ({ productId: k.product_id as string, name: k.name as string, items: num(k.items), avgSeconds: num(k.avg_seconds) })),
+      lateTickets: late.map((l) => ({
+        orderId: l.order_id as string,
+        orderNumber: num(l.number),
+        batchId: l.batch_id as string,
+        stationId: l.station_id as string,
+        seconds: num(l.seconds),
+        done: Boolean(l.done)
+      })),
+      lateCount: late.length
+    }
+  }
+}
+
+/** Comparativo: hoy contra el promedio diario de los N días anteriores (sin hoy) */
+export async function dashboardCompare(ctx: TenantCtx, days: 7 | 30, now = new Date()) {
+  const settings = await loadSettings(ctx)
+  const tz = settings.timezone
+  const todayStart = startOfLocalDay(now, tz)
+  const from = startOfLocalDay(now, tz, -days)
+  const nowTime = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now)
+
+  const daily = await rows(ctx, sql`
+    select to_char((o.closed_at at time zone ${tz})::date, 'YYYY-MM-DD') as day,
+      coalesce(sum(i.line_total), 0) as sales, count(distinct o.id) as orders,
+      coalesce(sum(i.line_total) filter (where (o.closed_at at time zone ${tz})::time <= ${nowTime}::time), 0) as sales_until_now
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(todayStart)} and i.status in ${BILLABLE_SQL}
+    group by 1 order by 1`)
+  const tips = await rows(ctx, sql`
+    select to_char((created_at at time zone ${tz})::date, 'YYYY-MM-DD') as day, coalesce(sum(tip_amount), 0) as tips
+    from payments where voided_at is null and created_at >= ${ts(from)} and created_at < ${ts(todayStart)} group by 1`)
+
+  const series = Array.from({ length: days }, (_, k) => {
+    const key = localDateKey(startOfLocalDay(now, tz, k - days), tz)
+    const d = daily.find((x) => x.day === key)
+    const sales = num(d?.sales)
+    const orders = num(d?.orders)
+    return {
+      date: key,
+      sales,
+      orders,
+      avgTicket: orders ? Math.round(sales / orders) : 0,
+      salesUntilNow: num(d?.sales_until_now),
+      tips: num(tips.find((t) => t.day === key)?.tips)
+    }
+  })
+  const avg = (f: (s: (typeof series)[number]) => number) => Math.round(series.reduce((a, s) => a + f(s), 0) / days)
+  const totalOrders = series.reduce((a, s) => a + s.orders, 0)
+  const totalSales = series.reduce((a, s) => a + s.sales, 0)
+  const today = await salesBetween(ctx, todayStart, startOfLocalDay(now, tz, 1))
+  const average = {
+    sales: avg((s) => s.sales),
+    orders: Math.round((totalOrders / days) * 10) / 10,
+    avgTicket: totalOrders ? Math.round(totalSales / totalOrders) : 0,
+    salesUntilNow: avg((s) => s.salesUntilNow),
+    tips: avg((s) => s.tips)
+  }
+  const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null)
+  return {
+    days,
+    timezone: tz,
+    today,
+    average,
+    // Hoy aún no termina: la comparación justa es contra lo vendido hasta esta misma hora
+    deltaPct: {
+      salesVsAvgUntilNow: pct(today.sales, average.salesUntilNow),
+      avgTicket: pct(today.avgTicket, average.avgTicket)
+    },
+    series
+  }
+}
