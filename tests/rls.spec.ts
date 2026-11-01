@@ -1,0 +1,128 @@
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { closeDb, useDb } from '../server/db/client'
+import { TENANT_TABLES } from '../server/db/schema'
+import { withTenant } from '../server/db/tenant'
+import { addMovement, chargeOrder, openSession } from '../server/domain/cashier'
+import { resolveQr } from '../server/domain/auth'
+import { withIdempotency } from '../server/domain/idempotency'
+import { addItems, createOrder, sendOrder } from '../server/domain/orders'
+import { createTenant, type TestTenant } from './helpers'
+
+/** Llena todas las tablas del tenant con un flujo real: orden, envío, cobro dividido y documento POS */
+async function populate(t: TestTenant) {
+  await t.as('cajero', (ctx) => openSession(ctx, 100000))
+  await t.as('cajero', (ctx) => addMovement(ctx, { type: 'in', amount: 5000, reason: 'sencillo' }))
+  const order = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'mesa', tableId: t.table('1'), guests: 2 }))
+  await t.as('mesera', (ctx) =>
+    withIdempotency(ctx, 'k-1', 'send', {}, async () => {
+      await addItems(ctx, order.id, [
+        { productId: t.product('TAC-PAS'), qty: 1, seat: 1, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 1)] },
+        { productId: t.product('BEB-JAM'), qty: 1, seat: 2 }
+      ])
+      return sendOrder(ctx, order.id)
+    })
+  )
+  await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000 }] }))
+  const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000 }] }))
+  expect(res.closed).toBe(true)
+}
+
+const tenantCol = (table: string) => (table === 'tenants' ? 'id' : 'tenant_id')
+
+describe('aislamiento multi-tenant (RLS)', () => {
+  let A: TestTenant
+  let B: TestTenant
+
+  beforeAll(async () => {
+    A = await createTenant('rls-a')
+    B = await createTenant('rls-b')
+    await populate(A)
+    await populate(B)
+  })
+
+  afterAll(() => closeDb())
+
+  it('todas las tablas de public tienen RLS habilitado y forzado, y ninguna falta en TENANT_TABLES', async () => {
+    const rows = (await useDb().execute(sql`
+      select c.relname, c.relrowsecurity, c.relforcerowsecurity
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r'`)) as unknown as { relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[]
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TENANT_TABLES].sort())
+    for (const r of rows) {
+      expect(r.relrowsecurity, `${r.relname} sin RLS`).toBe(true)
+      expect(r.relforcerowsecurity, `${r.relname} sin FORCE`).toBe(true)
+    }
+  })
+
+  it('la app se conecta con un rol sin superusuario, sin BYPASSRLS y sin ser dueño de tablas', async () => {
+    const [role] = (await useDb().execute(sql`
+      select r.rolsuper, r.rolbypassrls,
+        (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relowner = r.oid)::int as owned
+      from pg_roles r where r.rolname = current_user`)) as unknown as { rolsuper: boolean; rolbypassrls: boolean; owned: number }[]
+    expect(role).toEqual({ rolsuper: false, rolbypassrls: false, owned: 0 })
+  })
+
+  it('sin tenant fijado no se ve nada', async () => {
+    for (const table of TENANT_TABLES) {
+      const [r] = (await useDb().execute(sql.raw(`select count(*)::int as n from ${table}`))) as unknown as { n: number }[]
+      expect(r!.n, table).toBe(0)
+    }
+  })
+
+  for (const table of TENANT_TABLES) {
+    it(`${table}: A ve solo sus filas y no puede leer, modificar, borrar ni insertar filas de B`, async () => {
+      const col = tenantCol(table)
+      await withTenant(A.id, async ({ tx }) => {
+        const [own] = (await tx.execute(sql.raw(`select count(*)::int as total, count(*) filter (where ${col} <> '${A.id}')::int as foreign from ${table}`))) as unknown as { total: number; foreign: number }[]
+        expect(own!.total, `${table} debería tener filas de A`).toBeGreaterThan(0)
+        expect(own!.foreign).toBe(0)
+
+        const [seen] = (await tx.execute(sql.raw(`select count(*)::int as n from ${table} where ${col} = '${B.id}'`))) as unknown as { n: number }[]
+        expect(seen!.n).toBe(0)
+
+        const updated = await tx.execute(sql.raw(`update ${table} set ${col} = ${col} where ${col} = '${B.id}'`))
+        expect(updated.count).toBe(0)
+        const deleted = await tx.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`))
+        expect(deleted.count).toBe(0)
+
+        // Copia una fila propia cambiándole el tenant: WITH CHECK debe rechazarla
+        const hasId = table !== 'tenants' && !['counters', 'product_modifier_groups', 'payment_allocations', 'order_events', 'idempotency_keys'].includes(table)
+        const patch = table === 'tenants'
+          ? `jsonb_build_object('id', gen_random_uuid(), 'slug', 'x-' || gen_random_uuid())`
+          : `jsonb_build_object('tenant_id', '${B.id}'${hasId ? `, 'id', gen_random_uuid()` : ''})`
+        await expect(
+          tx.transaction((sp) =>
+            sp.execute(sql.raw(`insert into ${table} select (jsonb_populate_record(null::${table}, to_jsonb(r) || ${patch})).* from ${table} r limit 1`))
+          )
+        ).rejects.toMatchObject({ cause: { code: '42501' } })
+
+        // Mover una fila propia a B también viola la política
+        await expect(
+          tx.transaction((sp) =>
+            sp.execute(sql.raw(`update ${table} set ${col} = '${table === 'tenants' ? '00000000-0000-4000-8000-000000000000' : B.id}' where ctid = (select ctid from ${table} limit 1)`))
+          )
+        ).rejects.toMatchObject({ cause: { code: '42501' } })
+      })
+    })
+  }
+
+  it('B tampoco ve nada de A (simetría)', async () => {
+    await withTenant(B.id, async ({ tx }) => {
+      for (const table of TENANT_TABLES) {
+        const [r] = (await tx.execute(sql.raw(`select count(*)::int as n from ${table} where ${tenantCol(table)} = '${A.id}'`))) as unknown as { n: number }[]
+        expect(r!.n, table).toBe(0)
+      }
+    })
+  })
+
+  it('el QR público resuelve solo su tenant y mesa, y un token inventado no resuelve nada', async () => {
+    const token = await withTenant(A.id, async ({ tx }) => {
+      const [r] = (await tx.execute(sql`select qr_token from tables where label = '1'`)) as unknown as { qr_token: string }[]
+      return r!.qr_token
+    })
+    expect(await resolveQr(token)).toEqual({ tenantId: A.id, tableId: A.table('1') })
+    expect(await resolveQr('token-que-no-existe-123')).toBeNull()
+  })
+})

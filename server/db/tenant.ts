@@ -98,8 +98,8 @@ export async function nextCounter(tx: Tx, tenantId: string, name: string, by = 1
 /** UUIDv7: ordenable por tiempo, sirve para IDs generados en el cliente (offline). */
 export function uuidv7(): string {
   const bytes = randomBytes(16)
-  const ts = BigInt(Date.now())
-  for (let i = 0; i < 6; i++) bytes[i] = Number((ts >> BigInt(8 * (5 - i))) & 0xffn)
+  const ts = Date.now()
+  for (let i = 0; i < 6; i++) bytes[i] = Math.floor(ts / 2 ** (8 * (5 - i))) % 256
   bytes[6] = (bytes[6]! & 0x0f) | 0x70
   bytes[8] = (bytes[8]! & 0x3f) | 0x80
   const hex = bytes.toString('hex')
