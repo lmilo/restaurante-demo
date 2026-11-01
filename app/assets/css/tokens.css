@@ -339,6 +339,23 @@
   --kds-online: #86DBA8;            /* indicador de conexión en la barra inferior */
   /* Sin tokens de foco: la TV no tiene teclado ni puntero (solo lectura). */
 
+  /* Estados genéricos (conexión, avisos): mismos valores que el personal oscuro */
+  --success: #3FA36B;
+  --on-success: #06140C;
+  --success-bg: #13301F;
+  --success-fg: #86DBA8;
+  --warning: var(--maiz-500);
+  --on-warning: #1A1206;
+  --warning-bg: #352409;
+  --warning-fg: #F5C46A;
+  --danger: #E5544A;
+  --on-danger: #1A0503;
+  --danger-bg: #3A1512;
+  --danger-fg: #FF9C92;
+  --info: #4FB3C9;
+  --info-bg: #0E2A31;
+  --info-fg: #86D3E3;
+
   --soldout-bg: #F5F0E8;
   --soldout-fg: #0E0C0A;
   --portions-bg: var(--maiz-500);
@@ -414,13 +431,14 @@
   --color-kds-normal: var(--kds-normal-head);
   --color-kds-attn: var(--kds-attn-head);
   --color-kds-late: var(--kds-late-head);
-  --color-kds-mod: var(--kds-mod);
+  /* Sufijos -ink/-bg: text-kds-mod, text-kds-item… ya son tamaños de letra (@theme). Sin sufijo chocan */
+  --color-kds-mod-ink: var(--kds-mod);
   --color-kds-note: var(--kds-note);
   --color-kds-hold: var(--kds-hold);
-  --color-kds-item: var(--kds-item);
-  --color-kds-allergy: var(--kds-allergy-bg);
+  --color-kds-item-ink: var(--kds-item);
+  --color-kds-allergy-bg: var(--kds-allergy-bg);
   --color-kds-allergy-edge: var(--kds-allergy-edge);
-  --color-kds-order-note: var(--kds-order-note-bg);
+  --color-kds-order-note-bg: var(--kds-order-note-bg);
   --radius-card: var(--card-radius);
   --radius-control: var(--control-radius);
   --spacing-tap: var(--tap-min);
