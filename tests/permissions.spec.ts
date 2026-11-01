@@ -1,0 +1,47 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * Matriz de permisos leída de los handlers: cocina cero clics significa que el
+ * rol `cocina` no puede escribir nada. Todo handler que no sea GET debe declarar
+ * roles explícitos (null = cualquier usuario, incluida cocina) y no incluir `cocina`.
+ * El smoke test lo confirma por HTTP (403).
+ */
+const API = join(import.meta.dirname, '..', 'server', 'api')
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f)
+    return statSync(p).isDirectory() ? files(p) : [p]
+  })
+}
+
+const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts']
+
+describe('permisos por rol', () => {
+  const handlers = files(API).filter((f) => f.endsWith('.ts'))
+  const writes = handlers.filter((f) => !f.endsWith('.get.ts'))
+
+  it('hay handlers de escritura que revisar', () => {
+    expect(writes.length).toBeGreaterThan(30)
+  })
+
+  for (const file of writes) {
+    const rel = relative(API, file)
+    if (PUBLIC_WRITES.includes(rel)) continue
+    it(`${rel}: roles explícitos y sin cocina`, () => {
+      const src = readFileSync(file, 'utf8')
+      const roles = src.match(/defineStaffHandler\(\s*(\[[^\]]*\]|null)/)?.[1] ?? src.match(/requireAuth\(event,\s*(\[[^\]]*\])/)?.[1]
+      expect(roles, 'debe usar defineStaffHandler o requireAuth con roles').toBeDefined()
+      expect(roles).not.toBe('null')
+      expect(roles).not.toContain('cocina')
+    })
+  }
+
+  it('cocina puede leer sus tickets y el all-day (solo lectura)', () => {
+    for (const rel of ['kitchen/tickets/index.get.ts', 'kitchen/all-day.get.ts', 'kitchen/stations.get.ts']) {
+      expect(readFileSync(join(API, rel), 'utf8')).toMatch(/defineStaffHandler\(null/)
+    }
+  })
+})

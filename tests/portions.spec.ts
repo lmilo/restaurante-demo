@@ -58,7 +58,7 @@ describe('porciones contadas: descuento al enviar, sin sobreventa', () => {
   })
 
   it('agotado manual rechaza al enviar y reponer lo habilita; vence a medianoche local', async () => {
-    const r = await t.as('cocina', (ctx) => markSoldOut(ctx, t.product('TAC-PAS')))
+    const r = await t.as('mesera', (ctx) => markSoldOut(ctx, t.product('TAC-PAS')))
     expect(r.available).toBe(false)
     // Medianoche de Bogotá = 05:00 UTC
     expect(new Date(r.soldOutUntil!).getUTCHours()).toBe(5)
@@ -69,7 +69,7 @@ describe('porciones contadas: descuento al enviar, sin sobreventa', () => {
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, id))
     expect(sent.sent).toHaveLength(1)
     expect(sent.rejected.map((x) => x.reason)).toEqual(['sold_out'])
-    const back = await t.as('cocina', (ctx) => restock(ctx, t.product('TAC-PAS')))
+    const back = await t.as('mesera', (ctx) => restock(ctx, t.product('TAC-PAS')))
     expect(back.available).toBe(true)
   })
 

@@ -50,6 +50,13 @@ QR=$(echo "$TABLES" | jq -r '.tables[] | select(.label=="3") | .qrToken')
 MENU=$(req mesera GET /api/menu)
 pid() { echo "$MENU" | jq -r --arg n "$1" '.categories[].products[] | select(.name==$n) | .id'; }
 mid() { echo "$MENU" | jq -r --arg p "$1" --arg m "$2" '.categories[].products[] | select(.name==$p) | .modifierGroups[].modifiers[] | select(.name==$m) | .id'; }
+qid() { echo "$MENU" | jq -r --arg p "$1" --arg n "$2" '.categories[].products[] | select(.name==$p) | .quickNotes[] | select(.text==$n) | .id'; }
+# code <rol> <método> <ruta> [body]: solo el estado HTTP (para verificar permisos)
+code() {
+  local body="${4:-}"
+  [[ -z "$body" ]] && body='{}'
+  curl -s -o /dev/null -w '%{http_code}' -X "$2" -b "$SMOKE_DIR/$1.jar" -H 'content-type: application/json' -d "$body" "$BASE$3"
+}
 PASTOR=$(pid 'Tacos al pastor'); BIRRIA=$(pid 'Tacos de birria'); JAMAICA=$(pid 'Agua de jamaica')
 CERVEZA=$(pid 'Cerveza nacional'); HORCHATA=$(pid 'Horchata')
 ok "carta con $(echo "$MENU" | jq '[.categories[].products[]] | length') productos"
@@ -68,12 +75,14 @@ DASH_BEFORE=$(req admin GET /api/dashboard/today | jq '.sales')
 ORDER=$(req mesera POST "/api/tables/$TABLE_ID/open" '{"guests":2}')
 ORDER_ID=$(echo "$ORDER" | jq -r '.id')
 ok "orden #$(echo "$ORDER" | jq -r '.number') abierta"
+req mesera PATCH "/api/orders/$ORDER_ID" '{"note":"cliente con afán"}' | jq -r '"  nota de la orden: \(.note)"'
 ITEMS=$(jq -nc --arg pastor "$PASTOR" --arg birria "$BIRRIA" --arg jamaica "$JAMAICA" --arg cerveza "$CERVEZA" \
   --arg maiz "$(mid 'Tacos al pastor' 'Maíz')" --arg medio "$(mid 'Tacos al pastor' 'Medio')" \
-  --arg sincebolla "$(mid 'Tacos al pastor' 'Sin cebolla')" --arg bmaiz "$(mid 'Tacos de birria' 'Maíz')" \
-  --arg dorada "$(mid 'Tacos de birria' 'Dorada')" --arg bsuave "$(mid 'Tacos de birria' 'Suave')" \
+  --arg sincebolla "$(qid 'Tacos al pastor' 'Sin cebolla')" --arg pina "$(qid 'Tacos al pastor' 'Piña extra')" \
+  --arg bmaiz "$(mid 'Tacos de birria' 'Maíz')" --arg dorada "$(mid 'Tacos de birria' 'Dorada')" --arg bsuave "$(mid 'Tacos de birria' 'Suave')" \
   '{items: [
-    {productId: $pastor, qty: 1, seat: 1, modifierIds: [$maiz, $medio, $sincebolla], notes: "salsa aparte"},
+    {productId: $pastor, qty: 1, seat: 1, modifierIds: [$maiz, $medio], quickNoteIds: [$sincebolla, $pina],
+     notes: "una con salsa verde", allergyNote: "alérgica al maní"},
     {productId: $jamaica, qty: 1, seat: 1},
     {productId: $birria, qty: 1, seat: 2, modifierIds: [$bmaiz, $dorada, $bsuave]},
     {productId: $cerveza, qty: 2, seat: 2}
@@ -100,25 +109,39 @@ for _ in $(seq 1 20); do grep -q '"type":"order.sent"' "$SSE_FILE" && break; sle
 grep -q '"type":"order.sent"' "$SSE_FILE" && ok "evento order.sent en kitchen:$COCINA_ID" || fail "evento order.sent en kitchen:$COCINA_ID"
 [[ $(grep -c '"type":"order.sent"' "$SSE_FILE") == 1 ]] && ok "un solo evento (el reenvío no emitió)" || fail "un solo evento (el reenvío no emitió)"
 
-step "Cocina: ticket, all-day y bump"
-req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID" | jq -r '.tickets[] | "  ticket #\(.orderNumber) mesa \(.tableLabel): \([.items[] | "\(.qty)x \(.name)"] | join(", ")) [\(.urgency)]"'
+step "Cocina (solo lectura): ticket con notas y alergia separadas, all-day"
+TICKETS=$(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID")
+echo "$TICKETS" | jq -r '.tickets[] | "  ticket #\(.orderNumber) mesa \(.tableLabel) (\(.orderNote)): \([.items[] | "\(.qty)x \(.name)"] | join(", ")) [\(.urgency)]"'
+[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[] | select(.allergy) | .allergy.note') == "alérgica al maní" ]] && ok "alergia aparte en el ticket" || fail "alergia aparte en el ticket"
+[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Sin cebolla,Piña extra" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
 req cocina GET "/api/kitchen/all-day?stationId=$COCINA_ID" | jq -r '.items[] | "  all-day: \(.qty) \(.name)"'
-req cocina POST "/api/kitchen/tickets/$BATCH/bump" "{\"stationId\":\"$COCINA_ID\"}" | jq -r '"  bump: \(.itemIds | length) ítems listos"'
-for _ in $(seq 1 20); do grep -q '"type":"ticket.bumped"' "$SSE_FILE" && break; sleep 0.25; done
-grep -q '"type":"ticket.bumped"' "$SSE_FILE" && ok "evento ticket.bumped" || fail "evento ticket.bumped"
-BARRA_ITEMS=$(req cocina GET "/api/orders/$ORDER_ID" | jq -c '[.items[] | select(.status=="sent") | .id]')
-req cocina POST /api/kitchen/items/status "{\"itemIds\":$BARRA_ITEMS,\"status\":\"ready\"}" > /dev/null && ok "barra marca listas las bebidas"
-STATE=$(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state')
-[[ "$STATE" == listo_para_servir ]] && ok "mesa 3: $STATE" || fail "mesa 3: $STATE"
 
-step "Agotado en vivo"
-req cocina POST "/api/kitchen/products/$HORCHATA/sold-out" | jq -r '"  horchata: available=\(.available) hasta \(.soldOutUntil)"'
+step "Cocina no puede escribir (cero clics)"
+for spec in "POST /api/kitchen/tickets/$BATCH/pickup" "POST /api/orders/$ORDER_ID/pickup" "POST /api/products/$HORCHATA/sold-out" "POST /api/orders/$ORDER_ID/fire {\"course\":2}"; do
+  read -r M P B <<< "$spec"
+  C=$(code cocina "$M" "$P" "${B:-}")
+  [[ "$C" == 403 ]] && ok "cocina $M $P -> 403" || fail "cocina $M $P -> $C"
+done
+
+step "La mesera recoge en el pase"
+req mesera POST "/api/kitchen/tickets/$BATCH/pickup" "{\"stationId\":\"$COCINA_ID\"}" | jq -r '"  ticket de cocina recogido: \(.itemIds | length) ítems"'
+for _ in $(seq 1 20); do grep -q '"type":"item.picked_up"' "$SSE_FILE" && break; sleep 0.25; done
+grep -q '"type":"item.picked_up"' "$SSE_FILE" && ok "evento item.picked_up en cocina (el ticket sale de la pantalla)" || fail "evento item.picked_up"
+[[ $(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID" | jq --arg o "$ORDER_ID" '[.tickets[] | select(.orderId==$o)] | length') == 0 ]] && ok "ticket fuera de la pantalla de cocina" || fail "ticket sigue en cocina"
+[[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state') == en_cocina ]] && ok "mesa 3: en_cocina (faltan las bebidas)" || fail "mesa 3 debería seguir en_cocina"
+BARRA_ITEMS=$(req mesera GET "/api/orders/$ORDER_ID" | jq -c '[.items[] | select(.status=="sent") | .id]')
+req mesera POST "/api/orders/$ORDER_ID/pickup" "{\"itemIds\":$BARRA_ITEMS}" | jq -r '"  bebidas recogidas por ítem: \(.itemIds | length)"'
+STATE=$(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state')
+[[ "$STATE" == ocupada ]] && ok "mesa 3: $STATE (todo recogido)" || fail "mesa 3: $STATE"
+req mesera GET /api/pickups/pending | jq -r '"  recordatorio: \(.orders | length) órdenes con ítems sin recoger > \(.lateMin) min"'
+
+step "Agotado en vivo (lo marca la mesera)"
+req mesera POST "/api/products/$HORCHATA/sold-out" | jq -r '"  horchata: available=\(.available) hasta \(.soldOutUntil)"'
 PUB=$(curl -s "$BASE/api/public/menu/$QR")
 [[ $(echo "$PUB" | jq -r '.categories[].products[] | select(.name=="Horchata") | .available') == false ]] && ok "menú público (QR) muestra horchata agotada" || fail "menú público (QR) muestra horchata agotada"
 [[ $(echo "$PUB" | jq 'has("stations")') == false ]] && ok "menú público sin datos internos" || fail "menú público sin datos internos"
 
-step "Servir y pedir la cuenta"
-req mesera POST "/api/orders/$ORDER_ID/serve" '{}' > /dev/null && ok "ítems entregados"
+step "Pedir la cuenta"
 req mesera POST "/api/orders/$ORDER_ID/request-bill" > /dev/null
 [[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state') == pidio_cuenta ]] && ok "mesa 3: pidio_cuenta" || fail "mesa 3: pidio_cuenta"
 
@@ -146,6 +169,7 @@ step "Dashboard refleja la venta"
 DASH_AFTER=$(req admin GET /api/dashboard/today | jq '.sales')
 TOTAL=$(echo "$BILL" | jq '.order.totals.total')
 [[ $((DASH_AFTER - DASH_BEFORE)) == "$TOTAL" ]] && ok "ventas de hoy: $DASH_BEFORE -> $DASH_AFTER (+$TOTAL)" || fail "ventas de hoy: $DASH_BEFORE -> $DASH_AFTER (+$TOTAL)"
+req admin GET /api/dashboard/today | jq -r '"  cocina hoy: enviado → recogido promedio \(.kitchen.sentToPickupMinutes.average) min, \(.kitchen.lateCount) tickets tarde"'
 req admin GET '/api/dashboard/compare?days=7' | jq -r '"  vs promedio 7 días hasta esta hora: \(.deltaPct.salesVsAvgUntilNow) %"'
 
 step "Replay de eventos"

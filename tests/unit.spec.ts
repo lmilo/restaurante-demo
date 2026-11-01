@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchesChannels } from '../server/domain/channels'
 import { lineAmounts, suggestedTip, taxIncluded } from '../server/domain/money'
-import { validateModifiers } from '../server/domain/orders'
+import { quickNoteApplies, validateModifiers } from '../server/domain/orders'
 import { deriveTableState } from '../server/domain/tables'
 import { localDateKey, nextLocalMidnight, startOfLocalDay } from '../server/domain/time'
 
@@ -46,12 +46,12 @@ describe('modificadores', () => {
 })
 
 describe('estado derivado de la mesa', () => {
-  it('prioridad: pidió cuenta > listo > en cocina > ocupada > libre', () => {
+  it('prioridad: pidió cuenta > en cocina (sin recoger) > ocupada > libre', () => {
     expect(deriveTableState(undefined, [])).toBe('libre')
     expect(deriveTableState({ billRequestedAt: null }, [{ status: 'draft' }])).toBe('ocupada')
-    expect(deriveTableState({ billRequestedAt: null }, [{ status: 'sent' }, { status: 'served' }])).toBe('en_cocina')
-    expect(deriveTableState({ billRequestedAt: null }, [{ status: 'sent' }, { status: 'ready' }])).toBe('listo_para_servir')
-    expect(deriveTableState({ billRequestedAt: new Date() }, [{ status: 'ready' }])).toBe('pidio_cuenta')
+    expect(deriveTableState({ billRequestedAt: null }, [{ status: 'picked_up' }])).toBe('ocupada')
+    expect(deriveTableState({ billRequestedAt: null }, [{ status: 'sent' }, { status: 'picked_up' }])).toBe('en_cocina')
+    expect(deriveTableState({ billRequestedAt: new Date() }, [{ status: 'sent' }])).toBe('pidio_cuenta')
   })
 })
 
@@ -61,5 +61,16 @@ describe('canales SSE', () => {
     expect(matchesChannels(['kitchen'], ['kitchen:abc'])).toBe(true)
     expect(matchesChannels(['kitchen:abc'], ['kitchen:def'])).toBe(false)
     expect(matchesChannels(['cashier'], ['waiter', 'menu'])).toBe(false)
+  })
+})
+
+describe('notas rápidas', () => {
+  const p = { id: 'p1', categoryId: 'c1' }
+  it('aplican por alcance global, categoría o producto', () => {
+    expect(quickNoteApplies({ scope: 'global', categoryId: null, productId: null }, p)).toBe(true)
+    expect(quickNoteApplies({ scope: 'category', categoryId: 'c1', productId: null }, p)).toBe(true)
+    expect(quickNoteApplies({ scope: 'category', categoryId: 'c2', productId: null }, p)).toBe(false)
+    expect(quickNoteApplies({ scope: 'product', categoryId: null, productId: 'p1' }, p)).toBe(true)
+    expect(quickNoteApplies({ scope: 'product', categoryId: null, productId: 'p2' }, p)).toBe(false)
   })
 })
