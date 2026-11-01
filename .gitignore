@@ -1,0 +1,22 @@
+# Nuxt
+.nuxt
+.output
+.data
+dist
+.nitro
+.cache
+
+# Dependencias
+node_modules
+.pnpm-store
+
+# Entorno: nunca commitear
+.env
+.env.*
+!.env.example
+
+# Logs y sistema
+logs
+*.log
+.DS_Store
+.idea

@@ -1,0 +1,26 @@
+# Postgres local para desarrollo. Las claves de aquí son solo de la máquina
+# del desarrollador; en producción salen del gestor de secretos.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: restaurante-demo-postgres
+    restart: unless-stopped
+    environment:
+      # Usuario dueño: corre migraciones y es dueño de las tablas.
+      POSTGRES_USER: restaurante
+      POSTGRES_PASSWORD: restaurante_dev
+      POSTGRES_DB: restaurante
+    ports:
+      - '5442:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Crea el rol restringido de la app y la base de tests (solo en volumen nuevo)
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U restaurante -d restaurante']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
