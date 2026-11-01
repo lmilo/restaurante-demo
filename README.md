@@ -2,6 +2,16 @@
 
 Sistema de atención para un restaurante pequeño de comida mexicana en Colombia (≤ 10 mesas, una cocina): mesera, cocina, QR de consulta, caja con documento POS simulado, dashboard y admin de carta. Multi-tenant con RLS desde el modelo de datos.
 
+## Flujo de servicio (cocina cero clics)
+
+1. La mesera toma el pedido: modificadores (con los obligatorios exigidos), notas rápidas predefinidas («sin cebolla», «bien dorados»), texto libre, **alergia aparte** y una nota general de la orden («cliente con afán»).
+2. Lo envía: el ítem pasa a `sent` y aparece en la pantalla de cocina. Si se agotó mientras tanto, vuelve como `rejected_sold_out`. Las porciones contadas se descuentan aquí.
+3. **La cocina no toca nada**: su pantalla es solo lectura (tickets por antigüedad, alergias en rojo, all-day).
+4. La mesera recoge en el pase y lo marca `picked_up` (por ítem o el ticket completo de un toque): el ticket sale de cocina. Si algo pasa de `lateMin` sin recoger, recibe un recordatorio.
+5. Agotados: los marcan mesera, caja o admin; se reinician solos a medianoche.
+6. Caja cobra (completo, por puesto, por ítem o en partes iguales, pagos mixtos, propina voluntaria) y emite el documento POS simulado.
+7. El dashboard mide ventas y el tiempo de cocina como **enviado → recogido**.
+
 - Propuesta y alcance: [`docs/PROPUESTA.md`](docs/PROPUESTA.md)
 - **Contrato de la API (endpoints, roles, eventos SSE)**: [`docs/API.md`](docs/API.md)
 - Investigación: [`docs/investigacion/`](docs/investigacion/)
@@ -52,10 +62,11 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 ## Datos sembrados
 
 - 38 productos en 7 categorías (tacos, antojitos, platos fuertes, sopas, postres, bebidas con y sin alcohol), precios COP con INC 8 % incluido.
-- Modificadores: tortilla maíz/harina, nivel de picante, proteína extra, quitar cebolla/cilantro/salsa, término de la birria (obligatorio), cerveza de la michelada y escarchado.
+- Modificadores (cambian el plato o el precio): tortilla maíz/harina, nivel de picante, proteína extra, término de la birria (obligatorio), cerveza de la michelada y escarchado.
+- 21 notas rápidas (no cambian el precio) globales, por categoría o por producto: «Sin cebolla», «Sin cilantro», «Salsa aparte», «Bien dorados», «Piña extra», «Consomé extra», «Sin crema», «Sin hielo», «Bien fría»…
 - Platos del día con porciones contadas: cochinita pibil (12), pozole rojo (10) y tres leches (8).
 - Estaciones `Cocina` y `Barra` (bebidas). 10 mesas con posición en el plano.
-- 30 días de historial (~1.240 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
+- 30 días de historial (~1.250 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
 - Los IDs y los tokens QR de la demo son estables: la carta de la mesa 1 queda siempre en la misma URL (la lista sale de `GET /api/tables`, campo `qrToken`; la página es `/carta/<qrToken>`).
 
 `POST /api/demo/reset` (admin, con `DEMO_MODE=true`) restaura todo en ~3 s.
@@ -84,12 +95,14 @@ server/
   api/         handlers delgados: validan con zod y llaman a domain/
   utils/       defineStaffHandler (rol + transacción con tenant), esquemas zod
 app/pages/     placeholders por rol (las UIs llegan en las fases 2–3)
-tests/         RLS, porciones concurrentes, idempotencia, caja y unitarios
+tests/         RLS, porciones concurrentes, idempotencia, caja, recogida y notas, permisos, unitarios
 ```
 
 - **Multi-tenant**: `tenant_id` en todas las tablas, FKs y UNIQUE compuestos con `tenant_id`, RLS `ENABLE` + `FORCE` con política por `current_setting('app.tenant_id')`. La app se conecta con `restaurante_app` (sin ownership ni BYPASSRLS); las migraciones, con el dueño. Cada request abre una transacción con `withTenant(tenantId, fn)`, que hace `set_config('app.tenant_id', $1, true)`.
 - **Tiempo real**: cada cambio escribe en `order_events` (seq por tenant, sin huecos ni desorden: se asigna con un contador bloqueado al final de la transacción) y hace `pg_notify` con IDs. Un listener con conexión propia reparte por SSE en `GET /api/stream?channels=…`, con replay por `Last-Event-ID` o `GET /api/events?after=`.
 - **Porciones**: se descuentan al enviar a cocina, con `SELECT … FOR UPDATE` de los productos en orden de id; un ítem sin disponibilidad queda `rejected_sold_out`.
+- **Estados del ítem**: `draft → sent → picked_up` (más `void` y `rejected_sold_out`). El rol `cocina` solo lee; un test recorre los handlers y falla si alguna escritura admite a `cocina`.
+- **Recordatorio**: un intervalo de 1 min (plugin `realtime`) emite `pickup.overdue` una vez por ítem enviado que pasa `kitchenThresholds.lateMin` sin recoger; `GET /api/pickups/pending` da la lista.
 - **Dinero** en enteros COP, precios con INC incluido, snapshots de nombre, precio e impuesto por línea. Nada se borra: se anula con motivo.
 
 ## Variables de entorno

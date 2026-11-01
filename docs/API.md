@@ -1,6 +1,6 @@
 # API: contrato para las UIs
 
-> Fase 1 · 2026-11-01. Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
+> Fase 1 · 2026-11-01 (incluye el cambio de alcance «cocina cero clics» y notas estructuradas). Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
 >
 > Los ejemplos salieron de respuestas reales del servidor (IDs recortados con `…` donde no aportan).
 
@@ -48,9 +48,9 @@ Cada cambio de dominio escribe una fila en `order_events` dentro de la misma tra
 
 | Canal | Quién lo escucha | Para qué |
 |---|---|---|
-| `kitchen:<stationId>` | Pantalla de una estación (Cocina, Barra) | Tickets de esa estación |
+| `kitchen:<stationId>` | Pantalla de una estación (Cocina, Barra), solo lectura | Tickets de esa estación: entran al enviar y salen al recogerlos |
 | `kitchen` | Pantalla que ve todas las estaciones | Todo lo de cocina |
-| `waiter` | App de mesera | Mesas, órdenes, ítems listos, rechazos por agotado |
+| `waiter` | App de mesera | Mesas, órdenes, recogidas, rechazos por agotado, recordatorios de «sin recoger» |
 | `menu` | Mesera, cocina y QR público | Agotados, porciones, cambios de carta y de marca |
 | `cashier` | Caja (solo `admin`, `cajero`) | Órdenes, cuenta pedida, pagos, turno |
 | `dashboard` | Dashboard (solo `admin`, `cajero`) | Ventas y tiempos en vivo |
@@ -98,13 +98,13 @@ Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente.
 | type | Canales | payload |
 |---|---|---|
 | `order.opened` | waiter, cashier, dashboard | `{orderId, tableId, channel}` |
+| `order.updated` | waiter, cashier, kitchen | `{orderId, fields}` (cambió la nota general o los comensales) |
 | `order.items_added` | waiter | `{orderId, itemIds}` |
 | `order.sent` | waiter, cashier, dashboard, `kitchen:<id>` de cada estación involucrada | `{orderId, tableId, batchId, itemIds, stationIds}` |
 | `item.rejected_sold_out` | waiter | `{orderId, tableId, itemIds, productIds}` |
 | `order.course_fired` | waiter, `kitchen:<id>` | `{orderId, course, itemIds, stationIds}` |
-| `item.status_changed` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status, stationIds}`; `status` = `preparing`, `ready` o `served` |
-| `ticket.bumped` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status:"ready", stationIds, batchId}` |
-| `ticket.recalled` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status:"preparing", stationIds, batchId}` |
+| `item.picked_up` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, stationIds, batchId?}` (`batchId` cuando se recogió el ticket completo) |
+| `pickup.overdue` | waiter | `{orderId, tableId, itemIds, minutesWaiting, lateMin}`: una sola vez por ítem, al pasar `lateMin` sin recoger |
 | `item.voided` | waiter, cashier, dashboard, `kitchen:<id>` si ya estaba en cocina | `{orderId, itemIds, stationIds, previousStatus}` |
 | `order.bill_requested` | waiter, cashier | `{orderId, tableId}` |
 | `order.voided` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, tableId, itemIds, stationIds}` |
@@ -113,7 +113,7 @@ Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente.
 | `table.unmerged` | waiter, cashier | `{targetTableId, tableIds}` |
 | `tables.updated` | waiter, cashier | `{tableId}` (admin cambió una mesa) |
 | `product.availability_changed` | menu, waiter, kitchen | `{products: [{id, available, unavailableReason, soldOutUntil, portionsLeft}]}` |
-| `menu.updated` | menu, waiter, kitchen | `{entity, id}`; `entity` = `product`, `category`, `modifier_group`, `modifier` o `station` |
+| `menu.updated` | menu, waiter, kitchen | `{entity, id}`; `entity` = `product`, `category`, `modifier_group`, `modifier`, `quick_note` o `station` |
 | `payment.created` | cashier, dashboard, waiter | `{orderId, chargeId, paymentIds}` |
 | `order.closed` | waiter, cashier, dashboard, kitchen | `{orderId, tableId, fiscalDocumentId}` |
 | `cash.session_opened` · `cash.session_closed` | cashier, dashboard | `{sessionId}` |
@@ -183,6 +183,11 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
               "modifiers": [ { "id": "dfaf333d-…", "name": "Maíz", "priceDelta": 0 }, { "id": "33fe8171-…", "name": "Harina", "priceDelta": 0 } ] },
             { "id": "b5fbb0c4-…", "name": "Término de la birria", "minSelect": 1, "maxSelect": 1, "modifiers": [ … ] }
           ],
+          "quickNotes": [
+            { "id": "…", "text": "Sin cebolla", "scope": "global" },
+            { "id": "…", "text": "Bien dorados", "scope": "category" },
+            { "id": "…", "text": "Consomé extra", "scope": "product" }
+          ],
           "taxCode": "INC8", "stationId": "d45b532a-…", "sku": "TAC-BIR", "soldOutUntil": null
         }
       ]
@@ -194,11 +199,12 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
 
 - `available=false` → `unavailableReason`: `sold_out` (agotado manual, vence en `soldOutUntil`, medianoche local) o `portions_exhausted` (`portionsLeft = 0`).
 - `portionsLeft` no nulo = plato con porciones contadas: muestra «quedan N».
+- `quickNotes` (solo en la carta de staff): notas rápidas que aplican al producto, en orden global → categoría → producto. Se mandan por id en `quickNoteIds` al pedir. No cambian el precio (para eso están los modificadores).
 - Grupo con `minSelect ≥ 1` es **obligatorio** (ej. «Término de la birria»). La UI debe exigirlo: el servidor responde `400 modifier_group_selection` si no se cumple.
 
 ### `GET /api/public/menu/:qrToken` · Público
 
-Igual que la carta de staff pero sin `stations`, `taxCode`, `stationId`, `sku`, `soldOutUntil` ni `tenant.id`. Añade:
+Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stationId`, `sku`, `soldOutUntil` ni `tenant.id`. Añade:
 
 ```json
 {
@@ -229,15 +235,16 @@ Igual que la carta de staff pero sin `stations`, `taxCode`, `stationId`, `sku`, 
       "state": "ocupada",
       "order": {
         "id": "01a1993e-…", "number": 1242, "guests": null, "openedAt": "2026-11-01T22:33:02.570Z",
-        "billRequestedAt": null, "total": 0, "balance": 0,
-        "counts": { "draft": 0, "inKitchen": 0, "ready": 0, "served": 0 }
+        "billRequestedAt": null, "total": 0, "balance": 0, "note": "cliente con afán",
+        "counts": { "draft": 0, "inKitchen": 2, "pickedUp": 2, "overdue": 1 }
       }
     }
   ]
 }
 ```
 
-- `state` (derivado, de mayor a menor prioridad): `pidio_cuenta` > `listo_para_servir` > `en_cocina` > `ocupada` > `libre`.
+- `state` (derivado, de mayor a menor prioridad): `pidio_cuenta` > `en_cocina` (hay ítems enviados sin recoger) > `ocupada` > `libre`. Con cocina cero clics ya no existe «listo para servir»: la mesera ve en el pase lo que está listo.
+- `counts.inKitchen`: enviados sin recoger. `counts.overdue`: de esos, los que pasaron `kitchenThresholds.lateMin` (para resaltar la mesa).
 - `posX`, `posY`: posición en % del plano (0–100). `shape`: `round`, `square` o `rect`.
 - Mesa unida: `parentTableId` apunta a la principal; su `state` y `order` son los de la principal.
 
@@ -264,7 +271,7 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 ```json
 {
   "id": "01a1993e-…", "number": 1242, "channel": "mesa", "status": "open",
-  "tableId": "3ea2edf6-…", "tableLabel": "5", "guests": null, "notes": null, "version": 4,
+  "tableId": "3ea2edf6-…", "tableLabel": "5", "guests": 2, "note": "cliente con afán", "version": 4,
   "openedBy": "dd323f0d-…", "openedAt": "2026-11-01T22:33:02.570Z",
   "billRequestedAt": null, "closedAt": null, "voidReason": null,
   "kitchenState": "en_cocina",
@@ -278,9 +285,12 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
         { "id": "a36725a1-…", "groupId": "29f13a97-…", "group": "Nivel de picante", "name": "Medio", "priceDelta": 0 }
       ],
       "lineTotal": 42000, "taxCode": "INC8", "taxRateBps": 800, "taxAmount": 3111,
-      "notes": "bien dorados", "course": 1, "seat": 1, "held": false, "status": "sent",
+      "notes": "una con salsa verde",
+      "quickNotes": ["Sin cebolla", "Piña extra"],
+      "allergy": { "note": "alérgica al maní" },
+      "course": 1, "seat": 1, "held": false, "status": "sent",
       "stationId": "d45b532a-…", "sendBatchId": "01a1993f-…", "paidAmount": 0,
-      "sentAt": "2026-11-01T22:33:26.053Z", "readyAt": null, "servedAt": null, "voidReason": null
+      "sentAt": "2026-11-01T22:33:26.053Z", "firedAt": null, "pickedUpAt": null, "voidReason": null
     }
   ],
   "payments": [
@@ -290,12 +300,13 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 }
 ```
 
-- `status` (de la orden): `open`, `closed` (pagada) o `void`.
-- `items[].status`: `draft` (sin enviar) → `sent` → `preparing` → `ready` → `served`; o `void` (anulado con motivo) o `rejected_sold_out` (agotado al enviar).
-- `kitchenState` (derivado): `sin_items`, `borrador` (solo borradores), `con_borrador` (borradores y servidos), `en_cocina`, `listo`, `servido`.
+- `status` (de la orden): `open`, `closed` (pagada) o `void`. `note`: nota general de la orden (se edita con `PATCH /api/orders/:id`).
+- `items[].status` (**cocina cero clics**): `draft` (sin enviar) → `sent` (la mesera envió; aparece en cocina) → `picked_up` (la mesera lo recogió en el pase; sale de la pantalla de cocina). Fuera del flujo: `void` (anulado con motivo) y `rejected_sold_out` (agotado al enviar). No hay `preparing`, `ready` ni `served`.
+- `kitchenState` (derivado): `sin_items`, `borrador` (solo borradores), `con_borrador` (borradores y recogidos), `en_cocina` (algo enviado sin recoger), `recogido` (todo lo enviado ya se recogió).
 - `paymentState`: `sin_cargos`, `pendiente`, `parcial`, `pagada`.
-- `totals.total` solo suma ítems enviados (`sent`…`served`). `draftTotal` es lo que suman los borradores. `subtotal` = total sin INC.
-- `course`: 1 entrada, 2 fuerte, 3 postre (libre hasta 5). `held=true`: curso retenido, cocina no lo prepara hasta `fire`.
+- `totals.total` solo suma ítems enviados (`sent` y `picked_up`). `draftTotal` es lo que suman los borradores. `subtotal` = total sin INC.
+- Notas del ítem, en tres campos separados: `quickNotes` (textos de las notas rápidas elegidas), `notes` (texto libre) y `allergy` (`null` o `{ note }`; `note` puede ser `null` si solo se marcó la alerta). Cocina pinta `allergy` en rojo.
+- `course`: 1 entrada, 2 fuerte, 3 postre (libre hasta 5). `held=true`: curso retenido, cocina no lo ve como activo hasta `fire`.
 - `seat`: puesto o comensal (1–30) o `null` (compartido).
 - `paidAmount`: lo asignado a ese ítem por cobros divididos por ítem o por puesto.
 
@@ -310,9 +321,13 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 
 ### `POST /api/orders` · Rol: mesero, admin, cajero
 
-Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "notes"?: string }`. `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
+Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "note"?: string }` (`note` = nota general de la orden, ≤ 200). `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
 
 ### `GET /api/orders/:id` · Rol: staff → OrderView
+
+### `PATCH /api/orders/:id` · Rol: mesero, admin, cajero
+
+Body: `{ "note"?: string | null, "guests"?: int | null }`. Cambia la nota general («cliente con afán») o los comensales. Devuelve OrderView. Evento `order.updated` (cocina lo recibe para refrescar la nota del ticket).
 
 ### `POST /api/orders/:id/items` · Rol: mesero, admin, cajero · Idempotente
 
@@ -321,18 +336,21 @@ Agrega ítems en **borrador** (no van a cocina todavía).
 ```json
 {
   "items": [
-    { "productId": "e804f19f-…", "qty": 2, "seat": 1, "course": 1, "notes": "bien dorados",
-      "modifierIds": ["dfaf333d-…", "a36725a1-…"] },
+    { "productId": "e804f19f-…", "qty": 2, "seat": 1, "course": 1,
+      "modifierIds": ["dfaf333d-…", "a36725a1-…"],
+      "quickNoteIds": ["…id de «Sin cebolla»…", "…id de «Piña extra»…"],
+      "notes": "una con salsa verde",
+      "allergyNote": "alérgica al maní" },
     { "id": "01a19…(opcional, generado en el cliente)", "productId": "…", "qty": 1, "seat": 2, "course": 2, "hold": true }
   ]
 }
 ```
 
-Campos de ítem: `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modifierIds` (por defecto `[]`), `notes`? (≤ 200), `course` (1–5, por defecto 1), `seat`? (1–30 o null), `hold`? (retiene el ítem hasta `fire`).
+Campos de ítem: `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modifierIds` (por defecto `[]`), `quickNoteIds` (≤ 10, deben aplicar al producto; por defecto `[]`), `notes`? (texto libre ≤ 200), `allergyNote`? (≤ 200), `hasAllergy`? (por defecto `true` si hay `allergyNote`; puedes mandarlo `true` sin texto), `course` (1–5, por defecto 1), `seat`? (1–30 o null), `hold`? (retiene el ítem hasta `fire`).
 
 Respuesta: `{ "itemIds": [...nuevos], "skipped": [...ids que ya existían], "order": OrderView }`.
 
-No rechaza agotados (eso pasa al enviar). Errores: `400 invalid_product`, `invalid_qty`, `invalid_modifier` (`data.modifierIds`), `modifier_group_selection` (`data.groupId, min, max, selected`), `409 order_not_open`, `item_id_taken`. Evento `order.items_added`.
+No rechaza agotados (eso pasa al enviar). Errores: `400 invalid_product`, `invalid_qty`, `invalid_quick_note` (`data.quickNoteId`), `invalid_modifier` (`data.modifierIds`), `modifier_group_selection` (`data.groupId, min, max, selected`), `409 order_not_open`, `item_id_taken`. Evento `order.items_added`.
 
 ### `POST /api/orders/:id/send` · Rol: mesero, admin, cajero · Idempotente (úsala siempre)
 
@@ -361,17 +379,17 @@ Al enviar, cada ítem se valida contra la disponibilidad **en ese momento**: si 
 
 `reason`: `sold_out`, `portions_exhausted` o `retired`. Sin borradores responde `200` con `sent: []` y `batchId: null`. Eventos: `order.sent`; `item.rejected_sold_out` si hubo rechazos; `product.availability_changed` si cambió algún contador.
 
-### `POST /api/orders/:id/fire` · Rol: mesero, admin, cajero, cocina
+### `POST /api/orders/:id/fire` · Rol: mesero, admin, cajero
 
 Body: `{ "course": 2 }`. Libera los ítems retenidos de ese curso. Respuesta: `{ orderId, course, itemIds, order: OrderView }`. Evento `order.course_fired`. El reloj del ticket en cocina arranca al disparar.
 
 ### `POST /api/orders/:id/items/:itemId/void` · Rol: mesero, admin, cajero
 
-Body: `{ "reason": "cliente cambió de opinión" }` (3–200). Anula sin borrar. Si el ítem estaba `sent` (cocina no lo había empezado) devuelve la porción. Devuelve OrderView. Errores: `409 item_already_void`, `item_paid`. Evento `item.voided`.
+Body: `{ "reason": "cliente cambió de opinión" }` (3–200). Anula sin borrar. Si el ítem estaba `sent` (aún sin recoger) devuelve la porción al contador. Devuelve OrderView. Errores: `409 item_already_void`, `item_paid`. Evento `item.voided`.
 
-### `POST /api/orders/:id/serve` · Rol: mesero, admin, cajero
+### `POST /api/orders/:id/pickup` · Rol: mesero, admin, cajero
 
-Body: `{ "itemIds"?: [uuid] }`. Marca entregados los ítems `ready` (todos si no hay lista). Devuelve OrderView. Evento `item.status_changed` con `status: "served"`.
+La mesera marca **recogidos** en el pase ítems sueltos. Body: `{ "itemIds"?: [uuid] }` (sin lista: todo lo enviado y no retenido de la orden). Guarda `pickedUpAt`. Respuesta: `{ "orderId", "itemIds": [...recogidos], "order": OrderView }`. Errores: `409 invalid_transition` (`data.itemId, from`: el ítem no está `sent`), `409 item_held` (curso retenido: dispáralo primero), `404`. Evento `item.picked_up`. Para recoger el ticket completo de un toque usa `POST /api/kitchen/tickets/:batchId/pickup` (§6).
 
 ### `POST /api/orders/:id/request-bill` · Rol: mesero, admin, cajero
 
@@ -401,37 +419,46 @@ Con propina desactivada: `"tips": { "enabled": false }`. `seats` incluye `seat: 
 
 ### `GET /api/orders/:id/fiscal` · Rol: admin, cajero → documento fiscal de la orden (forma de §8). `404` si aún no está pagada.
 
-## 6. Cocina
+## 6. Cocina (cero clics) y pase
+
+**La pantalla de cocina es solo lectura.** El rol `cocina` no puede escribir nada (cualquier `POST`/`PUT`/`PATCH` responde `403`). Un ticket entra al enviarlo la mesera y sale cuando ella lo recoge en el pase. Los agotados los marcan mesera, caja o admin (§6.1).
 
 ### `GET /api/kitchen/stations` · Rol: staff → `[ { "id": "…", "name": "Cocina", "sort": 1 }, … ]`
 
 ### `GET /api/kitchen/tickets[?stationId=uuid]` · Rol: staff
 
-Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación), del más viejo al más nuevo. Un ticket sale de la lista cuando todos sus ítems están `ready`.
+Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y aún sin recoger), del más viejo al más nuevo.
 
 ```json
 {
   "thresholds": { "warnMin": 10, "lateMin": 18 },
-  "serverTime": "2026-11-01T22:33:26.100Z",
+  "serverTime": "2026-11-01T23:10:00.100Z",
   "tickets": [
     {
-      "batchId": "01a1993f-…", "stationId": "d45b532a-…", "orderId": "01a1993e-…", "orderNumber": 1242,
-      "channel": "mesa", "tableLabel": "5",
-      "sentAt": "2026-11-01T22:33:26.053Z", "startedAt": "2026-11-01T22:33:26.053Z",
-      "ageSeconds": 0, "urgency": "ok", "allHeld": false,
+      "batchId": "01a19949-…", "stationId": "d45b532a-…", "orderId": "01a19949-…", "orderNumber": 1253,
+      "channel": "mesa", "tableLabel": "3", "orderNote": "cliente con afán",
+      "sentAt": "2026-11-01T23:09:40.053Z", "startedAt": "2026-11-01T23:09:40.053Z",
+      "ageSeconds": 20, "urgency": "ok", "allHeld": false, "hasAllergy": true,
       "items": [
-        { "id": "01a1993f-…", "name": "Tacos al pastor", "qty": 2,
+        { "id": "01a19949-…", "name": "Tacos al pastor", "qty": 1,
           "modifiers": [ { "group": "Tortilla", "name": "Maíz" }, { "group": "Nivel de picante", "name": "Medio" } ],
-          "notes": "bien dorados", "seat": 1, "course": 1, "held": false, "status": "sent" },
-        { "id": "01a1993f-…", "name": "Cochinita pibil (plato del día)", "qty": 1, "modifiers": [],
-          "notes": null, "seat": 2, "course": 2, "held": true, "status": "sent" }
+          "quickNotes": ["Sin cebolla", "Piña extra"],
+          "notes": "una con salsa verde",
+          "allergy": { "note": "alérgica al maní" },
+          "seat": 1, "course": 1, "held": false },
+        { "id": "01a19949-…", "name": "Tacos de birria", "qty": 1,
+          "modifiers": [ { "group": "Tortilla", "name": "Maíz" }, { "group": "Término de la birria", "name": "Dorada" }, { "group": "Nivel de picante", "name": "Suave" } ],
+          "quickNotes": [], "notes": null, "allergy": null, "seat": 2, "course": 1, "held": false }
       ]
     }
   ]
 }
 ```
 
-`urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío o disparo del curso). Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
+- `urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío, o disparo si era un curso retenido). Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
+- `allergy` viene **separada** de las notas para pintarla en rojo; `hasAllergy` marca el ticket completo.
+- `orderNote` es la nota general de la orden. `held: true` = curso retenido (muéstralo atenuado). `allHeld`: todo el ticket está retenido.
+- Refresca ante `order.sent`, `order.course_fired`, `item.picked_up`, `item.voided`, `order.updated`, `order.voided`, `order.closed`, `table.*`.
 
 ### `GET /api/kitchen/all-day[?stationId=uuid]` · Rol: staff
 
@@ -439,32 +466,40 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación),
 {
   "items": [
     { "productId": "…", "name": "Tacos al pastor", "stationId": "…", "qty": 6, "heldQty": 0,
-      "variants": [ { "modifiers": ["Maíz", "Medio"], "qty": 4 }, { "modifiers": ["Harina", "Medio", "Sin cebolla"], "qty": 2 } ] }
+      "variants": [ { "modifiers": ["Maíz", "Medio"], "qty": 4 }, { "modifiers": ["Harina", "Medio"], "qty": 2 } ] }
   ]
 }
 ```
 
-Cuenta los ítems `sent` y `preparing`.
+Cuenta los ítems enviados sin recoger de órdenes abiertas.
 
-### `POST /api/kitchen/items/status` · Rol: cocina, admin
+### `POST /api/kitchen/tickets/:batchId/pickup` · Rol: mesero, cajero, admin
 
-Body: `{ "itemIds": [uuid], "status": "preparing" | "ready" }`. Transiciones válidas: `sent → preparing`, `sent|preparing → ready`. Respuesta: `{ "itemIds": [...], "status": "ready" }`. Errores: `409 invalid_transition` (`data.itemId, from, to`), `409 item_held`. Evento `item.status_changed`.
+La mesera recoge el ticket completo de un toque. Body: `{ "stationId"?: uuid }` (recomendado: solo los ítems de esa estación). Marca `picked_up` lo enviado y no retenido del ticket (lo retenido se queda en cocina). Respuesta: `{ "batchId": "…", "orderId": "…", "itemIds": [...] }`. Error `409 nothing_to_pickup`. Evento `item.picked_up` con `batchId`.
 
-### `POST /api/kitchen/tickets/:batchId/bump` · Rol: cocina, admin
+### `GET /api/pickups/pending` · Rol: mesero, cajero, admin
 
-Body: `{ "stationId"?: uuid }` (recomendado: solo los ítems de tu estación). Marca `ready` lo pendiente y no retenido del ticket. Respuesta: `{ "batchId": "…", "itemIds": [...], "status": "ready" }`. Error `409 nothing_to_bump`. Evento `ticket.bumped`.
+Recordatorio: ítems enviados (no retenidos) que llevan más de `kitchenThresholds.lateMin` sin recoger, por orden y del más antiguo al más nuevo.
 
-### `POST /api/kitchen/recall` · Rol: cocina, admin
+```json
+{
+  "lateMin": 18,
+  "orders": [
+    { "orderId": "…", "orderNumber": 1250, "tableId": "…", "tableLabel": "4", "channel": "mesa", "minutesWaiting": 25,
+      "items": [ { "id": "…", "name": "Sopa de tortilla", "qty": 1, "stationId": "…", "batchId": "…", "sentAt": "…" } ] }
+  ]
+}
+```
 
-Body: `{ "stationId": uuid }`. Devuelve a `preparing` el último ticket marcado listo en la estación (últimos 30 min, aún no entregado). Respuesta: `{ "batchId", "itemIds", "status": "preparing" }`. Error `409 nothing_to_recall`. Evento `ticket.recalled`.
+Además, el servidor revisa cada minuto y emite `pickup.overdue` (canal `waiter`) **una sola vez por ítem** al pasar el umbral: «mesa 4 lleva 25 min sin recoger».
 
-### Agotados y porciones · Rol: cocina, admin
+### 6.1 Agotados y porciones · Rol: mesero, cajero, admin
 
-Los tres devuelven `{ "id", "available", "unavailableReason", "soldOutUntil", "portionsLeft" }` y emiten `product.availability_changed`.
+Los tres devuelven `{ "id", "available", "unavailableReason", "soldOutUntil", "portionsLeft" }` y emiten `product.availability_changed`. Las porciones contadas se agotan solas al llegar a 0 al enviar.
 
-- `POST /api/kitchen/products/:id/sold-out`: agotado hasta la medianoche local; se reinicia solo al día siguiente.
-- `POST /api/kitchen/products/:id/restock` con body `{ "portions"?: int ≥ 0 | null }`: quita el agotado. Con `portions` fija el contador (`null` lo quita); sin él, un contador en 0 se quita.
-- `PUT /api/kitchen/products/:id/portions` con body `{ "portions": int ≥ 0 | null }`: fija el contador («quedan N»). En 0 el plato queda agotado.
+- `POST /api/products/:id/sold-out`: agotado hasta la medianoche local; se reinicia solo al día siguiente.
+- `POST /api/products/:id/restock` con body `{ "portions"?: int ≥ 0 | null }`: quita el agotado. Con `portions` fija el contador (`null` lo quita); sin él, un contador en 0 se quita.
+- `PUT /api/products/:id/portions` con body `{ "portions": int ≥ 0 | null }`: fija el contador («quedan N»). En 0 el plato queda agotado.
 
 ## 7. Caja
 
@@ -541,7 +576,7 @@ Propina: solo si `settings.tipsEnabled` (si no, `400 tips_disabled`). La suma de
 }
 ```
 
-Cuando el saldo llega a 0: la orden pasa a `closed`, las mesas unidas se separan, lo `ready` queda `served` y se emite el documento POS (`fiscalDocument`). Errores: `409 no_open_session`, `order_not_open`, `order_has_drafts`, `nothing_to_charge`, `equal_parts_done`; `400 no_tenders`, `invalid_amount`, `amount_mismatch` (`data.due, sum`), `insufficient_cash` (`data.needed`), `invalid_parts`, `invalid_items`, `invalid_tip`. Eventos `payment.created` y, al cerrar, `order.closed`.
+Cuando el saldo llega a 0: la orden pasa a `closed`, las mesas unidas se separan y se emite el documento POS (`fiscalDocument`). Lo enviado y aún no recogido conserva su estado (no se falsea el tiempo de cocina) y sale de la pantalla de cocina porque la orden ya no está abierta. Errores: `409 no_open_session`, `order_not_open`, `order_has_drafts`, `nothing_to_charge`, `equal_parts_done`; `400 no_tenders`, `invalid_amount`, `amount_mismatch` (`data.due, sum`), `insufficient_cash` (`data.needed`), `invalid_parts`, `invalid_items`, `invalid_tip`. Eventos `payment.created` y, al cerrar, `order.closed`.
 
 ## 8. Documento POS (simulado)
 
@@ -607,14 +642,20 @@ Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de 
   "topProducts": [ { "productId": "…", "name": "Tacos al pastor", "qty": 9, "sales": 189000 }, … ],
   "kitchen": {
     "thresholds": { "warnMin": 10, "lateMin": 18 },
-    "avgByProduct": [ { "productId": "…", "name": "Pozole rojo (plato del día)", "items": 2, "avgSeconds": 742 } ],
-    "lateTickets": [ { "orderId": "…", "orderNumber": 1230, "batchId": "…", "stationId": "…", "seconds": 1290, "done": true } ],
+    "sentToPickupMinutes": {
+      "average": 9.4,
+      "items": 61,
+      "byProduct": [ { "productId": "…", "name": "Pozole rojo (plato del día)", "items": 2, "averageMinutes": 12.4 } ]
+    },
+    "lateTickets": [ { "orderId": "…", "orderNumber": 1230, "batchId": "…", "stationId": "…", "sentToPickupMinutes": 21.5, "pickedUp": true } ],
     "lateCount": 1
   }
 }
 ```
 
-`byHour` siempre trae las 24 horas (hora local). `byMethod` siempre trae los 6 medios. `topProducts` trae hasta 10. `lateTickets` incluye tickets aún abiertos que ya pasaron `lateMin` (`done: false`).
+`byHour` siempre trae las 24 horas (hora local). `byMethod` siempre trae los 6 medios. `topProducts` trae hasta 10.
+
+**Tiempo de cocina = enviado → recogido** (`sentToPickupMinutes`, en minutos con un decimal): desde el envío (o el disparo, si era un curso retenido) hasta que la mesera lo recoge en el pase. `average` es `null` si hoy no se ha recogido nada. `lateTickets` lista los tickets cuyo enviado → recogido pasó `lateMin`, incluidos los que siguen sin recoger (`pickedUp: false`).
 
 ### `GET /api/dashboard/compare?days=7|30`
 
@@ -650,6 +691,9 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 | `PATCH /api/admin/modifier-groups/:id` | `{name?, minSelect?, maxSelect?, sort?, active?}` | grupo con `modifiers` |
 | `POST /api/admin/modifiers` | `{groupId, name, priceDelta?, sort?}` | fila |
 | `PATCH /api/admin/modifiers/:id` | `{name?, priceDelta?, sort?, active?}` | fila |
+| `GET /api/admin/quick-notes` | — | `[{id, tenantId, text, scope, categoryId, productId, sort, active}]` (incluye inactivas) |
+| `POST /api/admin/quick-notes` | `{text (≤ 60), scope: "global" \| "category" \| "product", categoryId? (si scope=category), productId? (si scope=product), sort?, active?}` | fila |
+| `PATCH /api/admin/quick-notes/:id` | subconjunto | fila |
 | `GET /api/admin/tables` | — | `[{id, tenantId, floorId, label, seats, shape, posX, posY, parentTableId, qrToken, active, sort}]` |
 | `POST /api/admin/tables` | `{label, seats?, shape?, posX?, posY?, sort?, floorId?}` | fila (con `qrToken` nuevo) |
 | `PATCH /api/admin/tables/:id` | subconjunto + `active?` | fila |
@@ -683,7 +727,9 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 
 `PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone? }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
 
-Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`.
+Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
+
+Notas rápidas: `global` aplica a toda la carta, `category` a los productos de una categoría y `product` a uno solo. El alcance decide la referencia: al cambiar `scope`, la referencia que no corresponde se pone en `null`.
 
 ## 11. Demo y salud
 
@@ -696,7 +742,8 @@ Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy
 ## 12. Notas para las UIs
 
 - **Mesera offline**: guarda los comandos en un outbox con `Idempotency-Key` por comando y reintenta. Para pedir y enviar usa un solo `POST /api/orders/:id/send` con `items` (IDs de ítem generados en el cliente) y su clave. Si vuelve con `rejected`, avisa con el nombre del plato.
-- **Cocina**: suscríbete a `kitchen:<stationId>` y refresca `GET /api/kitchen/tickets?stationId=` ante `order.sent`, `order.course_fired`, `item.*`, `ticket.*`, `order.voided`, `order.closed`, `table.*`. El color por antigüedad sale de `thresholds` y `startedAt`.
+- **Mesera en el pase**: la cocina no marca nada. La mesera ve en su app lo enviado (`status: "sent"`) y lo marca recogido por ítem (`POST /api/orders/:id/pickup`) o por ticket (`POST /api/kitchen/tickets/:batchId/pickup`). Ante `pickup.overdue` muestra el aviso («mesa 4 lleva 25 min sin recoger») y usa `GET /api/pickups/pending` para la lista completa.
+- **Cocina**: suscríbete a `kitchen:<stationId>` y refresca `GET /api/kitchen/tickets?stationId=`. Sin botones ni teclado: es una pantalla de solo lectura. El color por antigüedad sale de `thresholds` y `startedAt`; las alergias (`allergy`) van en rojo y aparte de `quickNotes` y `notes`.
 - **QR**: `GET /api/public/menu/:qrToken` + `GET /api/public/stream/:qrToken`; ante `product.availability_changed` puedes actualizar en sitio con `payload.products` sin refetch.
 - **Caja**: tras `payment.created` u `order.closed`, refresca la cuenta y el turno.
 - Ante `demo.reset` o `settings.updated`, recarga todo.
