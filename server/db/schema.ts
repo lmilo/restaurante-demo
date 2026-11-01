@@ -30,15 +30,12 @@ export const roleEnum = pgEnum('user_role', ['admin', 'cajero', 'mesero', 'cocin
 export const taxCodeEnum = pgEnum('tax_code', ['INC8', 'IVA19', 'EXCL'])
 export const channelEnum = pgEnum('order_channel', ['mesa', 'llevar', 'qr'])
 export const orderStatusEnum = pgEnum('order_status', ['open', 'closed', 'void'])
-export const itemStatusEnum = pgEnum('item_status', [
-  'draft',
-  'sent',
-  'preparing',
-  'ready',
-  'served',
-  'void',
-  'rejected_sold_out'
-])
+/**
+ * Flujo del ítem (cocina cero clics): draft → sent (la mesera envía y aparece
+ * en cocina) → picked_up (la mesera lo recoge en el pase y sale de la pantalla).
+ * Fuera del flujo: void (anulado con motivo) y rejected_sold_out (agotado al enviar).
+ */
+export const itemStatusEnum = pgEnum('item_status', ['draft', 'sent', 'picked_up', 'void', 'rejected_sold_out'])
 export const paymentMethodEnum = pgEnum('payment_method', [
   'efectivo',
   'datafono',
@@ -50,6 +47,7 @@ export const paymentMethodEnum = pgEnum('payment_method', [
 export const cashMovementTypeEnum = pgEnum('cash_movement_type', ['in', 'out'])
 export const fiscalDocTypeEnum = pgEnum('fiscal_doc_type', ['pos_electronico', 'factura', 'nota_ajuste', 'interno'])
 export const tableShapeEnum = pgEnum('table_shape', ['round', 'square', 'rect'])
+export const quickNoteScopeEnum = pgEnum('quick_note_scope', ['global', 'category', 'product'])
 
 const tenantId = () => uuid('tenant_id').notNull()
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -253,6 +251,27 @@ export const productModifierGroups = pgTable(
   ]
 )
 
+/** Notas rápidas predefinidas ("sin cebolla", "salsa aparte") por producto, categoría o para toda la carta */
+export const quickNotes = pgTable(
+  'quick_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId(),
+    text: text('text').notNull(),
+    scope: quickNoteScopeEnum('scope').notNull(),
+    categoryId: uuid('category_id'),
+    productId: uuid('product_id'),
+    sort: integer('sort').notNull().default(0),
+    active: boolean('active').notNull().default(true)
+  },
+  (t) => [
+    unique('quick_notes_tenant_id_uq').on(t.tenantId, t.id),
+    index('quick_notes_tenant_scope_idx').on(t.tenantId, t.scope),
+    foreignKey({ columns: [t.tenantId, t.categoryId], foreignColumns: [categories.tenantId, categories.id] }),
+    foreignKey({ columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] })
+  ]
+)
+
 export const orders = pgTable(
   'orders',
   {
@@ -265,7 +284,8 @@ export const orders = pgTable(
     channel: channelEnum('channel').notNull(),
     status: orderStatusEnum('status').notNull().default('open'),
     guests: integer('guests'),
-    notes: text('notes'),
+    /** Nota general de la orden ("cliente con afán") */
+    note: text('note'),
     version: integer('version').notNull().default(1),
     openedBy: uuid('opened_by').notNull(),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
@@ -310,6 +330,11 @@ export const orderItems = pgTable(
     /** Impuesto contenido en line_total */
     taxAmount: integer('tax_amount').notNull(),
     notes: text('notes'),
+    /** Notas rápidas elegidas (copia del texto al momento de pedir) */
+    quickNotes: text('quick_notes').array().notNull().default(sql`'{}'::text[]`),
+    /** Alergia: campo aparte para que cocina lo pinte destacado */
+    hasAllergy: boolean('has_allergy').notNull().default(false),
+    allergyNote: text('allergy_note'),
     course: integer('course').notNull().default(1),
     seat: integer('seat'),
     /** Curso retenido: cocina no lo prepara hasta que lo "disparen" */
@@ -322,9 +347,10 @@ export const orderItems = pgTable(
     createdAt: createdAt(),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     firedAt: timestamp('fired_at', { withTimezone: true }),
-    preparingAt: timestamp('preparing_at', { withTimezone: true }),
-    readyAt: timestamp('ready_at', { withTimezone: true }),
-    servedAt: timestamp('served_at', { withTimezone: true }),
+    /** La mesera lo recogió en el pase: sale de la pantalla de cocina */
+    pickedUpAt: timestamp('picked_up_at', { withTimezone: true }),
+    /** Ya se avisó a la mesera que lleva demasiado sin recoger */
+    pickupRemindedAt: timestamp('pickup_reminded_at', { withTimezone: true }),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidedBy: uuid('voided_by'),
     voidReason: text('void_reason')
@@ -524,6 +550,7 @@ export const TENANT_TABLES = [
   'modifier_groups',
   'modifiers',
   'product_modifier_groups',
+  'quick_notes',
   'orders',
   'order_items',
   'order_item_modifiers',

@@ -15,6 +15,20 @@
       "when": 1793570547802,
       "tag": "0001_rls_y_rol_app",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793572739047,
+      "tag": "0002_notas_estructuradas_y_recogida",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793572757707,
+      "tag": "0003_estados_recogida",
+      "breakpoints": true
     }
   ]
 }
