@@ -1,6 +1,6 @@
 # API: contrato para las UIs
 
-> Fase 1 · 2026-11-01 (incluye el cambio de alcance «cocina cero clics» y notas estructuradas). Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
+> Fase 1 · 2026-11-01 (incluye el cambio de alcance «cocina cero clics» y notas estructuradas; fase 1.5 agrega `GET /api/public/brand`, `attemptsLeft` y rutas del sitio en imágenes). Los tipos de cada respuesta para la UI salen de los handlers: `shared/types/api.d.ts` (ver `docs/UI.md`). Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
 >
 > Los ejemplos salieron de respuestas reales del servidor (IDs recortados con `…` donde no aportan).
 
@@ -139,7 +139,15 @@ Body: `{ "pin": "3333", "userId"?: uuid, "tenant"?: "demo" }`. Sin `userId` busc
 { "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" } }
 ```
 
-Errores: `401 invalid_pin`, `429 too_many_attempts` (5 fallos seguidos bloquean 1 min; `data.retryAfterSeconds`), `404 tenant_not_found`.
+Errores: `401 invalid_pin` (`data.attemptsLeft`: intentos antes del bloqueo; 0 = acaba de bloquearse), `429 too_many_attempts` (5 fallos seguidos bloquean 1 min; `data.retryAfterSeconds`), `404 tenant_not_found`.
+
+### `GET /api/public/brand[?tenant=demo]` · Público
+
+Marca del tenant para pintar el login antes de tener sesión (y para `useTenantBrand`).
+
+```json
+{ "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } } }
+```
 
 ### `POST /api/auth/logout` · Público → `{ "ok": true }`
 
@@ -149,9 +157,9 @@ Errores: `401 invalid_pin`, `429 too_many_attempts` (5 fallos seguidos bloquean 
 {
   "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" },
   "settings": {
-    "brand": { "name": "Restaurante Demo", "logoUrl": null, "colors": { "primary": "#B4322A", "secondary": "#1F6F5C", "accent": "#F2B134" } },
+    "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } },
     "tipsEnabled": true,
-    "kitchenThresholds": { "warnMin": 10, "lateMin": 18 },
+    "kitchenThresholds": { "warnMin": 8, "lateMin": 15 },
     "timezone": "America/Bogota"
   }
 }
@@ -704,7 +712,7 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 | `GET /api/admin/settings` | — | ver abajo |
 | `PATCH /api/admin/settings` | ver abajo | igual que GET |
 
-**Producto (POST)**: `{ categoryId, name (≤ 80), description?, allergens?: string[], price (entero > 0, con INC), taxCode?: "INC8" | "IVA19" | "EXCL" (por defecto INC8), stationId? (por defecto la de la categoría), imageUrl?: url, sort?, sku?, isAvailable?, portionsLeft?: int | null, modifierGroupIds?: uuid[] (reemplaza los grupos, en ese orden) }`.
+**Producto (POST)**: `{ categoryId, name (≤ 80), description?, allergens?: string[], price (entero > 0, con INC), taxCode?: "INC8" | "IVA19" | "EXCL" (por defecto INC8), stationId? (por defecto la de la categoría), imageUrl?: url | ruta del sitio ("/menu/flan.jpg"), sort?, sku?, isAvailable?, portionsLeft?: int | null, modifierGroupIds?: uuid[] (reemplaza los grupos, en ese orden) }`.
 
 `GET /api/admin/products` devuelve cada producto con todas sus columnas más `available`, `unavailableReason`, `soldOutUntil`, `portionsLeft` y `modifierGroupIds`:
 
@@ -721,11 +729,11 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 {
   "name": "Restaurante Demo S.A.S.", "nit": "901999999-1", "taxRegime": "responsable_inc", "fiscalProvider": "simulated",
   "fiscalConfig": { "prefix": "DEMO", "resolutionNumber": "18760000000000 (ficticia)", "rangeFrom": 1, "rangeTo": 500000, "validFrom": "2026-01-01", "validTo": "2027-12-31", "softwareName": "Restaurante Demo POS", "softwareMaker": "Software de demostración", "softwareMakerNit": "900000000-0" },
-  "settings": { "brand": { "name": "Restaurante Demo", "logoUrl": null, "colors": { "primary": "#B4322A", "secondary": "#1F6F5C", "accent": "#F2B134" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 10, "lateMin": 18 }, "timezone": "America/Bogota" }
+  "settings": { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 8, "lateMin": 15 }, "timezone": "America/Bogota" }
 }
 ```
 
-`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone? }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
+`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone? }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
 
 Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
 

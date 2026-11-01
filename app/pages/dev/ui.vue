@@ -367,7 +367,7 @@ const sections = [
             <div class="flex flex-wrap items-center gap-6 text-kds-head">
               <UiElapsed :start="starts.ok" :thresholds="thresholds" />
               <UiElapsed :start="starts.late" :thresholds="thresholds" v-slot="{ label, urgency }">
-                <span class="font-mono font-black" data-timer>{{ label }} <span class="text-kds-meta">({{ urgency }})</span></span>
+                <span class="font-mono font-black" data-timer>{{ label }} <span class="text-kds-meta text-ink-muted">urgency = {{ urgency }}</span></span>
               </UiElapsed>
             </div>
             <UiEmptyState size="kds" title="Sin pedidos pendientes." class="rounded-card bg-surface-2 !py-12" />

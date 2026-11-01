@@ -14,6 +14,7 @@ Sistema de atención para un restaurante pequeño de comida mexicana en Colombia
 
 - Propuesta y alcance: [`docs/PROPUESTA.md`](docs/PROPUESTA.md)
 - **Contrato de la API (endpoints, roles, eventos SSE)**: [`docs/API.md`](docs/API.md)
+- **Contrato de UI (componentes, composables, layouts, reglas de copy, worktrees)**: [`docs/UI.md`](docs/UI.md) · galería viva en `/dev/ui` (solo `pnpm dev`)
 - Investigación: [`docs/investigacion/`](docs/investigacion/)
 
 Stack: Nuxt 4 full-stack (Nitro) + Drizzle + Postgres 16, mismo patrón que `gestion-glosas`.
@@ -61,9 +62,11 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 
 ## Datos sembrados
 
+- Marca provisional **Comal Azul** (`_branding/`): logo en `public/brand/`, colores en `tenants.settings.brand`, umbrales de cocina 8/15 min.
 - 38 productos en 7 categorías (tacos, antojitos, platos fuertes, sopas, postres, bebidas con y sin alcohol), precios COP con INC 8 % incluido.
 - Modificadores (cambian el plato o el precio): tortilla maíz/harina, nivel de picante, proteína extra, término de la birria (obligatorio), cerveza de la michelada y escarchado.
 - 21 notas rápidas (no cambian el precio) globales, por categoría o por producto: «Sin cebolla», «Sin cilantro», «Salsa aparte», «Bien dorados», «Piña extra», «Consomé extra», «Sin crema», «Sin hielo», «Bien fría»…
+- 24 fotos provisionales (IA) en `public/menu/`, asignadas por nombre de plato; el resto queda sin foto.
 - Platos del día con porciones contadas: cochinita pibil (12), pozole rojo (10) y tres leches (8).
 - Estaciones `Cocina` y `Barra` (bebidas). 10 mesas con posición en el plano.
 - 30 días de historial (~1.250 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
@@ -94,7 +97,8 @@ server/
   realtime/    LISTEN/NOTIFY → hub en memoria → SSE
   api/         handlers delgados: validan con zod y llaman a domain/
   utils/       defineStaffHandler (rol + transacción con tenant), esquemas zod
-app/pages/     placeholders por rol (las UIs llegan en las fases 2–3)
+app/           Tailwind v4 + tokens, componentes ui/, composables, layouts staff/kitchen/public, login
+               (las pantallas por rol llegan en las fases 2–3; contrato en docs/UI.md)
 tests/         RLS, porciones concurrentes, idempotencia, caja, recogida y notas, permisos, unitarios
 ```
 
