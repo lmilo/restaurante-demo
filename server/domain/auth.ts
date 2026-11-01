@@ -52,14 +52,17 @@ export function checkLock(key: string) {
   }
 }
 
-function registerFailure(key: string) {
+/** Registra un fallo y devuelve cuántos intentos quedan antes del bloqueo (0 = recién bloqueado) */
+function registerFailure(key: string): number {
   const f = failures.get(key) ?? { count: 0, until: 0 }
   f.count += 1
+  const left = MAX_FAILS - f.count
   if (f.count >= MAX_FAILS) {
     f.until = Date.now() + LOCK_MS
     f.count = 0
   }
   failures.set(key, f)
+  return left
 }
 
 /** Login por PIN. Con userId compara solo ese usuario; sin él busca el PIN entre los activos. */
@@ -69,7 +72,8 @@ export async function loginWithPin(
   db?: Db
 ): Promise<SessionUser> {
   checkLock(throttleKey)
-  const invalid = () => new DomainError(401, 'invalid_pin', 'PIN incorrecto')
+  // attemptsLeft deja que la UI diga "Te quedan 3 intentos" sin adivinar el contador
+  const invalid = (attemptsLeft: number) => new DomainError(401, 'invalid_pin', 'PIN incorrecto', { attemptsLeft })
   const user = await withTenant(
     input.tenantId,
     async ({ tx }) => {
@@ -81,8 +85,7 @@ export async function loginWithPin(
     { db }
   )
   if (!user) {
-    registerFailure(throttleKey)
-    throw invalid()
+    throw invalid(registerFailure(throttleKey))
   }
   failures.delete(throttleKey)
   return { id: user.id, tenantId: user.tenantId, name: user.name, role: user.role }
