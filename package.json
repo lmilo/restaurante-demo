@@ -35,6 +35,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.9.2",
     "drizzle-kit": "^0.31.6",
+    "playwright": "^1.64.1",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.20.7",
     "typescript": "^5.9.3",
