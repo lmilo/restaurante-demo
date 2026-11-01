@@ -1,0 +1,97 @@
+# Restaurante Demo
+
+Sistema de atención para un restaurante pequeño de comida mexicana en Colombia (≤ 10 mesas, una cocina): mesera, cocina, QR de consulta, caja con documento POS simulado, dashboard y admin de carta. Multi-tenant con RLS desde el modelo de datos.
+
+- Propuesta y alcance: [`docs/PROPUESTA.md`](docs/PROPUESTA.md)
+- **Contrato de la API (endpoints, roles, eventos SSE)**: [`docs/API.md`](docs/API.md)
+- Investigación: [`docs/investigacion/`](docs/investigacion/)
+
+Stack: Nuxt 4 full-stack (Nitro) + Drizzle + Postgres 16, mismo patrón que `gestion-glosas`.
+
+## Puertos
+
+| Servicio | Puerto | Nota |
+|---|---|---|
+| App (`pnpm dev`) | **3210** | 3000, 8000 y 8081 suelen estar tomados por otros proyectos |
+| Postgres (Docker) | **5442** | 5435 y 5436 los usan otros proyectos |
+
+Antes de cambiar un puerto, revisa con `ss -ltnp`.
+
+## Arranque
+
+Requisitos: Docker con `docker compose` v2, [mise](https://mise.jdx.dev) (instala Node 24) y `pnpm`.
+
+```bash
+mise trust && mise install
+pnpm install
+node scripts/setup-env.mjs      # crea .env con las claves de desarrollo y un sello de sesión aleatorio
+docker compose up -d            # Postgres 16 en :5442 (crea el rol de la app y la base de tests)
+pnpm db:migrate                 # migraciones con el rol dueño (incluye RLS)
+pnpm db:seed                    # carta, mesas, usuarios y 30 días de historial (idempotente)
+pnpm dev                        # http://localhost:3210
+```
+
+Para apagar: `Ctrl+C` en `pnpm dev` y `docker compose stop`.
+
+`pnpm install` funciona directo en esta carpeta: `~/Documents/Personal` no tiene `pnpm-workspace.yaml` que la absorba.
+
+## Usuarios de demostración
+
+Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…"}`.
+
+| Usuario | Rol | PIN |
+|---|---|---|
+| Andrea (admin) | admin | `1111` |
+| Julián (caja) | cajero | `2222` |
+| Camila | mesero | `3333` |
+| Sofía | mesero | `4444` |
+| Ramiro (cocina) | cocina | `5555` |
+
+La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
+
+## Datos sembrados
+
+- 38 productos en 7 categorías (tacos, antojitos, platos fuertes, sopas, postres, bebidas con y sin alcohol), precios COP con INC 8 % incluido.
+- Modificadores: tortilla maíz/harina, nivel de picante, proteína extra, quitar cebolla/cilantro/salsa, término de la birria (obligatorio), cerveza de la michelada y escarchado.
+- Platos del día con porciones contadas: cochinita pibil (12), pozole rojo (10) y tres leches (8).
+- Estaciones `Cocina` y `Barra` (bebidas). 10 mesas con posición en el plano.
+- 30 días de historial (~1.240 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
+- Los IDs y los tokens QR de la demo son estables: la carta de la mesa 1 queda siempre en la misma URL (la lista sale de `GET /api/tables`, campo `qrToken`; la página es `/carta/<qrToken>`).
+
+`POST /api/demo/reset` (admin, con `DEMO_MODE=true`) restaura todo en ~3 s.
+
+## Scripts
+
+| Script | Qué hace |
+|---|---|
+| `pnpm dev` | Servidor de desarrollo en :3210 |
+| `pnpm typecheck` | `nuxt typecheck` (vue-tsc) |
+| `pnpm test` | Vitest contra la base `restaurante_test` (aplica migraciones solo) |
+| `pnpm db:generate` | Genera una migración desde `server/db/schema.ts` |
+| `pnpm db:migrate` | Aplica migraciones con `DATABASE_URL_OWNER` |
+| `pnpm db:seed` | Reinicia el tenant de demo a la semilla |
+| `pnpm db:setup` | `db:migrate` + `db:seed` |
+| `pnpm smoke` | Smoke test del flujo completo contra el servidor en marcha (`BASE=http://localhost:3210`, requiere `jq`) |
+
+## Arquitectura
+
+```
+server/
+  db/          schema Drizzle, migraciones, cliente, withTenant(), semilla
+  domain/      lógica de negocio pura (sin Nitro): órdenes, mesas, cocina, caja, menú, dashboard, admin
+  fiscal/      FiscalProvider + SimulatedProvider (documento equivalente POS)
+  realtime/    LISTEN/NOTIFY → hub en memoria → SSE
+  api/         handlers delgados: validan con zod y llaman a domain/
+  utils/       defineStaffHandler (rol + transacción con tenant), esquemas zod
+app/pages/     placeholders por rol (las UIs llegan en las fases 2–3)
+tests/         RLS, porciones concurrentes, idempotencia, caja y unitarios
+```
+
+- **Multi-tenant**: `tenant_id` en todas las tablas, FKs y UNIQUE compuestos con `tenant_id`, RLS `ENABLE` + `FORCE` con política por `current_setting('app.tenant_id')`. La app se conecta con `restaurante_app` (sin ownership ni BYPASSRLS); las migraciones, con el dueño. Cada request abre una transacción con `withTenant(tenantId, fn)`, que hace `set_config('app.tenant_id', $1, true)`.
+- **Tiempo real**: cada cambio escribe en `order_events` (seq por tenant, sin huecos ni desorden: se asigna con un contador bloqueado al final de la transacción) y hace `pg_notify` con IDs. Un listener con conexión propia reparte por SSE en `GET /api/stream?channels=…`, con replay por `Last-Event-ID` o `GET /api/events?after=`.
+- **Porciones**: se descuentan al enviar a cocina, con `SELECT … FOR UPDATE` de los productos en orden de id; un ítem sin disponibilidad queda `rejected_sold_out`.
+- **Dinero** en enteros COP, precios con INC incluido, snapshots de nombre, precio e impuesto por línea. Nada se borra: se anula con motivo.
+
+## Variables de entorno
+
+Ver [`.env.example`](.env.example). `DATABASE_URL_LISTEN` es opcional: en producción con pooler (Neon), apúntala a la conexión directa porque LISTEN no funciona detrás de pgBouncer en modo transacción.

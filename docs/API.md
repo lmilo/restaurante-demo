@@ -1,0 +1,702 @@
+# API: contrato para las UIs
+
+> Fase 1 · 2026-11-01. Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
+>
+> Los ejemplos salieron de respuestas reales del servidor (IDs recortados con `…` donde no aportan).
+
+## 0. Convenciones
+
+- **Base**: `http://localhost:3210`. Todo es JSON (`content-type: application/json`) salvo los streams SSE.
+- **Sesión**: cookie sellada `nuxt-session` (la pone `POST /api/auth/login`, dura 12 h). En el navegador basta con `credentials: 'include'` (o `$fetch`/`useFetch` de Nuxt, que la mandan solos en el mismo origen).
+- **Roles**: `admin`, `cajero`, `mesero`, `cocina`. En cada endpoint, «Rol» lista quién puede llamarlo; «staff» significa cualquier usuario autenticado.
+- **Dinero**: enteros en COP, **con INC incluido** (el precio de carta ya trae el 8 %). Nunca hay decimales.
+- **IDs**: UUID. Los IDs nuevos son UUIDv7. Puedes generar el `id` de una orden o de un ítem en el cliente (para la cola offline); si ya existe, el servidor lo trata como reintento.
+- **Fechas**: ISO 8601 en UTC (`2026-11-01T22:33:26.053Z`). La zona del negocio es `settings.timezone` (America/Bogota).
+- **Idempotencia**: los endpoints marcados aceptan la cabecera `Idempotency-Key: <texto ≤ 200>`. La misma clave con el mismo cuerpo devuelve la respuesta guardada (cabecera `Idempotent-Replayed: true` y, donde aplica, `"replayed": true`). La misma clave con otro cuerpo responde `422 idempotency_key_reused`. Si la operación falla, la clave queda libre.
+- **Errores**: siempre con esta forma (el `stack` solo sale en desarrollo):
+
+```json
+{
+  "statusCode": 409,
+  "statusMessage": "table_occupied",
+  "message": "La mesa ya tiene una orden abierta",
+  "data": { "code": "table_occupied", "orderId": "01a1993e-…" }
+}
+```
+
+`data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400). Los códigos de dominio se listan en cada endpoint.
+
+## 1. Tiempo real (SSE)
+
+### Modelo
+
+Cada cambio de dominio escribe una fila en `order_events` dentro de la misma transacción, con `seq` creciente **por tenant y sin huecos**, y hace `pg_notify` con solo IDs. El servidor reparte por SSE. El evento **no trae el estado completo**: trae IDs y, a veces, el estado nuevo; la UI decide si refresca con el endpoint de lectura correspondiente.
+
+```json
+{
+  "seq": 22,
+  "type": "order.items_added",
+  "orderId": "01a1993e-…",
+  "channels": ["waiter"],
+  "payload": { "orderId": "01a1993e-…", "itemIds": ["01a1993f-…", "01a1993f-…"] },
+  "actorId": "dd323f0d-…",
+  "at": "2026-11-01T22:33:26.025Z"
+}
+```
+
+### Canales
+
+| Canal | Quién lo escucha | Para qué |
+|---|---|---|
+| `kitchen:<stationId>` | Pantalla de una estación (Cocina, Barra) | Tickets de esa estación |
+| `kitchen` | Pantalla que ve todas las estaciones | Todo lo de cocina |
+| `waiter` | App de mesera | Mesas, órdenes, ítems listos, rechazos por agotado |
+| `menu` | Mesera, cocina y QR público | Agotados, porciones, cambios de carta y de marca |
+| `cashier` | Caja (solo `admin`, `cajero`) | Órdenes, cuenta pedida, pagos, turno |
+| `dashboard` | Dashboard (solo `admin`, `cajero`) | Ventas y tiempos en vivo |
+
+Un evento enviado al canal `kitchen` (difusión: agotados, cierre de orden, reinicio) llega también a quien escucha `kitchen:<id>`. Suscribirse a `kitchen` recibe los eventos de todas las estaciones.
+
+### `GET /api/stream?channels=<lista>[&after=<seq>]` · Rol: staff
+
+`channels` va separado por comas: `?channels=waiter,menu`. `cashier` y `dashboard` exigen `admin` o `cajero` (si no, `403 channel_forbidden`).
+
+Formato del stream:
+
+```
+event: ready
+data: {"lastSeq":4,"channels":["kitchen:d45b532a-…"]}
+
+id: 9
+data: {"seq":9,"type":"order.sent",…}
+
+event: ping
+data: {"at":"2026-11-01T22:40:00.000Z"}
+```
+
+- Los eventos de dominio van **sin nombre** (`onmessage` / `addEventListener('message')`); `id` es el `seq`.
+- `ready` llega una vez, cuando terminó el replay. Trae `lastSeq`: carga el estado con los endpoints de lectura **después** de `ready` y guarda ese número.
+- `ping` llega cada ~20 s. Si pasan 45 s sin nada, reconecta.
+- **Reconexión sin pérdidas**: `EventSource` reenvía solo la cabecera `Last-Event-ID` y el servidor reenvía lo perdido antes de seguir en vivo. Si reconectas a mano (por ejemplo tras recargar la página), usa `?after=<último seq guardado>`. Sin `after` ni `Last-Event-ID`, el stream arranca en vivo desde el seq actual.
+
+### `GET /api/events?after=<seq>&channels=<lista>[&limit=500]` · Rol: staff
+
+Replay por HTTP (para la cola offline o para depurar). Filtra por los canales que tu rol puede ver.
+
+```json
+{ "events": [ { "seq": 23, "type": "order.sent", … } ], "lastSeq": 31, "hasMore": false }
+```
+
+`lastSeq` es el último seq revisado (aunque no te interesara); úsalo como siguiente `after`. Si `hasMore` es `true`, pide otra página.
+
+### `GET /api/public/stream/:qrToken` · Público
+
+Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente.
+
+### Catálogo de eventos
+
+| type | Canales | payload |
+|---|---|---|
+| `order.opened` | waiter, cashier, dashboard | `{orderId, tableId, channel}` |
+| `order.items_added` | waiter | `{orderId, itemIds}` |
+| `order.sent` | waiter, cashier, dashboard, `kitchen:<id>` de cada estación involucrada | `{orderId, tableId, batchId, itemIds, stationIds}` |
+| `item.rejected_sold_out` | waiter | `{orderId, tableId, itemIds, productIds}` |
+| `order.course_fired` | waiter, `kitchen:<id>` | `{orderId, course, itemIds, stationIds}` |
+| `item.status_changed` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status, stationIds}`; `status` = `preparing`, `ready` o `served` |
+| `ticket.bumped` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status:"ready", stationIds, batchId}` |
+| `ticket.recalled` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, status:"preparing", stationIds, batchId}` |
+| `item.voided` | waiter, cashier, dashboard, `kitchen:<id>` si ya estaba en cocina | `{orderId, itemIds, stationIds, previousStatus}` |
+| `order.bill_requested` | waiter, cashier | `{orderId, tableId}` |
+| `order.voided` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, tableId, itemIds, stationIds}` |
+| `table.moved` | waiter, cashier, kitchen | `{orderId, fromTableId, toTableId}` |
+| `table.merged` | waiter, cashier, kitchen | `{targetTableId, tableIds, orderId, itemIds}` |
+| `table.unmerged` | waiter, cashier | `{targetTableId, tableIds}` |
+| `tables.updated` | waiter, cashier | `{tableId}` (admin cambió una mesa) |
+| `product.availability_changed` | menu, waiter, kitchen | `{products: [{id, available, unavailableReason, soldOutUntil, portionsLeft}]}` |
+| `menu.updated` | menu, waiter, kitchen | `{entity, id}`; `entity` = `product`, `category`, `modifier_group`, `modifier` o `station` |
+| `payment.created` | cashier, dashboard, waiter | `{orderId, chargeId, paymentIds}` |
+| `order.closed` | waiter, cashier, dashboard, kitchen | `{orderId, tableId, fiscalDocumentId}` |
+| `cash.session_opened` · `cash.session_closed` | cashier, dashboard | `{sessionId}` |
+| `cash.movement` | cashier, dashboard | `{sessionId, type}` |
+| `settings.updated` | todos | `{}`: vuelve a pedir `/api/auth/me` o la carta |
+| `demo.reset` | todos | `{}`: descarta todo el estado local y recarga |
+
+## 2. Autenticación
+
+### `GET /api/auth/staff[?tenant=demo]` · Público
+
+Nombres y roles para el teclado de PIN.
+
+```json
+{ "users": [ { "id": "08c73ffa-…", "name": "Andrea (admin)", "role": "admin" }, … ] }
+```
+
+### `POST /api/auth/login` · Público
+
+Body: `{ "pin": "3333", "userId"?: uuid, "tenant"?: "demo" }`. Sin `userId` busca el PIN entre los usuarios activos (los PIN son únicos por tenant). Sin `tenant` usa `DEFAULT_TENANT_SLUG`.
+
+```json
+{ "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" } }
+```
+
+Errores: `401 invalid_pin`, `429 too_many_attempts` (5 fallos seguidos bloquean 1 min; `data.retryAfterSeconds`), `404 tenant_not_found`.
+
+### `POST /api/auth/logout` · Público → `{ "ok": true }`
+
+### `GET /api/auth/me` · Rol: staff
+
+```json
+{
+  "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" },
+  "settings": {
+    "brand": { "name": "Restaurante Demo", "logoUrl": null, "colors": { "primary": "#B4322A", "secondary": "#1F6F5C", "accent": "#F2B134" } },
+    "tipsEnabled": true,
+    "kitchenThresholds": { "warnMin": 10, "lateMin": 18 },
+    "timezone": "America/Bogota"
+  }
+}
+```
+
+`nuxt-auth-utils` también expone `GET /api/_auth/session` y el composable `useUserSession()` (`loggedIn`, `user`, `fetch`, `clear`).
+
+## 3. Carta
+
+### `GET /api/menu` · Rol: staff
+
+Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=false`) y categorías inactivas.
+
+```json
+{
+  "tenant": { "id": "a4d1a5de-…", "name": "Restaurante Demo", "brand": { … }, "tipsEnabled": true, "timezone": "America/Bogota" },
+  "stations": [ { "id": "d45b532a-…", "name": "Cocina" }, { "id": "d3523707-…", "name": "Barra" } ],
+  "categories": [
+    {
+      "id": "95dfa85b-…", "name": "Tacos", "sort": 1,
+      "products": [
+        {
+          "id": "ac0d3038-…", "categoryId": "95dfa85b-…", "name": "Tacos de birria",
+          "description": "Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.",
+          "allergens": ["lácteos"], "price": 24000, "imageUrl": null, "sort": 3,
+          "available": true, "unavailableReason": null, "portionsLeft": null,
+          "modifierGroups": [
+            { "id": "46a5583d-…", "name": "Tortilla", "minSelect": 1, "maxSelect": 1,
+              "modifiers": [ { "id": "dfaf333d-…", "name": "Maíz", "priceDelta": 0 }, { "id": "33fe8171-…", "name": "Harina", "priceDelta": 0 } ] },
+            { "id": "b5fbb0c4-…", "name": "Término de la birria", "minSelect": 1, "maxSelect": 1, "modifiers": [ … ] }
+          ],
+          "taxCode": "INC8", "stationId": "d45b532a-…", "sku": "TAC-BIR", "soldOutUntil": null
+        }
+      ]
+    }
+  ],
+  "generatedAt": "2026-11-01T22:33:25.917Z"
+}
+```
+
+- `available=false` → `unavailableReason`: `sold_out` (agotado manual, vence en `soldOutUntil`, medianoche local) o `portions_exhausted` (`portionsLeft = 0`).
+- `portionsLeft` no nulo = plato con porciones contadas: muestra «quedan N».
+- Grupo con `minSelect ≥ 1` es **obligatorio** (ej. «Término de la birria»). La UI debe exigirlo: el servidor responde `400 modifier_group_selection` si no se cumple.
+
+### `GET /api/public/menu/:qrToken` · Público
+
+Igual que la carta de staff pero sin `stations`, `taxCode`, `stationId`, `sku`, `soldOutUntil` ni `tenant.id`. Añade:
+
+```json
+{
+  "table": { "label": "1" },
+  "tenant": { "name": "Restaurante Demo", "brand": { … }, "tipsEnabled": true },
+  "categories": [ … ],
+  "legal": {
+    "tips": "La propina es voluntaria y se entrega a quienes te atienden. Puedes aceptarla, modificarla o rechazarla. Para quejas: Superintendencia de Industria y Comercio.",
+    "prices": "Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido."
+  },
+  "generatedAt": "…"
+}
+```
+
+`404 not_found` si el token no existe. Los agotados **se muestran marcados**, no se ocultan.
+
+## 4. Mesas
+
+### `GET /api/tables` · Rol: staff
+
+```json
+{
+  "floors": [ { "id": "ed2fd4c1-…", "name": "Salón", "sort": 1 } ],
+  "tables": [
+    {
+      "id": "3ea2edf6-…", "floorId": "ed2fd4c1-…", "label": "5", "seats": 6, "shape": "rect",
+      "posX": 90, "posY": 20, "parentTableId": null, "qrToken": "IYcVSGRFmOQWUt-iV4UEuW",
+      "state": "ocupada",
+      "order": {
+        "id": "01a1993e-…", "number": 1242, "guests": null, "openedAt": "2026-11-01T22:33:02.570Z",
+        "billRequestedAt": null, "total": 0, "balance": 0,
+        "counts": { "draft": 0, "inKitchen": 0, "ready": 0, "served": 0 }
+      }
+    }
+  ]
+}
+```
+
+- `state` (derivado, de mayor a menor prioridad): `pidio_cuenta` > `listo_para_servir` > `en_cocina` > `ocupada` > `libre`.
+- `posX`, `posY`: posición en % del plano (0–100). `shape`: `round`, `square` o `rect`.
+- Mesa unida: `parentTableId` apunta a la principal; su `state` y `order` son los de la principal.
+
+### `POST /api/tables/:id/open` · Rol: mesero, admin, cajero
+
+Body: `{ "guests"?: 1-30, "orderId"?: uuid }`. Devuelve una **OrderView** (§5). Errores: `409 table_occupied` (`data.orderId`), `409 table_merged` (`data.parentTableId`), `404`. Evento `order.opened`.
+
+### `POST /api/tables/:id/move` · Rol: mesero, admin, cajero
+
+Body: `{ "toTableId": uuid }`. Mueve la orden abierta a una mesa libre. Devuelve OrderView. Errores: `409 table_free`, `table_occupied`, `table_merged`, `400 same_table`. Evento `table.moved`.
+
+### `POST /api/tables/:id/merge` · Rol: mesero, admin, cajero
+
+Body: `{ "tableIds": [uuid, …] }` (las que se unen a `:id`). Los ítems de sus órdenes pasan a la orden de la principal y esas órdenes quedan `void` con motivo «unida a la mesa X». Devuelve el mismo cuerpo que `GET /api/tables`. Errores: `409 table_merged`, `table_is_parent`, `order_has_payments`, `400 no_tables`. Evento `table.merged`.
+
+### `POST /api/tables/:id/unmerge` · Rol: mesero, admin, cajero
+
+Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento `table.unmerged`. Al cerrar o anular la orden, las mesas se separan solas.
+
+## 5. Órdenes
+
+### OrderView (forma común)
+
+```json
+{
+  "id": "01a1993e-…", "number": 1242, "channel": "mesa", "status": "open",
+  "tableId": "3ea2edf6-…", "tableLabel": "5", "guests": null, "notes": null, "version": 4,
+  "openedBy": "dd323f0d-…", "openedAt": "2026-11-01T22:33:02.570Z",
+  "billRequestedAt": null, "closedAt": null, "voidReason": null,
+  "kitchenState": "en_cocina",
+  "paymentState": "pendiente",
+  "totals": { "subtotal": 65741, "tax": 5259, "total": 71000, "paid": 0, "tips": 0, "balance": 71000, "draftTotal": 0 },
+  "items": [
+    {
+      "id": "01a1993f-…", "productId": "e804f19f-…", "name": "Tacos al pastor", "unitPrice": 21000, "qty": 2,
+      "modifiers": [
+        { "id": "dfaf333d-…", "groupId": "46a5583d-…", "group": "Tortilla", "name": "Maíz", "priceDelta": 0 },
+        { "id": "a36725a1-…", "groupId": "29f13a97-…", "group": "Nivel de picante", "name": "Medio", "priceDelta": 0 }
+      ],
+      "lineTotal": 42000, "taxCode": "INC8", "taxRateBps": 800, "taxAmount": 3111,
+      "notes": "bien dorados", "course": 1, "seat": 1, "held": false, "status": "sent",
+      "stationId": "d45b532a-…", "sendBatchId": "01a1993f-…", "paidAmount": 0,
+      "sentAt": "2026-11-01T22:33:26.053Z", "readyAt": null, "servedAt": null, "voidReason": null
+    }
+  ],
+  "payments": [
+    { "id": "647f869d-…", "chargeId": "01a1993f-…", "splitKind": "equal:2", "method": "efectivo", "amount": 35500,
+      "tipAmount": 0, "receivedAmount": 50000, "changeAmount": 14500, "reference": null, "createdAt": "…" }
+  ]
+}
+```
+
+- `status` (de la orden): `open`, `closed` (pagada) o `void`.
+- `items[].status`: `draft` (sin enviar) → `sent` → `preparing` → `ready` → `served`; o `void` (anulado con motivo) o `rejected_sold_out` (agotado al enviar).
+- `kitchenState` (derivado): `sin_items`, `borrador` (solo borradores), `con_borrador` (borradores y servidos), `en_cocina`, `listo`, `servido`.
+- `paymentState`: `sin_cargos`, `pendiente`, `parcial`, `pagada`.
+- `totals.total` solo suma ítems enviados (`sent`…`served`). `draftTotal` es lo que suman los borradores. `subtotal` = total sin INC.
+- `course`: 1 entrada, 2 fuerte, 3 postre (libre hasta 5). `held=true`: curso retenido, cocina no lo prepara hasta `fire`.
+- `seat`: puesto o comensal (1–30) o `null` (compartido).
+- `paidAmount`: lo asignado a ese ítem por cobros divididos por ítem o por puesto.
+
+### `GET /api/orders` · Rol: staff
+
+Órdenes abiertas (mesa y para llevar), en orden de apertura:
+
+```json
+[ { "id": "…", "number": 1243, "channel": "llevar", "tableId": null, "tableLabel": null, "openedAt": "…",
+    "billRequestedAt": null, "kitchenState": "en_cocina", "paymentState": "pendiente", "totals": { … } } ]
+```
+
+### `POST /api/orders` · Rol: mesero, admin, cajero
+
+Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "notes"?: string }`. `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
+
+### `GET /api/orders/:id` · Rol: staff → OrderView
+
+### `POST /api/orders/:id/items` · Rol: mesero, admin, cajero · Idempotente
+
+Agrega ítems en **borrador** (no van a cocina todavía).
+
+```json
+{
+  "items": [
+    { "productId": "e804f19f-…", "qty": 2, "seat": 1, "course": 1, "notes": "bien dorados",
+      "modifierIds": ["dfaf333d-…", "a36725a1-…"] },
+    { "id": "01a19…(opcional, generado en el cliente)", "productId": "…", "qty": 1, "seat": 2, "course": 2, "hold": true }
+  ]
+}
+```
+
+Campos de ítem: `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modifierIds` (por defecto `[]`), `notes`? (≤ 200), `course` (1–5, por defecto 1), `seat`? (1–30 o null), `hold`? (retiene el ítem hasta `fire`).
+
+Respuesta: `{ "itemIds": [...nuevos], "skipped": [...ids que ya existían], "order": OrderView }`.
+
+No rechaza agotados (eso pasa al enviar). Errores: `400 invalid_product`, `invalid_qty`, `invalid_modifier` (`data.modifierIds`), `modifier_group_selection` (`data.groupId, min, max, selected`), `409 order_not_open`, `item_id_taken`. Evento `order.items_added`.
+
+### `POST /api/orders/:id/send` · Rol: mesero, admin, cajero · Idempotente (úsala siempre)
+
+Envía a cocina los borradores. Body (todo opcional):
+
+```json
+{ "items": [ …mismo formato que /items… ], "itemIds": ["…"], "holdCourses": [2] }
+```
+
+- `items`: agrega y envía en una sola operación (ideal para la cola offline: un comando, una clave).
+- `itemIds`: envía solo esos borradores (por defecto, todos).
+- `holdCourses`: los ítems de esos cursos salen retenidos (`held=true`).
+
+Al enviar, cada ítem se valida contra la disponibilidad **en ese momento**: si el producto está agotado o no alcanzan las porciones, queda `rejected_sold_out`. Las porciones se descuentan aquí (no al pagar), con bloqueo de fila: nunca hay sobreventa.
+
+```json
+{
+  "orderId": "01a1993e-…",
+  "batchId": "01a1993f-…",
+  "sent": ["01a1993f-…", "01a1993f-…"],
+  "rejected": [ { "itemId": "…", "productId": "…", "reason": "portions_exhausted" } ],
+  "order": { …OrderView },
+  "replayed": false
+}
+```
+
+`reason`: `sold_out`, `portions_exhausted` o `retired`. Sin borradores responde `200` con `sent: []` y `batchId: null`. Eventos: `order.sent`; `item.rejected_sold_out` si hubo rechazos; `product.availability_changed` si cambió algún contador.
+
+### `POST /api/orders/:id/fire` · Rol: mesero, admin, cajero, cocina
+
+Body: `{ "course": 2 }`. Libera los ítems retenidos de ese curso. Respuesta: `{ orderId, course, itemIds, order: OrderView }`. Evento `order.course_fired`. El reloj del ticket en cocina arranca al disparar.
+
+### `POST /api/orders/:id/items/:itemId/void` · Rol: mesero, admin, cajero
+
+Body: `{ "reason": "cliente cambió de opinión" }` (3–200). Anula sin borrar. Si el ítem estaba `sent` (cocina no lo había empezado) devuelve la porción. Devuelve OrderView. Errores: `409 item_already_void`, `item_paid`. Evento `item.voided`.
+
+### `POST /api/orders/:id/serve` · Rol: mesero, admin, cajero
+
+Body: `{ "itemIds"?: [uuid] }`. Marca entregados los ítems `ready` (todos si no hay lista). Devuelve OrderView. Evento `item.status_changed` con `status: "served"`.
+
+### `POST /api/orders/:id/request-bill` · Rol: mesero, admin, cajero
+
+Sin body. La mesa pasa a `pidio_cuenta`. Devuelve OrderView. Evento `order.bill_requested`.
+
+### `POST /api/orders/:id/void` · Rol: admin, cajero
+
+Body: `{ "reason": "…" }`. Anula la orden entera (solo si no tiene pagos). Devuelve OrderView. Error `409 order_has_payments`. Evento `order.voided`.
+
+### `GET /api/orders/:id/bill` · Rol: staff
+
+Pre-cuenta (Ley 1935, art. 4: detalle antes de pagar).
+
+```json
+{
+  "order": { …OrderView },
+  "taxes": [ { "taxCode": "INC8", "rateBps": 800, "base": 65741, "amount": 5259 } ],
+  "seats": [ { "seat": 1, "total": 42000, "unpaid": 42000 }, { "seat": 2, "total": 29000, "unpaid": 29000 } ],
+  "tips": {
+    "enabled": true, "suggestedRateBps": 1000, "suggestedAmount": 6574, "maxTotal": 6574, "alreadyTipped": 0,
+    "legend": "La propina es voluntaria. Puedes aceptarla, modificarla o rechazarla. Si tienes inconvenientes, comunícate con la Superintendencia de Industria y Comercio."
+  }
+}
+```
+
+Con propina desactivada: `"tips": { "enabled": false }`. `seats` incluye `seat: null` para lo compartido. La propina sugerida es el 10 % de la base **sin INC**; la UI la ofrece como opción neutral («10 % / otro valor / no»), **nunca preseleccionada**.
+
+### `GET /api/orders/:id/fiscal` · Rol: admin, cajero → documento fiscal de la orden (forma de §8). `404` si aún no está pagada.
+
+## 6. Cocina
+
+### `GET /api/kitchen/stations` · Rol: staff → `[ { "id": "…", "name": "Cocina", "sort": 1 }, … ]`
+
+### `GET /api/kitchen/tickets[?stationId=uuid]` · Rol: staff
+
+Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación), del más viejo al más nuevo. Un ticket sale de la lista cuando todos sus ítems están `ready`.
+
+```json
+{
+  "thresholds": { "warnMin": 10, "lateMin": 18 },
+  "serverTime": "2026-11-01T22:33:26.100Z",
+  "tickets": [
+    {
+      "batchId": "01a1993f-…", "stationId": "d45b532a-…", "orderId": "01a1993e-…", "orderNumber": 1242,
+      "channel": "mesa", "tableLabel": "5",
+      "sentAt": "2026-11-01T22:33:26.053Z", "startedAt": "2026-11-01T22:33:26.053Z",
+      "ageSeconds": 0, "urgency": "ok", "allHeld": false,
+      "items": [
+        { "id": "01a1993f-…", "name": "Tacos al pastor", "qty": 2,
+          "modifiers": [ { "group": "Tortilla", "name": "Maíz" }, { "group": "Nivel de picante", "name": "Medio" } ],
+          "notes": "bien dorados", "seat": 1, "course": 1, "held": false, "status": "sent" },
+        { "id": "01a1993f-…", "name": "Cochinita pibil (plato del día)", "qty": 1, "modifiers": [],
+          "notes": null, "seat": 2, "course": 2, "held": true, "status": "sent" }
+      ]
+    }
+  ]
+}
+```
+
+`urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío o disparo del curso). Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
+
+### `GET /api/kitchen/all-day[?stationId=uuid]` · Rol: staff
+
+```json
+{
+  "items": [
+    { "productId": "…", "name": "Tacos al pastor", "stationId": "…", "qty": 6, "heldQty": 0,
+      "variants": [ { "modifiers": ["Maíz", "Medio"], "qty": 4 }, { "modifiers": ["Harina", "Medio", "Sin cebolla"], "qty": 2 } ] }
+  ]
+}
+```
+
+Cuenta los ítems `sent` y `preparing`.
+
+### `POST /api/kitchen/items/status` · Rol: cocina, admin
+
+Body: `{ "itemIds": [uuid], "status": "preparing" | "ready" }`. Transiciones válidas: `sent → preparing`, `sent|preparing → ready`. Respuesta: `{ "itemIds": [...], "status": "ready" }`. Errores: `409 invalid_transition` (`data.itemId, from, to`), `409 item_held`. Evento `item.status_changed`.
+
+### `POST /api/kitchen/tickets/:batchId/bump` · Rol: cocina, admin
+
+Body: `{ "stationId"?: uuid }` (recomendado: solo los ítems de tu estación). Marca `ready` lo pendiente y no retenido del ticket. Respuesta: `{ "batchId": "…", "itemIds": [...], "status": "ready" }`. Error `409 nothing_to_bump`. Evento `ticket.bumped`.
+
+### `POST /api/kitchen/recall` · Rol: cocina, admin
+
+Body: `{ "stationId": uuid }`. Devuelve a `preparing` el último ticket marcado listo en la estación (últimos 30 min, aún no entregado). Respuesta: `{ "batchId", "itemIds", "status": "preparing" }`. Error `409 nothing_to_recall`. Evento `ticket.recalled`.
+
+### Agotados y porciones · Rol: cocina, admin
+
+Los tres devuelven `{ "id", "available", "unavailableReason", "soldOutUntil", "portionsLeft" }` y emiten `product.availability_changed`.
+
+- `POST /api/kitchen/products/:id/sold-out`: agotado hasta la medianoche local; se reinicia solo al día siguiente.
+- `POST /api/kitchen/products/:id/restock` con body `{ "portions"?: int ≥ 0 | null }`: quita el agotado. Con `portions` fija el contador (`null` lo quita); sin él, un contador en 0 se quita.
+- `PUT /api/kitchen/products/:id/portions` con body `{ "portions": int ≥ 0 | null }`: fija el contador («quedan N»). En 0 el plato queda agotado.
+
+## 7. Caja
+
+### Turno
+
+Todos con Rol: cajero, admin. Los cuatro devuelven un **SessionSummary**:
+
+```json
+{
+  "id": "80ae6d94-…", "openedBy": "a0f47774-…", "openedAt": "2026-11-01T16:00:00.000Z",
+  "closedBy": null, "closedAt": null,
+  "openingFloat": 200000, "cashSales": 314000, "cashTips": 31900, "cashIn": 0, "cashOut": 0,
+  "expectedCash": 545900, "countedCash": null, "difference": null, "notes": null,
+  "byMethod": {
+    "efectivo": { "count": 5, "amount": 314000, "tips": 31900 },
+    "datafono": { "count": 13, "amount": 909500, "tips": 18500 },
+    "nequi": { "count": 3, "amount": 198500, "tips": 3000 },
+    "daviplata": { "count": 1, "amount": 80000, "tips": 0 },
+    "breb": { "count": 4, "amount": 365000, "tips": 6900 },
+    "transferencia": { "count": 0, "amount": 0, "tips": 0 }
+  },
+  "totalSales": 1867000, "totalTips": 60300, "paymentsCount": 26,
+  "movements": [ { "id": "…", "type": "in", "amount": 20000, "reason": "sencillo", "actorId": "…", "createdAt": "…" } ]
+}
+```
+
+**Arqueo**: `expectedCash = openingFloat + cashSales + cashTips + cashIn − cashOut` (las propinas en efectivo están en el cajón). `difference = countedCash − expectedCash` (negativo = faltante).
+
+- `GET /api/cashier/session` → `{ "session": SessionSummary | null }`. La semilla deja abierto el turno de hoy.
+- `POST /api/cashier/session/open` con body `{ "openingFloat": int ≥ 0 }`. Error `409 session_already_open`. Evento `cash.session_opened`.
+- `POST /api/cashier/session/movements` con body `{ "type": "in" | "out", "amount": int > 0, "reason": "…" }`. Error `409 no_open_session`. Evento `cash.movement`.
+- `POST /api/cashier/session/close` con body `{ "countedCash": int ≥ 0, "notes"?: string }`. Evento `cash.session_closed`.
+- `GET /api/cashier/sessions[?limit=10]` → `SessionSummary[]` (más reciente primero; la semilla trae un turno cerrado por día).
+
+### `GET /api/cashier/orders` · Rol: cajero, admin
+
+Igual que `GET /api/orders`.
+
+### `POST /api/cashier/orders/:id/charges` · Rol: cajero, admin · Idempotente (úsala siempre)
+
+Cobra una parte de la cuenta con uno o varios medios de pago. Exige turno abierto y que la orden no tenga borradores.
+
+```json
+{
+  "split": { "kind": "seat", "seat": 2 },
+  "tenders": [
+    { "method": "nequi", "amount": 21000, "reference": "NQ123", "tip": 3000 },
+    { "method": "datafono", "amount": 21000, "reference": "VOUCHER9" }
+  ]
+}
+```
+
+`split` (por defecto `{ "kind": "full" }`):
+
+| kind | Monto a cobrar (`due`) | Regla |
+|---|---|---|
+| `full` | hasta el saldo | La suma de `tenders` puede ser menor (abono) pero no mayor |
+| `seat` (`seat`: int o `null` = compartido) | lo pendiente de los ítems de ese puesto | Suma exacta. Queda en `payment_allocations` |
+| `items` (`itemIds`) | lo pendiente de esos ítems | Suma exacta. Un ítem ya pagado da `400 invalid_items` |
+| `equal` (`parts`: 2–20) | `ceil(saldo / partes restantes)`; la última parte paga el saldo | Suma exacta |
+
+`tenders[]`: `method` (`efectivo`, `datafono`, `nequi`, `daviplata`, `breb`, `transferencia`), `amount` (entero > 0, sin propina), `tip`? (entero ≥ 0), `received`? (solo efectivo: lo que entregó el cliente; por defecto, exacto), `reference`? (voucher, número de transacción). Cambio en efectivo = `received − amount − tip`.
+
+Propina: solo si `settings.tipsEnabled` (si no, `400 tips_disabled`). La suma de propinas de la orden no puede superar el 10 % de la base sin INC (`400 tip_over_cap`, `data.max`). No hace parte de la base del INC.
+
+```json
+{
+  "chargeId": "01a1993f-…", "due": 35500, "change": 0,
+  "payments": [ { "id": "d08c238d-…", "method": "nequi", "amount": 35500, "tipAmount": 4000, "receivedAmount": null, "changeAmount": 0, "reference": "NQ-778" } ],
+  "closed": true,
+  "fiscalDocument": { "id": "3cc7e337-…", "number": "DEMO1242", "cude": "a52b21f1…" },
+  "bill": { …misma forma que GET /api/orders/:id/bill },
+  "replayed": false
+}
+```
+
+Cuando el saldo llega a 0: la orden pasa a `closed`, las mesas unidas se separan, lo `ready` queda `served` y se emite el documento POS (`fiscalDocument`). Errores: `409 no_open_session`, `order_not_open`, `order_has_drafts`, `nothing_to_charge`, `equal_parts_done`; `400 no_tenders`, `invalid_amount`, `amount_mismatch` (`data.due, sum`), `insufficient_cash` (`data.needed`), `invalid_parts`, `invalid_items`, `invalid_tip`. Eventos `payment.created` y, al cerrar, `order.closed`.
+
+## 8. Documento POS (simulado)
+
+### `GET /api/fiscal/documents/:id` · Rol: cajero, admin
+
+Datos completos para imprimir. Campos de los arts. 19–20 de la Res. DIAN 165/2023. **No se transmite a la DIAN**: `simulated: true` y `warning` deben verse en la representación impresa.
+
+```json
+{
+  "id": "3cc7e337-…", "orderId": "01a1993e-…", "type": "pos_electronico", "provider": "simulated",
+  "number": "DEMO1242", "cude": "a52b21f1…(96 hex)", "qrUrl": "https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey=a52b…",
+  "status": "simulado", "issuedAt": "2026-11-01T22:33:40.566Z",
+  "document": {
+    "simulated": true,
+    "warning": "DOCUMENTO SIMULADO: no fue transmitido ni validado por la DIAN. Sin validez fiscal.",
+    "denomination": "Documento equivalente electrónico tiquete de máquina registradora con sistema P.O.S.",
+    "seller": { "name": "Restaurante Demo S.A.S.", "nit": "901999999-1", "taxRegime": "responsable_inc" },
+    "authorization": { "resolution": "18760000000000 (ficticia)", "prefix": "DEMO", "rangeFrom": 1, "rangeTo": 500000, "validFrom": "2026-01-01", "validTo": "2027-12-31" },
+    "number": "DEMO1242", "consecutive": 1242,
+    "generatedAt": { "date": "2026-11-01", "time": "17:33:40" },
+    "issuedAt": { "date": "2026-11-01", "time": "17:33:40" },
+    "buyer": { "idType": "13", "id": "222222222222", "name": "Consumidor final" },
+    "order": { "id": "01a1993e-…", "number": 1242, "channel": "mesa", "tableLabel": "5" },
+    "lines": [
+      { "code": "TAC-PAS", "description": "Tacos al pastor", "qty": 2, "unit": "UND", "unitPrice": 21000, "total": 42000,
+        "tax": { "code": "04", "label": "INC 8 %", "rateBps": 800, "amount": 3111 } }
+    ],
+    "taxes": [ { "code": "04", "label": "INC 8 %", "rateBps": 800, "base": 65741, "amount": 5259 } ],
+    "subtotal": 65741, "taxTotal": 5259, "total": 71000,
+    "tip": { "amount": 4000, "note": "Propina voluntaria: no hace parte de la base del INC (art. 512-9 ET)" },
+    "totalWithTip": 75000,
+    "payments": [ { "method": "efectivo", "amount": 35500, "tipAmount": 0, "reference": null }, { "method": "nequi", "amount": 35500, "tipAmount": 4000, "reference": "NQ-778" } ],
+    "software": { "name": "Restaurante Demo POS", "maker": "Software de demostración", "makerNit": "900000000-0" },
+    "cude": { "value": "a52b21f1…", "algorithm": "SHA-384", "simulated": true },
+    "qrUrl": "https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey=a52b…",
+    "environment": "simulado"
+  }
+}
+```
+
+Las horas de `generatedAt`/`issuedAt` están en hora local del tenant. `unitPrice` incluye modificadores. El QR se genera en la UI a partir de `qrUrl`.
+
+### `GET /api/fiscal/documents[?limit=20]` · Rol: cajero, admin
+
+```json
+[ { "id": "…", "orderId": "…", "number": "DEMO1242", "status": "simulado", "total": 71000, "issuedAt": "…" } ]
+```
+
+## 9. Dashboard · Rol: admin
+
+Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de pago y propinas salen de los pagos del día. Las propinas se reportan **en total**, sin desglose por mesera.
+
+### `GET /api/dashboard/today`
+
+```json
+{
+  "date": "2026-11-01", "timezone": "America/Bogota", "generatedAt": "…",
+  "sales": 1938000, "orders": 22, "avgTicket": 88091, "tipsTotal": 64300,
+  "live": { "openOrders": 0, "openAmount": 0, "occupiedTables": 0 },
+  "byHour": [ { "hour": 0, "sales": 0, "orders": 0 }, …, { "hour": 13, "sales": 545000, "orders": 7 }, … ],
+  "byChannel": [ { "channel": "mesa", "sales": 1478000, "orders": 15 }, { "channel": "llevar", "sales": 460000, "orders": 7 }, { "channel": "qr", "sales": 0, "orders": 0 } ],
+  "byMethod": [ { "method": "efectivo", "amount": 349500, "tips": 31900, "count": 6 }, … ],
+  "topProducts": [ { "productId": "…", "name": "Tacos al pastor", "qty": 9, "sales": 189000 }, … ],
+  "kitchen": {
+    "thresholds": { "warnMin": 10, "lateMin": 18 },
+    "avgByProduct": [ { "productId": "…", "name": "Pozole rojo (plato del día)", "items": 2, "avgSeconds": 742 } ],
+    "lateTickets": [ { "orderId": "…", "orderNumber": 1230, "batchId": "…", "stationId": "…", "seconds": 1290, "done": true } ],
+    "lateCount": 1
+  }
+}
+```
+
+`byHour` siempre trae las 24 horas (hora local). `byMethod` siempre trae los 6 medios. `topProducts` trae hasta 10. `lateTickets` incluye tickets aún abiertos que ya pasaron `lateMin` (`done: false`).
+
+### `GET /api/dashboard/compare?days=7|30`
+
+```json
+{
+  "days": 7, "timezone": "America/Bogota",
+  "today": { "sales": 1938000, "orders": 22, "avgTicket": 88091 },
+  "average": { "sales": 3810857, "orders": 42.3, "avgTicket": 90122, "salesUntilNow": 1798143, "tips": 187086 },
+  "deltaPct": { "salesVsAvgUntilNow": 7.8, "avgTicket": -2.3 },
+  "series": [ { "date": "2026-10-25", "sales": 4007000, "orders": 44, "avgTicket": 91068, "salesUntilNow": 1869000, "tips": 224200 }, … ]
+}
+```
+
+El día de hoy no ha terminado: compara `today.sales` contra `average.salesUntilNow` (promedio de lo vendido hasta esta misma hora). `series` trae los N días anteriores, del más viejo al más reciente. `deltaPct` es `null` si el promedio es 0.
+
+## 10. Admin · Rol: admin
+
+Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en productos). Cada cambio de carta emite `menu.updated`; cada cambio de mesa, `tables.updated`. Los `PATCH` aceptan cualquier subconjunto de los campos del `POST`.
+
+| Método y ruta | Body | Respuesta |
+|---|---|---|
+| `GET /api/admin/stations` | — | `[{id, name, sort}]` |
+| `POST /api/admin/stations` | `{name, sort?}` | fila de estación |
+| `PATCH /api/admin/stations/:id` | `{name?, sort?}` | fila |
+| `GET /api/admin/categories` | — | `[{id, tenantId, name, sort, defaultStationId, active}]` (incluye inactivas) |
+| `POST /api/admin/categories` | `{name, sort?, defaultStationId?}` | fila |
+| `PATCH /api/admin/categories/:id` | `{name?, sort?, defaultStationId?, active?}` | fila |
+| `GET /api/admin/products` | — | productos (ver abajo), incluye retirados |
+| `POST /api/admin/products` | ver abajo | fila de producto |
+| `PATCH /api/admin/products/:id` | subconjunto | fila |
+| `GET /api/admin/modifier-groups` | — | `[{id, tenantId, name, minSelect, maxSelect, sort, active, modifiers: [{id, groupId, name, priceDelta, sort, active, …}]}]` |
+| `POST /api/admin/modifier-groups` | `{name, minSelect, maxSelect, sort?, modifiers?: [{name, priceDelta?}]}` | grupo con `modifiers` |
+| `PATCH /api/admin/modifier-groups/:id` | `{name?, minSelect?, maxSelect?, sort?, active?}` | grupo con `modifiers` |
+| `POST /api/admin/modifiers` | `{groupId, name, priceDelta?, sort?}` | fila |
+| `PATCH /api/admin/modifiers/:id` | `{name?, priceDelta?, sort?, active?}` | fila |
+| `GET /api/admin/tables` | — | `[{id, tenantId, floorId, label, seats, shape, posX, posY, parentTableId, qrToken, active, sort}]` |
+| `POST /api/admin/tables` | `{label, seats?, shape?, posX?, posY?, sort?, floorId?}` | fila (con `qrToken` nuevo) |
+| `PATCH /api/admin/tables/:id` | subconjunto + `active?` | fila |
+| `POST /api/admin/tables/:id/regenerate-qr` | — | fila con `qrToken` nuevo (invalida el QR impreso) |
+| `GET /api/admin/users` | — | `[{id, name, role, active, createdAt}]` (nunca expone el PIN) |
+| `POST /api/admin/users` | `{name, role, pin}` | usuario |
+| `PATCH /api/admin/users/:id` | `{name?, role?, pin?, active?}` | usuario |
+| `GET /api/admin/settings` | — | ver abajo |
+| `PATCH /api/admin/settings` | ver abajo | igual que GET |
+
+**Producto (POST)**: `{ categoryId, name (≤ 80), description?, allergens?: string[], price (entero > 0, con INC), taxCode?: "INC8" | "IVA19" | "EXCL" (por defecto INC8), stationId? (por defecto la de la categoría), imageUrl?: url, sort?, sku?, isAvailable?, portionsLeft?: int | null, modifierGroupIds?: uuid[] (reemplaza los grupos, en ese orden) }`.
+
+`GET /api/admin/products` devuelve cada producto con todas sus columnas más `available`, `unavailableReason`, `soldOutUntil`, `portionsLeft` y `modifierGroupIds`:
+
+```json
+{ "id": "e804f19f-…", "tenantId": "…", "categoryId": "…", "name": "Tacos al pastor", "description": "…", "allergens": [],
+  "price": 21000, "taxCode": "INC8", "stationId": "…", "imageUrl": null, "sort": 1, "sku": "TAC-PAS", "isAvailable": true,
+  "soldOutUntil": null, "portionsLeft": null, "createdAt": "…", "updatedAt": "…", "available": true, "unavailableReason": null,
+  "modifierGroupIds": ["46a5583d-…", "29f13a97-…", "7948d666-…"] }
+```
+
+**Settings**:
+
+```json
+{
+  "name": "Restaurante Demo S.A.S.", "nit": "901999999-1", "taxRegime": "responsable_inc", "fiscalProvider": "simulated",
+  "fiscalConfig": { "prefix": "DEMO", "resolutionNumber": "18760000000000 (ficticia)", "rangeFrom": 1, "rangeTo": 500000, "validFrom": "2026-01-01", "validTo": "2027-12-31", "softwareName": "Restaurante Demo POS", "softwareMaker": "Software de demostración", "softwareMakerNit": "900000000-0" },
+  "settings": { "brand": { "name": "Restaurante Demo", "logoUrl": null, "colors": { "primary": "#B4322A", "secondary": "#1F6F5C", "accent": "#F2B134" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 10, "lateMin": 18 }, "timezone": "America/Bogota" }
+}
+```
+
+`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone? }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
+
+Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`.
+
+## 11. Demo y salud
+
+### `POST /api/demo/reset` · Rol: admin (solo con `DEMO_MODE=true` y en el tenant de demo)
+
+Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy abierto). Tarda ~3 s. Los IDs y los `qrToken` de la demo son estables entre reinicios. Respuesta: `{ "ok": true, "tenantId": "…", "orders": 1240, "fiscalDocuments": 1240, "ms": 3074 }`. Emite `demo.reset` a todos los canales. Sin `DEMO_MODE`: `404 demo_disabled`.
+
+### `GET /api/health` · Público → `{ "ok": true, "sseSubscribers": 3, "demoMode": true }`
+
+## 12. Notas para las UIs
+
+- **Mesera offline**: guarda los comandos en un outbox con `Idempotency-Key` por comando y reintenta. Para pedir y enviar usa un solo `POST /api/orders/:id/send` con `items` (IDs de ítem generados en el cliente) y su clave. Si vuelve con `rejected`, avisa con el nombre del plato.
+- **Cocina**: suscríbete a `kitchen:<stationId>` y refresca `GET /api/kitchen/tickets?stationId=` ante `order.sent`, `order.course_fired`, `item.*`, `ticket.*`, `order.voided`, `order.closed`, `table.*`. El color por antigüedad sale de `thresholds` y `startedAt`.
+- **QR**: `GET /api/public/menu/:qrToken` + `GET /api/public/stream/:qrToken`; ante `product.availability_changed` puedes actualizar en sitio con `payload.products` sin refetch.
+- **Caja**: tras `payment.created` u `order.closed`, refresca la cuenta y el turno.
+- Ante `demo.reset` o `settings.updated`, recarga todo.
