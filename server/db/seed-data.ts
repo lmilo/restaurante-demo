@@ -9,13 +9,15 @@ import type { FiscalConfig, Role, TaxCode, TenantSettings } from '../../shared/t
 export const DEMO_TENANT_SLUG = 'demo'
 
 export const DEMO_SETTINGS: TenantSettings = {
+  // Marca provisional Comal Azul (_branding/). Colores = terracota 600, talavera 600 y maíz 500 de tokens.css
   brand: {
-    name: 'Restaurante Demo',
-    logoUrl: null,
-    colors: { primary: '#B4322A', secondary: '#1F6F5C', accent: '#F2B134' }
+    name: 'Comal Azul',
+    logoUrl: '/brand/logo.svg',
+    colors: { primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' }
   },
   tipsEnabled: true,
-  kitchenThresholds: { warnMin: 10, lateMin: 18 },
+  // A tiempo 0–7 min, atención desde 8, tarde (y recordatorio a la mesera) desde 15
+  kitchenThresholds: { warnMin: 8, lateMin: 15 },
   timezone: 'America/Bogota'
 }
 
@@ -150,6 +152,37 @@ export interface SeedProduct {
   prep: [number, number]
 }
 
+/**
+ * Fotos provisionales por nombre de plato (public/menu/, copiadas de _branding/fotos/).
+ * Los platos sin entrada quedan sin foto a propósito: la carta debe verse bien así también.
+ */
+export const DEMO_PHOTOS: Record<string, string> = {
+  'Tacos al pastor': '/menu/tacos-al-pastor.jpg',
+  'Tacos de carnitas': '/menu/tacos-de-carnitas.jpg',
+  'Tacos de birria': '/menu/tacos-de-birria.jpg',
+  'Tacos de suadero': '/menu/tacos-de-suadero.jpg',
+  'Tacos campechanos': '/menu/taco-campechano.jpg',
+  'Tacos vegetarianos': '/menu/tacos-vegetarianos.jpg',
+  'Quesadilla de queso': '/menu/quesadilla.jpg',
+  'Gringa al pastor': '/menu/gringa.jpg',
+  'Nachos con queso': '/menu/nachos.jpg',
+  'Guacamole con totopos': '/menu/guacamole-con-totopos.jpg',
+  'Elote preparado': '/menu/elote.jpg',
+  'Burrito de carnitas': '/menu/burrito.jpg',
+  'Enchiladas rojas': '/menu/enchiladas.jpg',
+  'Chilaquiles verdes': '/menu/chilaquiles.jpg',
+  'Sopa de tortilla': '/menu/sopa-de-tortilla.jpg',
+  'Churros con cajeta': '/menu/churros.jpg',
+  'Flan napolitano': '/menu/flan.jpg',
+  'Agua de jamaica': '/menu/agua-de-jamaica.jpg',
+  Horchata: '/menu/horchata.jpg',
+  'Agua de tamarindo': '/menu/agua-de-tamarindo.jpg',
+  Gaseosa: '/menu/refresco.jpg',
+  'Cerveza nacional': '/menu/cerveza.jpg',
+  Michelada: '/menu/michelada.jpg',
+  'Margarita clásica': '/menu/margarita.jpg'
+}
+
 const TACO_GROUPS = ['tortilla', 'picante']
 
 export const DEMO_PRODUCTS: SeedProduct[] = [
@@ -173,9 +206,9 @@ export const DEMO_PRODUCTS: SeedProduct[] = [
   { sku: 'FUE-BCA', category: 'fuertes', name: 'Burrito de carnitas', description: 'Tortilla de harina, carnitas, arroz, frijol y pico de gallo.', price: 27000, groups: ['picante', 'proteina'], allergens: ['gluten'], weight: 6, prep: [9, 14] },
   { sku: 'FUE-BPO', category: 'fuertes', name: 'Burrito de pollo', description: 'Pollo asado, arroz, frijol, queso y crema.', price: 25000, groups: ['picante', 'proteina'], allergens: ['gluten', 'lácteos'], weight: 6, prep: [9, 14] },
   { sku: 'FUE-BVE', category: 'fuertes', name: 'Burrito vegetariano', description: 'Hongos, pimentón, frijol, arroz y guacamole.', price: 23000, groups: ['picante'], allergens: ['gluten'], weight: 2, prep: [8, 13] },
-  { sku: 'FUE-EVE', category: 'fuertes', name: 'Enchiladas verdes', description: 'Tres enchiladas de pollo en salsa verde, crema y queso.', price: 26000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [11, 17] },
+  { sku: 'FUE-ERO', category: 'fuertes', name: 'Enchiladas rojas', description: 'Tres enchiladas de pollo en salsa de guajillo, crema, queso y cebolla morada.', price: 26000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [11, 17] },
   { sku: 'FUE-EMO', category: 'fuertes', name: 'Enchiladas de mole', description: 'Tres enchiladas de pollo bañadas en mole poblano y ajonjolí.', price: 28000, allergens: ['frutos secos', 'ajonjolí'], weight: 3, prep: [11, 17] },
-  { sku: 'FUE-CHI', category: 'fuertes', name: 'Chilaquiles rojos', description: 'Totopos en salsa roja con pollo, crema, queso y huevo.', price: 22000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [8, 13] },
+  { sku: 'FUE-CHI', category: 'fuertes', name: 'Chilaquiles verdes', description: 'Totopos en salsa verde con huevo frito, crema, queso fresco y cebolla.', price: 22000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [8, 13] },
   { sku: 'FUE-COC', category: 'fuertes', name: 'Cochinita pibil (plato del día)', description: 'Cerdo en achiote cocido lento, cebolla morada y tortillas.', price: 29000, portions: 12, weight: 4, prep: [8, 12] },
   { sku: 'FUE-POZ', category: 'fuertes', name: 'Pozole rojo (plato del día)', description: 'Caldo de maíz pozolero con cerdo, rábano, lechuga y tostadas.', price: 26000, portions: 10, weight: 3, prep: [6, 10] },
   // Sopas

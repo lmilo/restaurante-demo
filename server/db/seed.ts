@@ -33,6 +33,7 @@ import {
   DEMO_GROUPS,
   DEMO_PRODUCTS,
   DEMO_QUICK_NOTES,
+  DEMO_PHOTOS,
   DEMO_SETTINGS,
   DEMO_STATIONS,
   DEMO_TABLES,
@@ -186,6 +187,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
       stationId: stationIds[cat.station]!,
       sort: pi + 1,
       sku: p.sku,
+      imageUrl: DEMO_PHOTOS[p.name] ?? null,
       portionsLeft: p.portions ?? null
     })
     if (p.groups?.length) {

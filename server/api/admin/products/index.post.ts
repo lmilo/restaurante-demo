@@ -10,7 +10,7 @@ const schema = z.object({
   price: s.positiveMoney,
   taxCode: z.enum(['INC8', 'IVA19', 'EXCL']).optional(),
   stationId: s.uuid.nullish(),
-  imageUrl: z.url().max(500).nullish(),
+  imageUrl: s.assetUrl.nullish(),
   sort: z.number().int().optional(),
   sku: z.string().trim().max(30).nullish(),
   isAvailable: z.boolean().optional(),

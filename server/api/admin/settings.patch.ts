@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { updateSettings } from '../../domain/admin'
-import { hexColor } from '../../utils/schemas'
+import { assetUrl, hexColor } from '../../utils/schemas'
 
 const schema = z.object({
   brand: z
     .object({
       name: z.string().trim().min(1).max(80).optional(),
-      logoUrl: z.url().max(500).nullable().optional(),
+      logoUrl: assetUrl.nullable().optional(),
       colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional()
     })
     .optional(),
