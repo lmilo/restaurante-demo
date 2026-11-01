@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { PaymentMethod } from '../../shared/types'
 import { PAYMENT_METHODS } from '../../shared/types'
-import { cashMovements, cashSessions, diningTables, orderItems, orders, paymentAllocations, payments } from '../db/schema'
+import { cashMovements, cashSessions, diningTables, orders, paymentAllocations, payments } from '../db/schema'
 import { uuidv7, type TenantCtx } from '../db/tenant'
 import { fiscalView, issueForOrder } from '../fiscal'
 import { CH } from './channels'
@@ -316,16 +316,12 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
 }
 
 async function closePaidOrder(ctx: TenantCtx, order: typeof orders.$inferSelect) {
-  const now = new Date()
-  await ctx.tx.update(orders).set({ status: 'closed', closedAt: now }).where(eq(orders.id, order.id))
+  await ctx.tx.update(orders).set({ status: 'closed', closedAt: new Date() }).where(eq(orders.id, order.id))
   if (order.tableId) {
     await ctx.tx.update(diningTables).set({ parentTableId: null }).where(eq(diningTables.parentTableId, order.tableId))
   }
-  // Lo que quedó listo o en cocina sin entregar se da por servido al pagar
-  await ctx.tx
-    .update(orderItems)
-    .set({ status: 'served', servedAt: now })
-    .where(and(eq(orderItems.orderId, order.id), inArray(orderItems.status, ['ready'])))
+  // Lo enviado y no recogido se deja como está: el tiempo "enviado → recogido" no se falsea.
+  // La orden cerrada sale de la pantalla de cocina igual (solo muestra órdenes abiertas).
   const doc = fiscalView(await issueForOrder(ctx, order.id))
   ctx.emit({
     type: 'order.closed',

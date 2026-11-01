@@ -95,13 +95,6 @@ export const DEMO_GROUPS: SeedGroup[] = [
     ]
   },
   {
-    key: 'quitar',
-    name: 'Quitar',
-    min: 0,
-    max: 3,
-    options: [{ name: 'Sin cebolla' }, { name: 'Sin cilantro' }, { name: 'Sin salsa' }]
-  },
-  {
     key: 'birria',
     name: 'Término de la birria',
     min: 1,
@@ -157,29 +150,29 @@ export interface SeedProduct {
   prep: [number, number]
 }
 
-const TACO_GROUPS = ['tortilla', 'picante', 'quitar']
+const TACO_GROUPS = ['tortilla', 'picante']
 
 export const DEMO_PRODUCTS: SeedProduct[] = [
   // Tacos (orden de 3)
   { sku: 'TAC-PAS', category: 'tacos', name: 'Tacos al pastor', description: 'Orden de 3. Cerdo adobado al trompo, piña, cebolla y cilantro.', price: 21000, groups: TACO_GROUPS, weight: 14, prep: [6, 11] },
   { sku: 'TAC-CAR', category: 'tacos', name: 'Tacos de carnitas', description: 'Orden de 3. Cerdo confitado estilo Michoacán con salsa verde.', price: 21000, groups: TACO_GROUPS, weight: 9, prep: [6, 11] },
-  { sku: 'TAC-BIR', category: 'tacos', name: 'Tacos de birria', description: 'Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.', price: 24000, groups: ['tortilla', 'birria', 'picante', 'quitar'], allergens: ['lácteos'], weight: 12, prep: [8, 13] },
+  { sku: 'TAC-BIR', category: 'tacos', name: 'Tacos de birria', description: 'Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.', price: 24000, groups: ['tortilla', 'birria', 'picante'], allergens: ['lácteos'], weight: 12, prep: [8, 13] },
   { sku: 'TAC-SUA', category: 'tacos', name: 'Tacos de suadero', description: 'Orden de 3. Res suave en su grasa, cebolla y cilantro.', price: 22000, groups: TACO_GROUPS, weight: 6, prep: [6, 11] },
   { sku: 'TAC-CAM', category: 'tacos', name: 'Tacos campechanos', description: 'Orden de 3. Suadero con longaniza y chicharrón.', price: 23000, groups: TACO_GROUPS, weight: 5, prep: [7, 12] },
   { sku: 'TAC-VEG', category: 'tacos', name: 'Tacos vegetarianos', description: 'Orden de 3. Hongos, nopal y frijol con queso fresco.', price: 19000, groups: TACO_GROUPS, allergens: ['lácteos'], weight: 4, prep: [6, 10] },
   // Antojitos
   { sku: 'ANT-QQU', category: 'antojitos', name: 'Quesadilla de queso', description: 'Tortilla con queso Oaxaca fundido.', price: 15000, groups: ['tortilla', 'proteina'], allergens: ['lácteos', 'gluten'], weight: 5, prep: [5, 9] },
   { sku: 'ANT-QTI', category: 'antojitos', name: 'Quesadilla de tinga', description: 'Pollo deshebrado en chipotle con queso.', price: 18000, groups: ['tortilla', 'picante'], allergens: ['lácteos', 'gluten'], weight: 5, prep: [6, 10] },
-  { sku: 'ANT-GRI', category: 'antojitos', name: 'Gringa al pastor', description: 'Tortilla de harina, pastor, queso fundido y piña.', price: 19000, groups: ['picante', 'quitar'], allergens: ['lácteos', 'gluten'], weight: 6, prep: [6, 10] },
-  { sku: 'ANT-NAC', category: 'antojitos', name: 'Nachos con queso', description: 'Totopos, queso fundido, frijol, pico de gallo y jalapeños.', price: 22000, groups: ['picante', 'proteina', 'quitar'], allergens: ['lácteos'], weight: 6, prep: [5, 9] },
-  { sku: 'ANT-NSU', category: 'antojitos', name: 'Nachos supremos', description: 'Nachos con pastor, guacamole y crema.', price: 29000, groups: ['picante', 'quitar'], allergens: ['lácteos'], weight: 4, prep: [7, 11] },
+  { sku: 'ANT-GRI', category: 'antojitos', name: 'Gringa al pastor', description: 'Tortilla de harina, pastor, queso fundido y piña.', price: 19000, groups: ['picante'], allergens: ['lácteos', 'gluten'], weight: 6, prep: [6, 10] },
+  { sku: 'ANT-NAC', category: 'antojitos', name: 'Nachos con queso', description: 'Totopos, queso fundido, frijol, pico de gallo y jalapeños.', price: 22000, groups: ['picante', 'proteina'], allergens: ['lácteos'], weight: 6, prep: [5, 9] },
+  { sku: 'ANT-NSU', category: 'antojitos', name: 'Nachos supremos', description: 'Nachos con pastor, guacamole y crema.', price: 29000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [7, 11] },
   { sku: 'ANT-GUA', category: 'antojitos', name: 'Guacamole con totopos', description: 'Aguacate machacado al momento, tomate, cebolla, cilantro y limón.', price: 19000, groups: ['picante'], weight: 7, prep: [4, 7] },
   { sku: 'ANT-ELO', category: 'antojitos', name: 'Elote preparado', description: 'Mazorca con mayonesa, queso cotija, chile en polvo y limón.', price: 9000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [4, 7] },
   { sku: 'ANT-ESQ', category: 'antojitos', name: 'Esquites', description: 'Maíz en vaso con epazote, mayonesa y queso.', price: 9000, allergens: ['lácteos', 'huevo'], weight: 3, prep: [3, 6] },
   // Platos fuertes
-  { sku: 'FUE-BCA', category: 'fuertes', name: 'Burrito de carnitas', description: 'Tortilla de harina, carnitas, arroz, frijol y pico de gallo.', price: 27000, groups: ['picante', 'proteina', 'quitar'], allergens: ['gluten'], weight: 6, prep: [9, 14] },
-  { sku: 'FUE-BPO', category: 'fuertes', name: 'Burrito de pollo', description: 'Pollo asado, arroz, frijol, queso y crema.', price: 25000, groups: ['picante', 'proteina', 'quitar'], allergens: ['gluten', 'lácteos'], weight: 6, prep: [9, 14] },
-  { sku: 'FUE-BVE', category: 'fuertes', name: 'Burrito vegetariano', description: 'Hongos, pimentón, frijol, arroz y guacamole.', price: 23000, groups: ['picante', 'quitar'], allergens: ['gluten'], weight: 2, prep: [8, 13] },
+  { sku: 'FUE-BCA', category: 'fuertes', name: 'Burrito de carnitas', description: 'Tortilla de harina, carnitas, arroz, frijol y pico de gallo.', price: 27000, groups: ['picante', 'proteina'], allergens: ['gluten'], weight: 6, prep: [9, 14] },
+  { sku: 'FUE-BPO', category: 'fuertes', name: 'Burrito de pollo', description: 'Pollo asado, arroz, frijol, queso y crema.', price: 25000, groups: ['picante', 'proteina'], allergens: ['gluten', 'lácteos'], weight: 6, prep: [9, 14] },
+  { sku: 'FUE-BVE', category: 'fuertes', name: 'Burrito vegetariano', description: 'Hongos, pimentón, frijol, arroz y guacamole.', price: 23000, groups: ['picante'], allergens: ['gluten'], weight: 2, prep: [8, 13] },
   { sku: 'FUE-EVE', category: 'fuertes', name: 'Enchiladas verdes', description: 'Tres enchiladas de pollo en salsa verde, crema y queso.', price: 26000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [11, 17] },
   { sku: 'FUE-EMO', category: 'fuertes', name: 'Enchiladas de mole', description: 'Tres enchiladas de pollo bañadas en mole poblano y ajonjolí.', price: 28000, allergens: ['frutos secos', 'ajonjolí'], weight: 3, prep: [11, 17] },
   { sku: 'FUE-CHI', category: 'fuertes', name: 'Chilaquiles rojos', description: 'Totopos en salsa roja con pollo, crema, queso y huevo.', price: 22000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [8, 13] },
@@ -205,4 +198,32 @@ export const DEMO_PRODUCTS: SeedProduct[] = [
   { sku: 'ALC-MAR', category: 'con_alcohol', name: 'Margarita clásica', description: 'Tequila, triple sec y limón.', price: 26000, groups: ['escarchado'], weight: 4, prep: [3, 5] },
   { sku: 'ALC-MTA', category: 'con_alcohol', name: 'Margarita de tamarindo', description: 'Tequila, tamarindo y chamoy.', price: 28000, groups: ['escarchado'], weight: 3, prep: [3, 5] },
   { sku: 'ALC-MEZ', category: 'con_alcohol', name: 'Mezcal (copa)', description: 'Copa de 1,5 oz con naranja y sal de gusano.', price: 18000, weight: 2, prep: [1, 3] }
+]
+
+/**
+ * Notas rápidas: lo que la mesera anota a mano en cada comanda. No cambian el
+ * precio (para eso están los modificadores). `target` es la categoría o el SKU.
+ */
+export const DEMO_QUICK_NOTES: { text: string; scope: 'global' | 'category' | 'product'; target?: string }[] = [
+  { text: 'Sin cebolla', scope: 'global' },
+  { text: 'Sin cilantro', scope: 'global' },
+  { text: 'Salsa aparte', scope: 'global' },
+  { text: 'Para llevar', scope: 'global' },
+  { text: 'Bien dorados', scope: 'category', target: 'tacos' },
+  { text: 'Doble tortilla', scope: 'category', target: 'tacos' },
+  { text: 'Limón aparte', scope: 'category', target: 'tacos' },
+  { text: 'Sin piña', scope: 'product', target: 'TAC-PAS' },
+  { text: 'Piña extra', scope: 'product', target: 'TAC-PAS' },
+  { text: 'Consomé extra', scope: 'product', target: 'TAC-BIR' },
+  { text: 'Sin jalapeños', scope: 'category', target: 'antojitos' },
+  { text: 'Totopos extra', scope: 'category', target: 'antojitos' },
+  { text: 'Sin crema', scope: 'category', target: 'fuertes' },
+  { text: 'Sin queso', scope: 'category', target: 'fuertes' },
+  { text: 'Arroz y frijol aparte', scope: 'category', target: 'fuertes' },
+  { text: 'Sin tostadas', scope: 'product', target: 'FUE-POZ' },
+  { text: 'Para compartir (2 cucharas)', scope: 'category', target: 'postres' },
+  { text: 'Sin hielo', scope: 'category', target: 'sin_alcohol' },
+  { text: 'Poco dulce', scope: 'category', target: 'sin_alcohol' },
+  { text: 'Bien fría', scope: 'category', target: 'con_alcohol' },
+  { text: 'Sin sal en el borde', scope: 'product', target: 'ALC-MIC' }
 ]

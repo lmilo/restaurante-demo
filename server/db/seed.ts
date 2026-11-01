@@ -22,6 +22,7 @@ import {
   payments,
   productModifierGroups,
   products,
+  quickNotes,
   stations,
   tenants,
   users
@@ -31,6 +32,7 @@ import {
   DEMO_FISCAL,
   DEMO_GROUPS,
   DEMO_PRODUCTS,
+  DEMO_QUICK_NOTES,
   DEMO_SETTINGS,
   DEMO_STATIONS,
   DEMO_TABLES,
@@ -84,6 +86,7 @@ export async function resetTenantData(ctx: TenantCtx) {
     'order_events',
     'idempotency_keys',
     'product_modifier_groups',
+    'quick_notes',
     'modifiers',
     'modifier_groups',
     'products',
@@ -191,6 +194,18 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
         .values(p.groups.map((g, sort) => ({ tenantId, productId: productIds[p.sku]!, groupId: groupIds[g]!, sort })))
     }
   }
+
+  await tx.insert(quickNotes).values(
+    DEMO_QUICK_NOTES.map((n, sort) => ({
+      id: id(`quick_note:${sort}`),
+      tenantId,
+      text: n.text,
+      scope: n.scope,
+      categoryId: n.scope === 'category' ? categoryIds[n.target!]! : null,
+      productId: n.scope === 'product' ? productIds[n.target!]! : null,
+      sort
+    }))
+  )
 
   let orderCount = 0
   let fiscalCount = 0
@@ -323,15 +338,14 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
           taxAmount: a.taxAmount,
           course: 1,
           seat: line.seat,
-          status: 'served',
+          status: 'picked_up',
           stationId: refs.stationIds[cat.station]!,
           sendBatchId: refs.id(`history:batch:${d}:${k}`),
           createdBy: waiters[k % 2]!,
           createdAt: openedAt,
           sentAt,
-          preparingAt: new Date(sentAt.getTime() + 60000),
-          readyAt,
-          servedAt: new Date(readyAt.getTime() + between(1, 3) * 60000)
+          // Recogido en el pase entre 1 y 3 min después de que el plato quedó listo
+          pickedUpAt: new Date(readyAt.getTime() + between(1, 3) * 60000)
         })
         for (const c of chosen) {
           modRows.push({

@@ -1,9 +1,4 @@
-import { z } from 'zod'
-import { recallLast } from '../../domain/kitchen'
+import { pendingPickups } from '../../domain/kitchen'
 
-const schema = z.object({ stationId: z.uuid() })
-
-export default defineStaffHandler(['cocina', 'admin'], async (event, ctx) => {
-  const { stationId } = await body(event, schema)
-  return recallLast(ctx, stationId)
-})
+/** Recordatorio de la mesera: enviados sin recoger por encima de kitchenThresholds.lateMin */
+export default defineStaffHandler(['mesero', 'cajero', 'admin'], (_e, ctx) => pendingPickups(ctx))

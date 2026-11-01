@@ -4,7 +4,7 @@ import type { TenantCtx } from '../db/tenant'
 import { loadSettings } from './menu'
 import { localDateKey, startOfLocalDay } from './time'
 
-const BILLABLE_SQL = sql`('sent','preparing','ready','served')`
+const BILLABLE_SQL = sql`('sent','picked_up')`
 /** postgres-js no serializa Date dentro de sql`` crudo: va como ISO con cast explícito */
 const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`
 
@@ -62,23 +62,29 @@ export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
     where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}
     group by 1, 2 order by qty desc, sales desc limit 10`)
 
+  // Tiempo de cocina = enviado (o disparado, si era curso retenido) → recogido por la mesera
+  const START = sql`greatest(i.sent_at, coalesce(i.fired_at, i.sent_at))`
   const kitchenTimes = await rows(ctx, sql`
     select i.product_id, i.name_snapshot as name, count(*) as items,
-      round(avg(extract(epoch from i.ready_at - greatest(i.sent_at, coalesce(i.fired_at, i.sent_at)))))::int as avg_seconds
+      round(avg(extract(epoch from i.picked_up_at - ${START})) / 60.0, 1) as avg_minutes
     from order_items i
-    where i.ready_at >= ${ts(from)} and i.ready_at < ${ts(to)} and i.sent_at is not null
-    group by 1, 2 order by avg_seconds desc`)
+    where i.picked_up_at >= ${ts(from)} and i.picked_up_at < ${ts(to)} and i.sent_at is not null
+    group by 1, 2 order by avg_minutes desc`)
+  const [overall] = await rows(ctx, sql`
+    select round(avg(extract(epoch from i.picked_up_at - ${START})) / 60.0, 1) as avg_minutes, count(*) as items
+    from order_items i
+    where i.picked_up_at >= ${ts(from)} and i.picked_up_at < ${ts(to)} and i.sent_at is not null`)
 
-  // Ticket tarde: desde el envío (o disparo) hasta el último ítem listo supera lateMin; o sigue abierto y ya lo superó
+  // Ticket tarde: del envío al último recogido pasa lateMin; o sigue sin recoger y ya lo pasó
   const late = await rows(ctx, sql`
     select o.id as order_id, o.number, i.send_batch_id as batch_id, i.station_id,
-      extract(epoch from coalesce(max(i.ready_at), now()) - min(greatest(i.sent_at, coalesce(i.fired_at, i.sent_at))))::int as seconds,
-      bool_and(i.ready_at is not null) as done
+      round(extract(epoch from coalesce(max(i.picked_up_at), now()) - min(${START})) / 60.0, 1) as minutes,
+      bool_and(i.picked_up_at is not null) as picked_up
     from order_items i join orders o on o.id = i.order_id and o.tenant_id = i.tenant_id
     where i.sent_at >= ${ts(from)} and i.sent_at < ${ts(to)} and i.status in ${BILLABLE_SQL} and not i.held
     group by 1, 2, 3, 4
-    having extract(epoch from coalesce(max(i.ready_at), now()) - min(greatest(i.sent_at, coalesce(i.fired_at, i.sent_at)))) > ${lateSec}
-    order by seconds desc`)
+    having extract(epoch from coalesce(max(i.picked_up_at), now()) - min(${START})) > ${lateSec}
+    order by minutes desc`)
 
   const [live] = await rows(ctx, sql`
     select count(distinct o.id) as open_orders, coalesce(sum(i.line_total) filter (where i.status in ${BILLABLE_SQL}), 0) as open_amount,
@@ -113,14 +119,18 @@ export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
     topProducts: topProducts.map((p) => ({ productId: p.product_id as string, name: p.name as string, qty: num(p.qty), sales: num(p.sales) })),
     kitchen: {
       thresholds: settings.kitchenThresholds,
-      avgByProduct: kitchenTimes.map((k) => ({ productId: k.product_id as string, name: k.name as string, items: num(k.items), avgSeconds: num(k.avg_seconds) })),
+      sentToPickupMinutes: {
+        average: overall?.avg_minutes == null ? null : num(overall.avg_minutes),
+        items: num(overall?.items),
+        byProduct: kitchenTimes.map((k) => ({ productId: k.product_id as string, name: k.name as string, items: num(k.items), averageMinutes: num(k.avg_minutes) }))
+      },
       lateTickets: late.map((l) => ({
         orderId: l.order_id as string,
         orderNumber: num(l.number),
         batchId: l.batch_id as string,
         stationId: l.station_id as string,
-        seconds: num(l.seconds),
-        done: Boolean(l.done)
+        sentToPickupMinutes: num(l.minutes),
+        pickedUp: Boolean(l.picked_up)
       })),
       lateCount: late.length
     }

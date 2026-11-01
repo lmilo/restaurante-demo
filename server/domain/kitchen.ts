@@ -1,11 +1,15 @@
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { diningTables, orderItemModifiers, orderItems, orders, stations } from '../db/schema'
 import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
-import { badRequest, conflict, notFound } from './errors'
+import { conflict } from './errors'
 import { loadSettings } from './menu'
+import { emitPickedUp } from './orders'
 
-type ItemRow = typeof orderItems.$inferSelect
+/**
+ * Cocina cero clics: la pantalla de cocina es solo lectura. Lo enviado aparece
+ * como ticket y sale cuando la mesera lo recoge en el pase (picked_up).
+ */
 
 async function modifiersFor(ctx: TenantCtx, itemIds: string[]) {
   const mods = itemIds.length
@@ -16,14 +20,18 @@ async function modifiersFor(ctx: TenantCtx, itemIds: string[]) {
   return map
 }
 
+/** Desde cuándo corre el reloj de un ítem: envío, o disparo si era un curso retenido */
+const startedAt = (i: { sentAt: Date | null; firedAt: Date | null }) =>
+  i.firedAt && i.sentAt && i.firedAt > i.sentAt ? i.firedAt : i.sentAt!
+
 /**
- * Tickets vivos de cocina: un ticket = ítems de una orden enviados juntos
- * (send_batch_id) a una estación. Se muestra mientras tenga algo por preparar;
- * los ítems listos del mismo ticket se incluyen para dar contexto.
+ * Tickets vivos: ítems `sent` de órdenes abiertas, agrupados por envío
+ * (send_batch_id) y estación. Las alergias van en un campo aparte para
+ * pintarlas destacadas.
  */
 export async function getTickets(ctx: TenantCtx, stationId?: string) {
   const settings = await loadSettings(ctx)
-  const conds = [inArray(orderItems.status, ['sent', 'preparing', 'ready']), isNotNull(orderItems.sendBatchId), eq(orders.status, 'open')]
+  const conds = [eq(orderItems.status, 'sent'), isNotNull(orderItems.sendBatchId), eq(orders.status, 'open')]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))
   const rows = await ctx.tx
     .select({ item: orderItems, order: orders, tableLabel: diningTables.label })
@@ -34,143 +42,83 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
     .orderBy(asc(orderItems.sentAt), asc(orderItems.createdAt))
   const mods = await modifiersFor(ctx, rows.map((r) => r.item.id))
 
-  const tickets = new Map<string, { key: string; rows: typeof rows }>()
+  const groups = new Map<string, typeof rows>()
   for (const r of rows) {
     const key = `${r.item.sendBatchId}:${r.item.stationId}`
-    tickets.set(key, { key, rows: [...(tickets.get(key)?.rows ?? []), r] })
+    groups.set(key, [...(groups.get(key) ?? []), r])
   }
   const now = Date.now()
+  const { warnMin, lateMin } = settings.kitchenThresholds
   return {
     thresholds: settings.kitchenThresholds,
     serverTime: new Date(now).toISOString(),
-    tickets: [...tickets.values()]
-      .filter((t) => t.rows.some((r) => r.item.status === 'sent' || r.item.status === 'preparing'))
-      .map((t) => {
-        const first = t.rows[0]!
-        const sentAt = first.item.sentAt!
-        // El reloj de un curso retenido arranca cuando lo disparan
-        const firedMs = Math.max(0, ...t.rows.map((r) => r.item.firedAt?.getTime() ?? 0))
-        const startedAt = firedMs > sentAt.getTime() ? new Date(firedMs) : sentAt
-        const ageMin = (now - startedAt.getTime()) / 60000
-        return {
-          batchId: first.item.sendBatchId!,
-          stationId: first.item.stationId,
-          orderId: first.order.id,
-          orderNumber: first.order.number,
-          channel: first.order.channel,
-          tableLabel: first.tableLabel,
-          sentAt: sentAt.toISOString(),
-          startedAt: startedAt.toISOString(),
-          ageSeconds: Math.floor(ageMin * 60),
-          urgency: ageMin >= settings.kitchenThresholds.lateMin ? 'late' : ageMin >= settings.kitchenThresholds.warnMin ? 'warn' : 'ok',
-          allHeld: t.rows.every((r) => r.item.held),
-          items: t.rows.map((r) => ({
-            id: r.item.id,
-            name: r.item.nameSnapshot,
-            qty: r.item.qty,
-            modifiers: mods.get(r.item.id) ?? [],
-            notes: r.item.notes,
-            seat: r.item.seat,
-            course: r.item.course,
-            held: r.item.held,
-            status: r.item.status
-          }))
-        }
-      })
-  }
-}
-
-const ALLOWED: Record<string, string[]> = {
-  preparing: ['sent'],
-  ready: ['sent', 'preparing']
-}
-
-function emitStatus(ctx: TenantCtx, items: ItemRow[], status: string, type = 'item.status_changed', extra: Record<string, unknown> = {}) {
-  const byOrder = new Map<string, ItemRow[]>()
-  for (const i of items) byOrder.set(i.orderId, [...(byOrder.get(i.orderId) ?? []), i])
-  for (const [orderId, its] of byOrder) {
-    const stationIds = [...new Set(its.map((i) => i.stationId))]
-    ctx.emit({
-      type,
-      orderId,
-      channels: [CH.waiter, CH.dashboard, ...stationIds.map(CH.kitchen)],
-      payload: { orderId, itemIds: its.map((i) => i.id), status, stationIds, ...extra }
+    tickets: [...groups.values()].map((group) => {
+      const first = group[0]!
+      const active = group.filter((r) => !r.item.held)
+      // El ticket envejece desde el ítem activo más antiguo; si todo está retenido, desde el envío
+      const start = new Date(Math.min(...(active.length ? active : group).map((r) => startedAt(r.item).getTime())))
+      const ageMin = (now - start.getTime()) / 60000
+      return {
+        batchId: first.item.sendBatchId!,
+        stationId: first.item.stationId,
+        orderId: first.order.id,
+        orderNumber: first.order.number,
+        channel: first.order.channel,
+        tableLabel: first.tableLabel,
+        orderNote: first.order.note,
+        sentAt: first.item.sentAt!.toISOString(),
+        startedAt: start.toISOString(),
+        ageSeconds: Math.floor(ageMin * 60),
+        urgency: ageMin >= lateMin ? 'late' : ageMin >= warnMin ? 'warn' : 'ok',
+        allHeld: active.length === 0,
+        hasAllergy: group.some((r) => r.item.hasAllergy),
+        items: group.map((r) => ({
+          id: r.item.id,
+          name: r.item.nameSnapshot,
+          qty: r.item.qty,
+          modifiers: mods.get(r.item.id) ?? [],
+          quickNotes: r.item.quickNotes,
+          notes: r.item.notes,
+          allergy: r.item.hasAllergy ? { note: r.item.allergyNote } : null,
+          seat: r.item.seat,
+          course: r.item.course,
+          held: r.item.held
+        }))
+      }
     })
   }
 }
 
-/** Transición de ítems en cocina: sent → preparing → ready (se permite saltar a ready) */
-export async function transitionItems(ctx: TenantCtx, itemIds: string[], to: 'preparing' | 'ready') {
-  if (!itemIds.length) throw badRequest('no_items', 'No hay ítems')
-  const rows = await ctx.tx.select().from(orderItems).where(inArray(orderItems.id, itemIds)).for('update')
-  if (rows.length !== new Set(itemIds).size) throw notFound('Ítem')
-  for (const r of rows) {
-    if (!ALLOWED[to]!.includes(r.status)) {
-      throw conflict('invalid_transition', `No se puede pasar de ${r.status} a ${to}`, { itemId: r.id, from: r.status, to })
-    }
-    if (r.held) throw conflict('item_held', 'El ítem pertenece a un curso retenido; dispáralo primero', { itemId: r.id })
-  }
-  const now = new Date()
-  const updated = await ctx.tx
-    .update(orderItems)
-    .set(to === 'preparing' ? { status: 'preparing', preparingAt: now } : { status: 'ready', readyAt: now })
-    .where(inArray(orderItems.id, itemIds))
-    .returning()
-  emitStatus(ctx, updated, to)
-  return { itemIds: updated.map((i) => i.id), status: to }
-}
-
-/** Bump: marca listo todo lo pendiente del ticket en la estación */
-export async function bumpTicket(ctx: TenantCtx, batchId: string, stationId?: string) {
-  const conds = [eq(orderItems.sendBatchId, batchId), inArray(orderItems.status, ['sent', 'preparing']), eq(orderItems.held, false)]
+/** La mesera recoge el ticket completo de un toque (lo retenido se queda en cocina) */
+export async function pickupTicket(ctx: TenantCtx, batchId: string, stationId?: string) {
+  const conds = [eq(orderItems.sendBatchId, batchId), eq(orderItems.status, 'sent'), eq(orderItems.held, false)]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))
-  const updated = await ctx.tx.update(orderItems).set({ status: 'ready', readyAt: new Date() }).where(and(...conds)).returning()
-  if (!updated.length) throw conflict('nothing_to_bump', 'El ticket no tiene ítems pendientes')
-  emitStatus(ctx, updated, 'ready', 'ticket.bumped', { batchId })
-  return { batchId, itemIds: updated.map((i) => i.id), status: 'ready' }
+  const picked = await ctx.tx.update(orderItems).set({ status: 'picked_up', pickedUpAt: new Date() }).where(and(...conds)).returning()
+  if (!picked.length) throw conflict('nothing_to_pickup', 'El ticket no tiene ítems por recoger')
+  await ctx.tx
+    .update(orders)
+    .set({ version: sql`${orders.version} + 1` })
+    .where(eq(orders.id, picked[0]!.orderId))
+  emitPickedUp(ctx, picked[0]!.orderId, picked, batchId)
+  return { batchId, orderId: picked[0]!.orderId, itemIds: picked.map((i) => i.id) }
 }
 
-/**
- * Recall: devuelve a "preparando" el último ticket marcado listo en la estación
- * (últimos 30 min y aún no entregado).
- */
-export async function recallLast(ctx: TenantCtx, stationId: string) {
-  const [last] = await ctx.tx
-    .select()
-    .from(orderItems)
-    .where(
-      and(
-        eq(orderItems.stationId, stationId),
-        eq(orderItems.status, 'ready'),
-        sql`${orderItems.readyAt} > now() - interval '30 minutes'`
-      )
-    )
-    .orderBy(desc(orderItems.readyAt))
-    .limit(1)
-  if (!last) throw conflict('nothing_to_recall', 'No hay tickets recientes para recuperar')
-  const updated = await ctx.tx
-    .update(orderItems)
-    .set({ status: 'preparing', readyAt: null })
-    .where(and(eq(orderItems.sendBatchId, last.sendBatchId!), eq(orderItems.stationId, stationId), eq(orderItems.status, 'ready')))
-    .returning()
-  emitStatus(ctx, updated, 'preparing', 'ticket.recalled', { batchId: last.sendBatchId })
-  return { batchId: last.sendBatchId, itemIds: updated.map((i) => i.id), status: 'preparing' }
-}
-
-/** All-day: total vivo por plato y combinación de modificadores ("6 pastor, 2 sin cebolla") */
+/** All-day: total vivo por plato y combinación de modificadores ("6 pastor, 2 con harina") */
 export async function allDay(ctx: TenantCtx, stationId?: string) {
-  const conds = [inArray(orderItems.status, ['sent', 'preparing'])]
+  const conds = [eq(orderItems.status, 'sent')]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))
-  const rows = await ctx.tx.select().from(orderItems).where(and(...conds))
-  const mods = await modifiersFor(ctx, rows.map((r) => r.id))
+  const rows = await ctx.tx
+    .select({ item: orderItems })
+    .from(orderItems)
+    .innerJoin(orders, and(eq(orders.id, orderItems.orderId), eq(orders.tenantId, orderItems.tenantId), eq(orders.status, 'open')))
+    .where(and(...conds))
+  const mods = await modifiersFor(ctx, rows.map((r) => r.item.id))
   const byProduct = new Map<
     string,
     { productId: string; name: string; stationId: string; qty: number; heldQty: number; variants: Map<string, { modifiers: string[]; qty: number }> }
   >()
-  for (const r of rows) {
-    const p =
-      byProduct.get(r.productId) ??
-      { productId: r.productId, name: r.nameSnapshot, stationId: r.stationId, qty: 0, heldQty: 0, variants: new Map() }
+  for (const { item: r } of rows) {
+    const p = byProduct.get(r.productId) ?? { productId: r.productId, name: r.nameSnapshot, stationId: r.stationId, qty: 0, heldQty: 0, variants: new Map() }
     p.qty += r.qty
     if (r.held) p.heldQty += r.qty
     const names = (mods.get(r.id) ?? []).map((m) => m.name).sort()
@@ -189,4 +137,79 @@ export async function allDay(ctx: TenantCtx, stationId?: string) {
 
 export async function listStations(ctx: TenantCtx) {
   return (await ctx.tx.select().from(stations).orderBy(asc(stations.sort))).map((s) => ({ id: s.id, name: s.name, sort: s.sort }))
+}
+
+async function overdueRows(ctx: TenantCtx, lateMin: number, onlyUnreminded: boolean) {
+  const conds = [
+    eq(orderItems.status, 'sent'),
+    eq(orderItems.held, false),
+    eq(orders.status, 'open'),
+    sql`greatest(${orderItems.sentAt}, coalesce(${orderItems.firedAt}, ${orderItems.sentAt})) < now() - make_interval(mins => ${lateMin})`
+  ]
+  if (onlyUnreminded) conds.push(isNull(orderItems.pickupRemindedAt))
+  return ctx.tx
+    .select({ item: orderItems, order: orders, tableLabel: diningTables.label })
+    .from(orderItems)
+    .innerJoin(orders, and(eq(orders.id, orderItems.orderId), eq(orders.tenantId, orderItems.tenantId)))
+    .leftJoin(diningTables, and(eq(diningTables.id, orders.tableId), eq(diningTables.tenantId, orders.tenantId)))
+    .where(and(...conds))
+    .orderBy(asc(orderItems.sentAt))
+}
+
+function groupByOrder(rows: Awaited<ReturnType<typeof overdueRows>>) {
+  const now = Date.now()
+  const byOrder = new Map<string, typeof rows>()
+  for (const r of rows) byOrder.set(r.order.id, [...(byOrder.get(r.order.id) ?? []), r])
+  return [...byOrder.values()].map((group) => {
+    const oldest = Math.min(...group.map((r) => startedAt(r.item).getTime()))
+    return {
+      orderId: group[0]!.order.id,
+      orderNumber: group[0]!.order.number,
+      tableId: group[0]!.order.tableId,
+      tableLabel: group[0]!.tableLabel,
+      channel: group[0]!.order.channel,
+      minutesWaiting: Math.floor((now - oldest) / 60000),
+      items: group.map((r) => ({
+        id: r.item.id,
+        name: r.item.nameSnapshot,
+        qty: r.item.qty,
+        stationId: r.item.stationId,
+        batchId: r.item.sendBatchId,
+        sentAt: r.item.sentAt!.toISOString()
+      }))
+    }
+  })
+}
+
+/** Recordatorio para la mesera: lo enviado que lleva más de lateMin sin recoger ("mesa 4 lleva 25 min") */
+export async function pendingPickups(ctx: TenantCtx) {
+  const settings = await loadSettings(ctx)
+  const lateMin = settings.kitchenThresholds.lateMin
+  return { lateMin, orders: groupByOrder(await overdueRows(ctx, lateMin, false)) }
+}
+
+/**
+ * Emite `pickup.overdue` una sola vez por ítem cuando pasa el umbral. Lo llama
+ * un intervalo del servidor (plugin realtime); la consulta pendingPickups da la
+ * lista completa en cualquier momento.
+ */
+export async function remindOverduePickups(ctx: TenantCtx) {
+  const settings = await loadSettings(ctx)
+  const lateMin = settings.kitchenThresholds.lateMin
+  const rows = await overdueRows(ctx, lateMin, true)
+  if (!rows.length) return []
+  await ctx.tx
+    .update(orderItems)
+    .set({ pickupRemindedAt: new Date() })
+    .where(inArray(orderItems.id, rows.map((r) => r.item.id)))
+  const groups = groupByOrder(rows)
+  for (const g of groups) {
+    ctx.emit({
+      type: 'pickup.overdue',
+      orderId: g.orderId,
+      channels: [CH.waiter],
+      payload: { orderId: g.orderId, tableId: g.tableId, itemIds: g.items.map((i) => i.id), minutesWaiting: g.minutesWaiting, lateMin }
+    })
+  }
+  return groups
 }

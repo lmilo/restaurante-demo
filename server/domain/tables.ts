@@ -4,21 +4,32 @@ import { diningTables, floors, orderItems, orders, payments } from '../db/schema
 import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { badRequest, conflict, notFound } from './errors'
+import { loadSettings } from './menu'
 import { computeTotals, createOrder, getOrderView, lockOrder } from './orders'
 
 /**
  * Estado derivado de la mesa, de mayor a menor prioridad:
- * pidio_cuenta > listo_para_servir > en_cocina > ocupada > libre
+ * pidio_cuenta > en_cocina (hay ítems enviados sin recoger) > ocupada > libre
  */
 export function deriveTableState(order: { billRequestedAt: Date | null } | undefined, items: { status: string }[]): TableState {
   if (!order) return 'libre'
   if (order.billRequestedAt) return 'pidio_cuenta'
-  if (items.some((i) => i.status === 'ready')) return 'listo_para_servir'
-  if (items.some((i) => i.status === 'sent' || i.status === 'preparing')) return 'en_cocina'
+  if (items.some((i) => i.status === 'sent')) return 'en_cocina'
   return 'ocupada'
 }
 
+/** Ítems enviados (no retenidos) que pasaron lateMin sin recoger */
+function overdueCount(items: { status: string; held: boolean; sentAt: Date | null; firedAt: Date | null }[], lateMin: number) {
+  const limit = Date.now() - lateMin * 60000
+  return items.filter((i) => {
+    if (i.status !== 'sent' || i.held || !i.sentAt) return false
+    const start = i.firedAt && i.firedAt > i.sentAt ? i.firedAt : i.sentAt
+    return start.getTime() < limit
+  }).length
+}
+
 export async function listTables(ctx: TenantCtx) {
+  const { lateMin } = (await loadSettings(ctx)).kitchenThresholds
   const floorRows = await ctx.tx.select().from(floors).orderBy(asc(floors.sort))
   const tables = await ctx.tx
     .select()
@@ -62,11 +73,12 @@ export async function listTables(ctx: TenantCtx) {
             billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
             total: totals!.total,
             balance: totals!.balance,
+            note: o.note,
             counts: {
               draft: its.filter((i) => i.status === 'draft').length,
-              inKitchen: its.filter((i) => i.status === 'sent' || i.status === 'preparing').length,
-              ready: its.filter((i) => i.status === 'ready').length,
-              served: its.filter((i) => i.status === 'served').length
+              inKitchen: its.filter((i) => i.status === 'sent').length,
+              pickedUp: its.filter((i) => i.status === 'picked_up').length,
+              overdue: overdueCount(its, lateMin)
             }
           }
         : null

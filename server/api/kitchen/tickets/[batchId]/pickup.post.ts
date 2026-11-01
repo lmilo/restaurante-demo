@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { bumpTicket } from '../../../../domain/kitchen'
+import { pickupTicket } from '../../../../domain/kitchen'
 
 const schema = z.object({ stationId: z.uuid().optional() })
 
-export default defineStaffHandler(['cocina', 'admin'], async (event, ctx) => {
+/** La mesera recoge el ticket completo en el pase (cocina no toca la pantalla) */
+export default defineStaffHandler(['mesero', 'cajero', 'admin'], async (event, ctx) => {
   const { stationId } = await body(event, schema)
-  return bumpTicket(ctx, param(event, 'batchId'), stationId)
+  return pickupTicket(ctx, param(event, 'batchId'), stationId)
 })

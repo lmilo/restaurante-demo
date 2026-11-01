@@ -3,9 +3,10 @@
 export type Role = 'admin' | 'cajero' | 'mesero' | 'cocina'
 export type TaxCode = 'INC8' | 'IVA19' | 'EXCL'
 export type OrderChannel = 'mesa' | 'llevar' | 'qr'
-export type ItemStatus = 'draft' | 'sent' | 'preparing' | 'ready' | 'served' | 'void' | 'rejected_sold_out'
+/** draft → sent (en cocina) → picked_up (recogido por la mesera); void y rejected_sold_out quedan fuera del flujo */
+export type ItemStatus = 'draft' | 'sent' | 'picked_up' | 'void' | 'rejected_sold_out'
 export type PaymentMethod = 'efectivo' | 'datafono' | 'nequi' | 'daviplata' | 'breb' | 'transferencia'
-export type TableState = 'libre' | 'ocupada' | 'en_cocina' | 'listo_para_servir' | 'pidio_cuenta'
+export type TableState = 'libre' | 'ocupada' | 'en_cocina' | 'pidio_cuenta'
 
 export const PAYMENT_METHODS: PaymentMethod[] = ['efectivo', 'datafono', 'nequi', 'daviplata', 'breb', 'transferencia']
 export const ROLES: Role[] = ['admin', 'cajero', 'mesero', 'cocina']
@@ -17,7 +18,7 @@ export interface TenantSettings {
     colors: { primary: string; secondary: string; accent: string }
   }
   tipsEnabled: boolean
-  /** Minutos: amarillo desde warnMin, rojo desde lateMin */
+  /** Minutos desde el envío: amarillo desde warnMin, rojo y recordatorio a la mesera desde lateMin */
   kitchenThresholds: { warnMin: number; lateMin: number }
   timezone: string
 }

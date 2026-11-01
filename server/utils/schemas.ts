@@ -13,6 +13,10 @@ export const newItem = z.object({
   qty: z.number().int().min(1).max(50).default(1),
   modifierIds: z.array(uuid).max(20).default([]),
   notes: z.string().trim().max(200).nullish(),
+  quickNoteIds: z.array(uuid).max(10).default([]),
+  /** Alergia: va aparte y destacada en cocina. hasAllergy por defecto = hay texto */
+  allergyNote: z.string().trim().max(200).nullish(),
+  hasAllergy: z.boolean().optional(),
   course: z.number().int().min(1).max(5).default(1),
   seat: z.number().int().min(1).max(30).nullish(),
   hold: z.boolean().optional()

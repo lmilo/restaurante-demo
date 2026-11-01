@@ -10,6 +10,7 @@ import {
   modifiers,
   productModifierGroups,
   products,
+  quickNotes,
   stations,
   tenants,
   users
@@ -206,6 +207,58 @@ export async function updateModifier(ctx: TenantCtx, id: string, input: { name?:
   if (!row) throw notFound('Modificador')
   emitMenuUpdated(ctx, 'modifier', id)
   return row
+}
+
+// ---------------------------------------------------------------- notas rápidas
+
+export interface QuickNoteInput {
+  text: string
+  scope: 'global' | 'category' | 'product'
+  categoryId?: string | null
+  productId?: string | null
+  sort?: number
+  active?: boolean
+}
+
+export async function listQuickNotes(ctx: TenantCtx) {
+  return ctx.tx.select().from(quickNotes).orderBy(asc(quickNotes.scope), asc(quickNotes.sort), asc(quickNotes.text))
+}
+
+/** El alcance decide qué referencia lleva: global ninguna, category su categoría, product su producto */
+function normalizeScope(input: Pick<QuickNoteInput, 'scope' | 'categoryId' | 'productId'>) {
+  if (input.scope === 'category' && !input.categoryId) throw badRequest('category_required', 'Una nota de categoría necesita categoryId')
+  if (input.scope === 'product' && !input.productId) throw badRequest('product_required', 'Una nota de producto necesita productId')
+  return {
+    scope: input.scope,
+    categoryId: input.scope === 'category' ? input.categoryId! : null,
+    productId: input.scope === 'product' ? input.productId! : null
+  }
+}
+
+export async function createQuickNote(ctx: TenantCtx, input: QuickNoteInput) {
+  const [row] = await ctx.tx
+    .insert(quickNotes)
+    .values({ tenantId: ctx.tenantId, text: input.text, sort: input.sort ?? 0, active: input.active ?? true, ...normalizeScope(input) })
+    .returning()
+  emitMenuUpdated(ctx, 'quick_note', row!.id)
+  return row!
+}
+
+export async function updateQuickNote(ctx: TenantCtx, id: string, input: Partial<QuickNoteInput>) {
+  const [current] = await ctx.tx.select().from(quickNotes).where(eq(quickNotes.id, id))
+  if (!current) throw notFound('Nota rápida')
+  const scope = normalizeScope({
+    scope: input.scope ?? current.scope,
+    categoryId: input.categoryId !== undefined ? input.categoryId : current.categoryId,
+    productId: input.productId !== undefined ? input.productId : current.productId
+  })
+  const [row] = await ctx.tx
+    .update(quickNotes)
+    .set({ ...pick({ text: input.text, sort: input.sort, active: input.active }), ...scope })
+    .where(eq(quickNotes.id, id))
+    .returning()
+  emitMenuUpdated(ctx, 'quick_note', id)
+  return row!
 }
 
 // ---------------------------------------------------------------- mesas

@@ -6,6 +6,7 @@ import {
   modifiers,
   productModifierGroups,
   products,
+  quickNotes,
   stations,
   tenants
 } from '../db/schema'
@@ -81,6 +82,23 @@ export async function loadModifierTree(ctx: TenantCtx, productIds?: string[]) {
   return byProduct
 }
 
+/** Notas rápidas que aplican a cada producto: globales, de su categoría y propias, en ese orden */
+export async function loadQuickNotes(ctx: TenantCtx, prods: Pick<ProductRow, 'id' | 'categoryId'>[]) {
+  const notes = await ctx.tx.select().from(quickNotes).where(eq(quickNotes.active, true)).orderBy(asc(quickNotes.sort), asc(quickNotes.text))
+  const rank = { global: 0, category: 1, product: 2 } as const
+  const map = new Map<string, { id: string; text: string; scope: 'global' | 'category' | 'product' }[]>()
+  for (const p of prods) {
+    map.set(
+      p.id,
+      notes
+        .filter((n) => n.scope === 'global' || (n.scope === 'category' && n.categoryId === p.categoryId) || (n.scope === 'product' && n.productId === p.id))
+        .sort((a, b) => rank[a.scope] - rank[b.scope] || a.sort - b.sort)
+        .map((n) => ({ id: n.id, text: n.text, scope: n.scope }))
+    )
+  }
+  return map
+}
+
 export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
   const now = new Date()
   const tenant = await loadTenant(ctx)
@@ -91,6 +109,7 @@ export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
     .where(eq(products.isAvailable, true))
     .orderBy(asc(products.sort), asc(products.name))
   const tree = await loadModifierTree(ctx)
+  const notesByProduct = opts.publicView ? new Map() : await loadQuickNotes(ctx, prods)
   const stationRows = opts.publicView ? [] : await ctx.tx.select().from(stations).orderBy(asc(stations.sort))
 
   const productView = (p: ProductRow) => {
@@ -110,7 +129,14 @@ export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
       modifierGroups: tree.get(p.id) ?? []
     }
     if (opts.publicView) return base
-    return { ...base, taxCode: p.taxCode, stationId: p.stationId, sku: p.sku, soldOutUntil: a.soldOutUntil }
+    return {
+      ...base,
+      quickNotes: notesByProduct.get(p.id) ?? [],
+      taxCode: p.taxCode,
+      stationId: p.stationId,
+      sku: p.sku,
+      soldOutUntil: a.soldOutUntil
+    }
   }
 
   const s = tenant.settings
