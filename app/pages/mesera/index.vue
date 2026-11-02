@@ -71,10 +71,70 @@ const queueBanner = computed(() => {
 const rejection = computed(() => outbox.rejections.value[0] ?? null)
 
 // ── navegación ───────────────────────────────────────────────────────
+// Mapa → mesa → carta son entradas reales del historial (?mesa=… | ?llevar=…, &vista=carta):
+// el botón atrás del teléfono navega entre vistas en vez de sacar a la mesera de la app.
+const route = useRoute()
+const router = useRouter()
+const OWN_KEYS = ['mesa', 'llevar', 'vista']
+/** Posición en el historial donde quedó cada vista: volver a una que está detrás es retroceder, no apilar */
+const positions: Partial<Record<View, number>> = {}
+const historyPos = () => (import.meta.client ? ((window.history.state?.position as number | undefined) ?? 0) : 0)
+
+function queryFor(v: View, t: Target | null) {
+  const q: Record<string, string> = {}
+  for (const [k, val] of Object.entries(route.query)) if (!OWN_KEYS.includes(k) && typeof val === 'string') q[k] = val
+  if (v !== 'map' && t) {
+    if (t.tableId) q.mesa = t.tableId
+    else q.llevar = t.orderId
+    if (v === 'menu') q.vista = 'carta'
+  }
+  return q
+}
+function navigate(v: View) {
+  const here = historyPos()
+  const back = positions[v]
+  view.value = v
+  if (v !== 'menu' && back !== undefined && back < here && (v === 'map' || queryFor(v, target.value).mesa === route.query.mesa)) {
+    router.go(back - here)
+    return
+  }
+  const q = queryFor(v, target.value)
+  if (JSON.stringify(q) !== JSON.stringify(route.query)) void router.push({ query: q })
+}
+/** Lleva la pantalla a lo que dice la URL (atrás/adelante del navegador o recarga) */
+function applyQuery() {
+  const mesa = typeof route.query.mesa === 'string' ? route.query.mesa : null
+  const llevar = typeof route.query.llevar === 'string' ? route.query.llevar : null
+  const next: View = mesa || llevar ? (route.query.vista === 'carta' ? 'menu' : 'detail') : 'map'
+  positions[next] = historyPos()
+  if (next === 'map') {
+    for (const k of ['detail', 'menu'] as View[]) delete positions[k]
+    if (view.value !== 'map' || target.value) {
+      view.value = 'map'
+      target.value = null
+      replaceName.value = null
+      void mesera.loadTables().catch(() => {})
+    }
+    return
+  }
+  if (mesa && target.value?.tableId !== mesa) {
+    const t = mesera.floorTables.value.find((x) => x.id === mesa)
+    if (!t) return // las mesas aún no llegan: se reintenta al cargarlas
+    setTableTarget(t)
+  } else if (llevar && target.value?.orderId !== llevar) {
+    const known = mesera.takeaways.value.some((x) => x.id === llevar)
+    target.value = { tableId: null, orderId: llevar, exists: known, channel: 'llevar', label: 'Para llevar' }
+    seat.value = ''
+  }
+  view.value = next
+}
+watch(() => route.query, applyQuery)
+watch(() => mesera.floorTables.value.length, () => applyQuery(), { immediate: true })
+
 function resolveTable(t: TableView) {
   return t.parentTableId ? (mesera.floorTables.value.find((x) => x.id === t.parentTableId) ?? t) : t
 }
-function selectTable(clicked: TableView) {
+function setTableTarget(clicked: TableView) {
   const t = resolveTable(clicked)
   const queued = outbox.commands.value.find((c) => c.tableId === t.id)
   if (!draftIds.has(t.id)) draftIds.set(t.id, uuidv7())
@@ -87,17 +147,20 @@ function selectTable(clicked: TableView) {
   }
   maxSeats.value = t.seats
   seat.value = ''
-  view.value = 'detail'
+}
+function selectTable(clicked: TableView) {
+  setTableTarget(clicked)
+  navigate('detail')
 }
 function selectTakeaway(o: OpenOrderSummary) {
   target.value = { tableId: null, orderId: o.id, exists: true, channel: 'llevar', label: 'Para llevar' }
   seat.value = ''
-  view.value = 'detail'
+  navigate('detail')
 }
 function newTakeaway() {
   target.value = { tableId: null, orderId: uuidv7(), exists: false, channel: 'llevar', label: 'Para llevar' }
   seat.value = ''
-  view.value = 'detail'
+  navigate('detail')
 }
 function openOverdue(o: { orderId: string; tableId: string | null }) {
   const t = o.tableId ? mesera.floorTables.value.find((x) => x.id === o.tableId) : null
@@ -106,9 +169,9 @@ function openOverdue(o: { orderId: string; tableId: string | null }) {
   if (k) selectTakeaway(k)
 }
 function backToMap() {
-  view.value = 'map'
-  target.value = null
   replaceName.value = null
+  navigate('map')
+  target.value = null
   void mesera.loadTables().catch(() => {})
 }
 
@@ -144,7 +207,7 @@ async function onTake(opts: { guests?: number | null; replace?: string }) {
       }
     }
   }
-  view.value = 'menu'
+  navigate('menu')
 }
 
 // ── toma de pedido ───────────────────────────────────────────────────
@@ -254,10 +317,11 @@ function changeFromRejection(r: Rejection) {
   const t = r.tableId ? mesera.floorTables.value.find((x) => x.id === r.tableId) : null
   const name = r.items[0]?.name ?? null
   if (t) {
-    selectTable(t)
+    setTableTarget(t)
     void onTake({ replace: name ?? undefined })
   } else {
     target.value = { tableId: null, orderId: r.orderId, exists: true, channel: 'llevar', label: 'Para llevar' }
+    seat.value = ''
     void onTake({ replace: name ?? undefined })
   }
 }
@@ -307,7 +371,7 @@ const heading = computed(() => (target.value?.channel === 'llevar' ? 'Para lleva
 
       <template v-else-if="view === 'menu' && target">
         <div class="sticky top-16 z-10 -mx-4 flex items-center gap-2 border-b border-line bg-bg/95 px-4 pb-3 pt-1 backdrop-blur">
-          <UiIconButton icon="arrow-left" label="Volver a la mesa" @click="view = 'detail'" />
+          <UiIconButton icon="arrow-left" label="Volver a la mesa" @click="navigate('detail')" />
           <h2 class="min-w-0 flex-1 truncate text-2xl font-extrabold">{{ heading }}</h2>
           <div v-if="target.channel === 'mesa'" class="w-36 shrink-0"><UiSelect v-model="seat" :options="seatOptions" aria-label="Puesto activo" /></div>
         </div>
