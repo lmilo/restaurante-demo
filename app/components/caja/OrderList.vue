@@ -39,6 +39,7 @@ function title(o: (typeof cashier.orders.value)[number]) {
           class="flex w-full min-h-[76px] items-stretch gap-3 px-4 py-3 text-left transition-colors duration-(--dur-fast) hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-[inset_var(--focus-ring)]"
           :class="cashier.selectedId.value === o.id && 'bg-surface-2 shadow-[inset_4px_0_0_var(--action)]'"
           :aria-current="cashier.selectedId.value === o.id ? 'true' : undefined"
+          :data-demo="o.channel === 'mesa' ? `order-table-${o.tableLabel}` : `order-${o.number}`"
           @click="cashier.select(o.id)"
         >
           <span class="flex min-w-0 flex-1 flex-col justify-center gap-1">

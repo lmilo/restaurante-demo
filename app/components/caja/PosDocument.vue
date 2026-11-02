@@ -44,8 +44,10 @@ function print() {
       <div v-else-if="doc" class="overflow-hidden rounded-control border border-line bg-white shadow-md" data-testid="pos-preview"><CajaPosReceipt :doc="doc" /></div>
     </div>
     <template #footer>
-      <UiButton variant="secondary" @click="open = false">Cerrar</UiButton>
-      <UiButton icon="printer" :disabled="!doc" @click="print">{{ doc ? 'Imprimir' : 'Cargando documento' }}</UiButton>
+      <div class="flex items-center gap-2">
+        <UiButton variant="secondary" @click="open = false">Cerrar</UiButton>
+        <UiButton icon="printer" class="flex-1" :disabled="!doc" @click="print">{{ doc ? 'Imprimir' : 'Cargando documento' }}</UiButton>
+      </div>
     </template>
   </UiSheet>
   <Teleport v-if="open && doc" to="body"><div class="pos-print-root"><CajaPosReceipt :doc="doc" /></div></Teleport>

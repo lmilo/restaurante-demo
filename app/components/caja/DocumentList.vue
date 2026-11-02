@@ -22,7 +22,7 @@ const total = computed(() => cashier.shiftDocuments.value.reduce((a, d) => a + (
     <UiEmptyState v-else-if="!cashier.shiftDocuments.value.length" icon="file-text" title="Sin documentos en este turno." description="Cada cuenta pagada genera su documento POS." />
     <ul v-else class="divide-y divide-line">
       <li v-for="d in cashier.shiftDocuments.value" :key="d.id">
-        <button type="button" class="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-[inset_var(--focus-ring)]" @click="emit('view', d.id, d.number)">
+        <button type="button" :data-demo="`document-${d.number}`" class="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-[inset_var(--focus-ring)]" @click="emit('view', d.id, d.number)">
           <Icon name="lucide:file-text" class="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
           <span class="min-w-0 flex-1">
             <span class="block font-extrabold" data-money>{{ d.number }}</span>

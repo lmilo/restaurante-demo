@@ -9,6 +9,8 @@
  *
  * En cocina sincroniza antes la hora con syncServerTime(response.serverTime).
  */
+// La raíz es un slot (fragmento): las clases del padre van al <span> por defecto, no se pierden
+defineOptions({ inheritAttrs: false })
 const props = withDefaults(
   defineProps<{ start: string | null | undefined; thresholds?: { warnMin: number; lateMin: number } | null; showIcon?: boolean }>(),
   { showIcon: true }
@@ -26,6 +28,7 @@ const WORD = { ok: 'a tiempo', warn: 'atención', late: 'tarde' } as const
 <template>
   <slot :label="label" :urgency="urgency" :minutes="minutes" :seconds="seconds">
     <span
+      v-bind="$attrs"
       role="timer"
       :aria-label="`${minutes} minutos${thresholds ? `, ${WORD[urgency]}` : ''}`"
       :class="['inline-flex items-center gap-1.5 font-mono font-bold', thresholds && TONE[urgency]]"

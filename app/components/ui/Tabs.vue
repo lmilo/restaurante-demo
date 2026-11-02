@@ -32,7 +32,7 @@ const model = defineModel<string>({ required: true })
       :class="[
         variant === 'segmented'
           ? 'inline-flex gap-1 rounded-control bg-surface-2 p-1'
-          : 'flex gap-1 overflow-x-auto border-b border-line',
+          : 'flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--line)]',
         block && 'flex w-full'
       ]"
     >
@@ -41,6 +41,7 @@ const model = defineModel<string>({ required: true })
         :key="item.value"
         :value="item.value"
         :disabled="item.disabled"
+        :data-demo="`tab-${item.value}`"
         :class="[
           'inline-flex min-h-tap shrink-0 items-center justify-center gap-2 px-4 text-[15px] font-bold whitespace-nowrap',
           'transition-[background-color,color,box-shadow] duration-(--dur-fast) ease-out',
@@ -48,7 +49,7 @@ const model = defineModel<string>({ required: true })
           block && 'flex-1',
           variant === 'segmented'
             ? 'rounded-[calc(var(--control-radius)-2px)] text-ink-muted hover:text-ink data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-sm'
-            : '-mb-px border-b-[3px] border-transparent text-ink-muted hover:text-ink data-[state=active]:border-action data-[state=active]:text-ink'
+            : 'border-b-[3px] border-transparent text-ink-muted hover:text-ink data-[state=active]:border-action data-[state=active]:text-ink'
         ]"
       >
         <Icon v-if="item.icon" :name="`lucide:${item.icon}`" class="size-5" aria-hidden="true" />

@@ -20,6 +20,7 @@ const posHeading = ref('Documento POS')
 
 // Varios eventos seguidos (cobro = payment.created + order.closed) se agrupan en un solo refresco
 let timer: ReturnType<typeof setTimeout> | undefined
+let fallback: ReturnType<typeof setTimeout> | undefined
 function refreshSoon() {
   clearTimeout(timer)
   timer = setTimeout(() => cashier.refreshAll(), 250)
@@ -36,10 +37,11 @@ onMounted(async () => {
   toast.setOffset(96) // la barra fija de Cobrar no debe quedar tapada por los avisos
   await session.loadMe()
   // Si el stream tarda o falla, la pantalla igual carga
-  setTimeout(() => { if (!cashier.sessionLoaded.value) cashier.refreshAll() }, 3000)
+  fallback = setTimeout(() => { if (!cashier.sessionLoaded.value) cashier.refreshAll() }, 3000)
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
+  clearTimeout(fallback)
   toast.setOffset(16)
 })
 
@@ -80,12 +82,12 @@ const tabs = computed(() => [
     <CajaShiftOpen v-else-if="!cashier.session.value" />
 
     <div v-else class="grid gap-4 lg:grid-cols-12 lg:items-start">
-      <div class="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:sticky lg:top-24">
+      <div class="flex min-w-0 flex-col gap-4 lg:col-span-4 lg:sticky lg:top-24 xl:col-span-3">
         <CajaOrderList />
         <CajaShiftPanel @movement="onMovement" @close="showClose = true" />
       </div>
-      <div class="min-w-0 lg:col-span-8">
-        <UiTabs v-model="view" variant="underline" label="Caja" class="mb-4" :items="tabs" />
+      <div class="min-w-0 lg:col-span-8 xl:col-span-9">
+        <UiTabs v-model="view" variant="underline" label="Caja" class="mb-3" :items="tabs" />
         <CajaChargePanel v-if="view === 'cobro'" @charged="onCharged" />
         <CajaDocumentList v-else @view="viewDocument" />
       </div>

@@ -26,8 +26,8 @@ watch(other, (v) => {
 
 const options = computed(() => [
   { kind: 'suggested' as const, words: ['10 % ·', formatMoney(props.suggested)] },
-  { kind: 'other' as const, words: ['Otro valor'] },
-  { kind: 'none' as const, words: ['Sin propina'] }
+  { kind: 'other' as const, words: ['Otro', 'valor'] },
+  { kind: 'none' as const, words: ['Sin', 'propina'] }
 ])
 const unset = computed(() => model.value === null)
 </script>
@@ -58,6 +58,6 @@ const unset = computed(() => model.value === null)
         <UiNumberInput v-model="other" money :step="1000" :min="0" :invalid="!!otherError" class="w-full" @focus="selectOnFocus" />
       </UiField>
     </div>
-    <p v-if="legend" class="mt-2 text-sm text-ink-muted">{{ legend }}</p>
+    <p v-if="legend" class="mt-2 text-xs leading-snug text-ink-muted">{{ legend }}</p>
   </fieldset>
 </template>

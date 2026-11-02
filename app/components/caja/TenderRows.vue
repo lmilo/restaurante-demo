@@ -12,10 +12,17 @@ const rows = defineModel<TenderRow[]>({ required: true })
 
 const methods = Object.keys(METHOD_LABEL) as PaymentMethod[]
 const touched = ref<Record<string, boolean>>({})
+const list = ref<HTMLElement | null>(null)
 
 function add(method: PaymentMethod) {
   const amount = props.gap > 0 ? props.gap : rows.value.length ? null : props.due
-  rows.value = [...rows.value, { uid: uuidv7(), method, amount, reference: '', received: null }]
+  const uid = uuidv7()
+  rows.value = [...rows.value, { uid, method, amount, reference: '', received: null }]
+  // El foco va al dato que falta: la referencia (o lo recibido en efectivo), no se queda en el botón
+  void nextTick(() => {
+    const inputs = list.value?.querySelectorAll<HTMLInputElement>(`[data-row="${uid}"] input`)
+    inputs?.[inputs.length - 1]?.focus()
+  })
 }
 function remove(uid: string) {
   rows.value = rows.value.filter((r) => r.uid !== uid)
@@ -23,9 +30,9 @@ function remove(uid: string) {
 function patch(uid: string, p: Partial<TenderRow>) {
   rows.value = rows.value.map((r) => (r.uid === uid ? { ...r, ...p } : r))
 }
-/** Billetes redondos que cubren lo que hay que recibir (monto + propina si es la primera fila) */
+/** Billetes redondos que cubren lo que hay que recibir (el monto exacto ya es el chip «Exacto») */
 function quick(need: number) {
-  return [...new Set([need, ...[10000, 20000, 50000, 100000].map((b) => Math.ceil(need / b) * b)])].slice(0, 4)
+  return [...new Set([10000, 20000, 50000, 100000].map((b) => Math.ceil(need / b) * b))].filter((q) => q > need).slice(0, 3)
 }
 function need(row: TenderRow, i: number) {
   return (row.amount ?? 0) + (i === 0 ? props.tip : 0)
@@ -53,6 +60,7 @@ const hasBreb = computed(() => rows.value.some((r) => r.method === 'breb'))
         v-for="m in methods"
         :key="m"
         type="button"
+        :data-demo="`tender-${m}`"
         class="inline-flex min-h-tap flex-col items-center justify-center gap-0.5 rounded-control bg-surface px-1 text-[14px] font-bold leading-tight shadow-[inset_0_0_0_2px_var(--line-strong)] transition-[background-color,transform] duration-(--dur-fast) hover:bg-surface-2 active:scale-[.98] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
         :aria-label="`Agregar pago con ${METHOD_LABEL[m]}`"
         @click="add(m)"
@@ -62,8 +70,8 @@ const hasBreb = computed(() => rows.value.some((r) => r.method === 'breb'))
       </button>
     </div>
 
-    <ul v-if="rows.length" class="mt-3 space-y-2">
-      <li v-for="(r, i) in rows" :key="r.uid" class="rounded-card border border-line bg-surface-2 p-3">
+    <ul v-if="rows.length" ref="list" class="mt-3 space-y-2">
+      <li v-for="(r, i) in rows" :key="r.uid" :data-row="r.uid" class="rounded-card border border-line bg-surface-2 p-3">
         <div class="flex items-center justify-between gap-2">
           <p class="flex items-center gap-2 font-extrabold"><Icon :name="`lucide:${METHOD_ICON[r.method]}`" class="size-5" aria-hidden="true" />{{ METHOD_LABEL[r.method] }}</p>
           <UiIconButton icon="trash-2" :label="`Quitar pago con ${METHOD_LABEL[r.method]}`" @click="remove(r.uid)" />
@@ -80,8 +88,8 @@ const hasBreb = computed(() => rows.value.some((r) => r.method === 'breb'))
           </UiField>
         </div>
         <div v-if="r.method === 'efectivo' && r.amount" class="mt-2 flex flex-wrap items-center gap-2">
-          <button type="button" class="min-h-10 rounded-control px-3 text-sm font-bold shadow-[inset_0_0_0_1.5px_var(--line-strong)] hover:bg-surface" :class="r.received === null && 'bg-surface'" @click="patch(r.uid, { received: null })">Exacto</button>
-          <button v-for="q in quick(need(r, i))" :key="q" type="button" class="min-h-10 rounded-control px-3 text-sm font-bold shadow-[inset_0_0_0_1.5px_var(--line-strong)] hover:bg-surface" :class="r.received === q && 'bg-surface'" @click="patch(r.uid, { received: q })">{{ formatMoney(q) }}</button>
+          <button type="button" :aria-pressed="r.received === null" class="min-h-tap rounded-control px-3 text-sm font-bold shadow-[inset_0_0_0_1.5px_var(--line-strong)] hover:bg-surface focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" :class="r.received === null && 'bg-surface shadow-[inset_0_0_0_2px_var(--action)]'" @click="patch(r.uid, { received: null })">Exacto · {{ formatMoney(need(r, i)) }}</button>
+          <button v-for="q in quick(need(r, i))" :key="q" type="button" :aria-pressed="r.received === q" class="min-h-tap rounded-control px-3 text-sm font-bold shadow-[inset_0_0_0_1.5px_var(--line-strong)] hover:bg-surface focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" :class="r.received === q && 'bg-surface shadow-[inset_0_0_0_2px_var(--action)]'" @click="patch(r.uid, { received: q })">{{ formatMoney(q) }}</button>
           <p v-if="r.received !== null && r.received >= need(r, i)" class="ml-auto text-[15px] font-extrabold text-success-fg">Cambio <UiMoney :value="r.received - need(r, i)" /></p>
         </div>
       </li>

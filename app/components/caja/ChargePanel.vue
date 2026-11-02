@@ -43,8 +43,12 @@ watch(() => order.value?.id, reset)
 
 const items = computed(() => (order.value?.items ?? []).filter(isChargeable))
 const progress = computed(() => (order.value ? equalProgress(order.value.payments) : null))
+// Una división en partes iguales ya empezada fija el modo y el número de partes: tras cobrar la
+// parte 1 el panel sigue en «Iguales · parte 2 de N» en vez de volver a «Por orden»
 watch(progress, (p) => {
-  if (p) parts.value = p.parts
+  if (!p) return
+  parts.value = p.parts
+  if (p.paid > 0) mode.value = 'equal'
 }, { immediate: true })
 
 const totals = computed(() => order.value?.totals ?? { subtotal: 0, total: 0, tax: 0, paid: 0, tips: 0, balance: 0, draftTotal: 0 })
@@ -73,8 +77,16 @@ const tipInvalid = computed(() => tipChoice.value?.kind === 'other' && tipChoice
 const check = computed(() => checkCharge({ due: due.value, tip: tip.value, tipRequired: tipsOn.value, tenders: tenders.value }))
 const gap = computed(() => (tenders.value.length ? due.value - check.value.sum : 0))
 
-const base = computed(() => (mode.value === 'full' ? totals.value.subtotal : baseOf(due.value, totals.value)))
+// Subtotal e INC siempre de lo que se cobra ahora (prorrateo): así las tres cifras cuadran
+const whole = computed(() => due.value === totals.value.total)
+const base = computed(() => (whole.value ? totals.value.subtotal : baseOf(due.value, totals.value)))
 const inc = computed(() => due.value - base.value)
+const taxRows = computed(() => {
+  const taxes = bill.value?.taxes ?? []
+  if (whole.value) return taxes.map((t) => ({ key: t.taxCode, label: `INC ${t.rateBps / 100} %`, amount: t.amount }))
+  const rate = taxes.length === 1 ? ` ${taxes[0]!.rateBps / 100} %` : ''
+  return [{ key: 'inc', label: `INC${rate} de esta parte`, amount: inc.value }]
+})
 const toPay = computed(() => due.value + (tip.value ?? 0))
 
 const breb = computed(() => ({
@@ -160,11 +172,11 @@ function itemsOfSeat(s: number | null) {
   </UiCard>
   <UiEmptyState v-else-if="!order || !bill" icon="receipt" title="Elige una cuenta para cobrar." description="Las que pidieron la cuenta aparecen primero." class="rounded-card border border-dashed border-line" />
 
-  <div v-else class="flex min-w-0 flex-col gap-4">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+  <div v-else class="flex min-w-0 flex-col gap-3">
+    <header class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div class="min-w-0">
-        <h2 class="text-2xl font-black leading-tight">{{ label }} <span class="text-lg font-bold text-ink-muted" data-money>· Cuenta #{{ order.number }}</span></h2>
-        <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+        <h2 class="text-xl font-black leading-tight">{{ label }} <span class="text-base font-bold text-ink-muted" data-money>· Cuenta #{{ order.number }}</span></h2>
+        <p class="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
           <UiStatusBadge v-if="order.billRequestedAt" status="warning" icon="receipt" label="Pidió la cuenta" size="sm" />
           <span v-if="order.guests">{{ order.guests }} comensales</span>
           <span v-if="totals.paid > 0">Pagado <UiMoney :value="totals.paid" /> de <UiMoney :value="totals.total" /></span>
@@ -173,93 +185,97 @@ function itemsOfSeat(s: number | null) {
       <p class="text-right"><span class="caps text-ink-muted">Saldo</span><br /><UiMoney :value="balance" class="text-2xl font-black" /></p>
     </header>
 
-    <UiBanner v-if="!cashier.session.value" tone="danger" icon="lock" title="Sin turno abierto" description="Abre el turno para registrar cobros." />
-    <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay platos sin enviar a cocina" description="La mesera debe enviarlos antes de cobrar." />
+    <UiBanner v-if="!cashier.session.value" tone="danger" icon="lock" title="Sin turno abierto" description="Abre el turno para registrar cobros." compact />
+    <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay platos sin enviar a cocina" description="La mesera debe enviarlos antes de cobrar." compact />
 
-    <UiTabs :model-value="mode" variant="segmented" label="Forma de cobro" :items="modes" block @update:model-value="setMode" />
+    <UiTabs :model-value="mode" variant="segmented" label="Forma de cobro" :items="modes" block data-demo="charge-mode" @update:model-value="setMode" />
 
-    <div class="grid min-w-0 gap-4 xl:grid-cols-2">
-      <!-- Qué se cobra -->
-      <UiCard padding="sm" class="min-w-0 self-start">
-        <template v-if="mode === 'full'">
-          <h3 class="caps mb-2 text-ink-muted">Detalle de la cuenta</h3>
-          <ul class="divide-y divide-line">
-            <li v-for="i in items" :key="i.id" class="flex justify-between gap-3 py-2 text-[15px]">
-              <span class="min-w-0"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
-                <span v-if="i.modifiers.length" class="block truncate text-sm text-ink-muted">{{ i.modifiers.map((m) => m.name).join(', ') }}</span></span>
-              <UiMoney :value="i.lineTotal" />
-            </li>
-          </ul>
-        </template>
+    <!-- Tablet horizontal y escritorio: qué se cobra y totales | propina y medios, sin scroll hasta Cobrar -->
+    <div class="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+      <div class="flex min-w-0 flex-col gap-3">
+        <UiCard padding="sm" class="min-w-0">
+          <template v-if="mode === 'full'">
+            <h3 class="caps mb-1 text-ink-muted">Detalle de la cuenta <span class="tabular">· {{ items.length }}</span></h3>
+            <ul class="max-h-[min(24dvh,14rem)] divide-y divide-line overflow-y-auto overscroll-contain">
+              <li v-for="i in items" :key="i.id" class="flex justify-between gap-3 py-1.5 text-[15px]">
+                <span class="min-w-0"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
+                  <span v-if="i.modifiers.length" class="block truncate text-sm text-ink-muted">{{ i.modifiers.map((m) => m.name).join(', ') }}</span></span>
+                <UiMoney :value="i.lineTotal" />
+              </li>
+            </ul>
+          </template>
 
-        <template v-else-if="mode === 'seat'">
-          <h3 class="caps mb-2 text-ink-muted">Cobrar un puesto</h3>
-          <div role="radiogroup" aria-label="Puesto a cobrar" class="grid gap-2">
-            <button
-              v-for="s in seats" :key="String(s.seat)" type="button" role="radio" :aria-checked="seat === s.seat" :disabled="s.unpaid <= 0"
-              class="rounded-control p-3 text-left shadow-[inset_0_0_0_2px_var(--line)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:opacity-60"
-              :class="seat === s.seat ? 'bg-surface-2 shadow-[inset_0_0_0_2px_var(--action)]' : 'hover:bg-surface-2'"
-              @click="seat = s.seat; tenders = []"
-            >
-              <span class="flex items-center justify-between gap-3 font-extrabold">
-                <span class="flex items-center gap-2"><Icon v-if="seat === s.seat" name="lucide:circle-check" class="size-5 text-action" aria-hidden="true" />{{ seatName(s.seat) }}</span>
-                <span v-if="s.unpaid > 0"><UiMoney :value="s.unpaid" /></span><span v-else class="text-success-fg">Pagado</span>
-              </span>
-              <span class="mt-1 block text-sm text-ink-muted">{{ itemsOfSeat(s.seat).map(itemLabel).join(' · ') }}</span>
-            </button>
-          </div>
-        </template>
-
-        <template v-else-if="mode === 'items'">
-          <h3 class="caps mb-2 text-ink-muted">Toca los ítems de esta cuenta</h3>
-          <ul class="space-y-1.5">
-            <li v-for="i in items" :key="i.id">
+          <template v-else-if="mode === 'seat'">
+            <h3 class="caps mb-2 text-ink-muted">Cobrar un puesto</h3>
+            <div role="radiogroup" aria-label="Puesto a cobrar" class="grid max-h-[min(34dvh,18rem)] gap-2 overflow-y-auto overscroll-contain p-0.5">
               <button
-                type="button" :aria-pressed="picked.includes(i.id)" :disabled="pendingOf(i) <= 0"
-                class="flex min-h-tap w-full items-center gap-3 rounded-control px-3 py-2 text-left text-[15px] shadow-[inset_0_0_0_2px_var(--line)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:opacity-60"
-                :class="picked.includes(i.id) ? 'bg-surface-2 shadow-[inset_0_0_0_2px_var(--action)]' : 'hover:bg-surface-2'"
-                @click="toggleItem(i.id)"
+                v-for="s in seats" :key="String(s.seat)" type="button" role="radio" :aria-checked="seat === s.seat" :disabled="s.unpaid <= 0"
+                class="rounded-control p-3 text-left shadow-[inset_0_0_0_2px_var(--line)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:opacity-60"
+                :class="seat === s.seat ? 'bg-surface-2 shadow-[inset_0_0_0_2px_var(--action)]' : 'hover:bg-surface-2'"
+                @click="seat = s.seat; tenders = []"
               >
-                <Icon :name="picked.includes(i.id) ? 'lucide:square-check-big' : 'lucide:square'" class="size-5 shrink-0" :class="picked.includes(i.id) && 'text-action'" aria-hidden="true" />
-                <span class="min-w-0 flex-1"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
-                  <span v-if="i.seat" class="ml-1 text-sm text-ink-muted">· Puesto {{ i.seat }}</span></span>
-                <span v-if="pendingOf(i) > 0" class="font-bold"><UiMoney :value="pendingOf(i)" /></span><span v-else class="text-sm font-bold text-success-fg">Pagado</span>
+                <span class="flex items-center justify-between gap-3 font-extrabold">
+                  <span class="flex items-center gap-2"><Icon v-if="seat === s.seat" name="lucide:circle-check" class="size-5 text-action" aria-hidden="true" />{{ seatName(s.seat) }}</span>
+                  <span v-if="s.unpaid > 0"><UiMoney :value="s.unpaid" /></span><span v-else class="text-success-fg">Pagado</span>
+                </span>
+                <span class="mt-1 block text-sm text-ink-muted">{{ itemsOfSeat(s.seat).map(itemLabel).join(' · ') }}</span>
               </button>
-            </li>
-          </ul>
-        </template>
+            </div>
+          </template>
 
-        <template v-else>
-          <h3 class="caps mb-2 text-ink-muted">Partes iguales</h3>
-          <UiField label="Número de partes" :hint="progress ? `Ya se cobraron ${progress.paid} de ${progress.parts}. El número queda fijo.` : 'Entre 2 y 20'">
-            <UiNumberInput v-model="parts" :min="2" :max="20" :disabled="!!progress" />
-          </UiField>
-          <dl class="mt-3 space-y-1 text-[15px]">
-            <div class="flex justify-between"><dt class="text-ink-muted">Parte {{ (progress?.paid ?? 0) + 1 }} de {{ partsN }}</dt><dd class="font-extrabold"><UiMoney :value="due" /></dd></div>
-            <div v-if="due !== balance && partsN - (progress?.paid ?? 0) > 1" class="flex justify-between text-sm"><dt class="text-ink-muted">La última parte ajusta el residuo del redondeo</dt></div>
-          </dl>
-        </template>
-      </UiCard>
+          <template v-else-if="mode === 'items'">
+            <h3 class="caps mb-2 text-ink-muted">Toca los ítems de esta cuenta</h3>
+            <ul class="max-h-[min(34dvh,18rem)] space-y-1.5 overflow-y-auto overscroll-contain p-0.5">
+              <li v-for="i in items" :key="i.id">
+                <button
+                  type="button" :aria-pressed="picked.includes(i.id)" :disabled="pendingOf(i) <= 0"
+                  class="flex min-h-tap w-full items-center gap-3 rounded-control px-3 py-2 text-left text-[15px] shadow-[inset_0_0_0_2px_var(--line)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:opacity-60"
+                  :class="picked.includes(i.id) ? 'bg-surface-2 shadow-[inset_0_0_0_2px_var(--action)]' : 'hover:bg-surface-2'"
+                  @click="toggleItem(i.id)"
+                >
+                  <Icon :name="picked.includes(i.id) ? 'lucide:square-check-big' : 'lucide:square'" class="size-5 shrink-0" :class="picked.includes(i.id) && 'text-action'" aria-hidden="true" />
+                  <span class="min-w-0 flex-1"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
+                    <span v-if="i.seat" class="ml-1 text-sm text-ink-muted">· Puesto {{ i.seat }}</span></span>
+                  <span v-if="pendingOf(i) > 0" class="font-bold"><UiMoney :value="pendingOf(i)" /></span><span v-else class="text-sm font-bold text-success-fg">Pagado</span>
+                </button>
+              </li>
+            </ul>
+          </template>
 
-      <!-- Totales, propina, pagos -->
-      <div class="flex min-w-0 flex-col gap-4">
+          <template v-else>
+            <h3 class="caps mb-2 text-ink-muted">Partes iguales</h3>
+            <UiField label="Número de partes" :hint="progress ? `Ya se cobraron ${progress.paid} de ${progress.parts}. El número queda fijo.` : 'Entre 2 y 20'">
+              <UiNumberInput v-model="parts" :min="2" :max="20" :disabled="!!progress" />
+            </UiField>
+            <dl class="mt-3 space-y-1 text-[15px]">
+              <div class="flex justify-between"><dt class="font-bold">Parte {{ (progress?.paid ?? 0) + 1 }} de {{ partsN }}</dt><dd class="font-extrabold"><UiMoney :value="due" /></dd></div>
+              <div v-if="due !== balance && partsN - (progress?.paid ?? 0) > 1" class="text-sm text-ink-muted">La última parte ajusta el residuo del redondeo</div>
+            </dl>
+          </template>
+        </UiCard>
+
         <UiCard padding="sm">
           <dl class="space-y-1 text-[15px]">
             <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd><UiMoney :value="base" /></dd></div>
-            <div v-for="t in bill.taxes" :key="t.taxCode" class="flex justify-between"><dt class="text-ink-muted">INC {{ t.rateBps / 100 }} % <span class="text-xs">(ya incluido en el precio)</span></dt><dd><UiMoney :value="mode === 'full' ? t.amount : inc" /></dd></div>
-            <div class="flex items-baseline justify-between border-t border-line pt-2"><dt class="font-extrabold">Total de esta cuenta</dt><dd class="text-4xl font-black leading-none"><UiMoney :value="due" /></dd></div>
+            <div v-for="t in taxRows" :key="t.key" class="flex justify-between gap-2"><dt class="text-ink-muted">{{ t.label }} <span class="text-xs">(incluido)</span></dt><dd><UiMoney :value="t.amount" /></dd></div>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 border-t border-line pt-2">
+              <dt class="whitespace-nowrap font-extrabold">{{ whole ? 'Total de la cuenta' : 'A cobrar ahora' }}</dt>
+              <dd class="text-3xl font-black leading-none"><UiMoney :value="due" /></dd>
+            </div>
             <div v-if="tipsOn" class="flex justify-between border-t border-dashed border-line pt-2">
               <dt class="text-ink-muted">Propina voluntaria <span class="text-xs">(aparte, sin INC)</span></dt>
               <dd class="font-bold"><UiMoney v-if="tip !== null" :value="tip" /><span v-else class="text-ink-muted">Sin elegir</span></dd>
             </div>
           </dl>
         </UiCard>
+      </div>
 
-        <UiCard v-if="tipsOn" padding="sm">
+      <div class="flex min-w-0 flex-col gap-3">
+        <UiCard v-if="tipsOn" padding="sm" data-demo="tip">
           <CajaTipSelector v-model="tipChoice" :suggested="suggested" :room="room" :legend="tipInfo.legend" />
         </UiCard>
 
-        <UiCard padding="sm">
+        <UiCard padding="sm" data-demo="tenders">
           <CajaTenderRows v-model="tenders" :due="due" :tip="tip ?? 0" :gap="gap" :change="check.change" :breb="breb" />
         </UiCard>
       </div>
@@ -267,7 +283,7 @@ function itemsOfSeat(s: number | null) {
 
     <!-- Acción principal siempre a la vista -->
     <div class="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:-mx-0 md:rounded-card md:border">
-      <UiButton size="lg" block :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="charge">
+      <UiButton size="lg" block data-demo="charge" :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="charge">
         {{ !cashier.session.value ? 'Abre el turno para cobrar' : (blocker ?? `Cobrar ${formatMoney(toPay)}`) }}
       </UiButton>
       <p v-if="tip && !blocker" class="mt-1.5 text-center text-sm text-ink-muted">Incluye <UiMoney :value="tip" /> de propina voluntaria</p>
