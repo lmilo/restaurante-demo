@@ -17,6 +17,8 @@ useSurfaceRoot('staff')
 const route = useRoute()
 const session = useSession()
 const connection = useConnection()
+// Dentro de /demo la sesión es del marco: salir cerraría la del presentador
+const inDemoFrame = computed(() => !!useDemoFrame().value)
 const pageTitle = computed(() => props.title ?? (route.meta.title as string | undefined) ?? '')
 useHead({ title: pageTitle })
 </script>
@@ -41,7 +43,7 @@ useHead({ title: pageTitle })
               <p class="text-xs font-semibold text-ink-muted">{{ ROLE_LABEL[session.user.value.role] }}</p>
             </div>
           </div>
-          <UiIconButton v-if="session.user.value" icon="log-out" :label="`Salir (${session.user.value.name})`" @click="session.logout()" />
+          <UiIconButton v-if="session.user.value && !inDemoFrame" icon="log-out" :label="`Salir (${session.user.value.name})`" @click="session.logout()" />
         </div>
       </div>
       <!-- Reconectando: barra ámbar fina; sin conexión: aviso completo (LAYOUT.md §Indicador de conexión) -->

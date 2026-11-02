@@ -60,6 +60,7 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
   const handlers = new Map<string, Set<(e: DomainEvent) => void>>()
   const tenantBrand = useTenantBrand()
   const connection = useConnection()
+  const demoFrame = useDemoFrame()
 
   let source: EventSource | null = null
   let attempt = 0
@@ -88,6 +89,8 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
     const list = toValue(channels)
     if (list.length) params.set('channels', list.join(','))
     if (lastSeq.value !== null) params.set('after', String(lastSeq.value))
+    // EventSource no manda cabeceras: el marco de /demo va en la query (app/plugins/demo-frame.ts)
+    if (demoFrame.value) params.set('demoFrame', demoFrame.value)
     const qs = params.toString()
     return `${options.url ?? '/api/stream'}${qs ? `?${qs}` : ''}`
   }
