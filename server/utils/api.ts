@@ -1,18 +1,19 @@
 import type { H3Event } from 'h3'
 import { z, type ZodType } from 'zod'
 import type { Role } from '../../shared/types'
-import { eq } from 'drizzle-orm'
-import type { Tx } from '../db/client'
-import { counters, users } from '../db/schema'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { DEMO_TENANT_ID } from '../db/seed'
 import { DomainError } from '../domain/errors'
+import { assertSessionCurrent, type SessionClaims } from '../domain/session'
+import './zodEs'
 
 export interface Auth {
   userId: string
   tenantId: string
   role: Role
   name: string
+  /** Aparato autorizado de la sesión (no existe en los marcos de /demo) */
+  deviceId?: string
 }
 
 /** Traduce errores de dominio y de validación a respuestas HTTP con `data.code` estable */
@@ -21,11 +22,13 @@ export function toHttpError(err: unknown) {
     return createError({ statusCode: err.statusCode, statusMessage: err.code, message: err.message, data: { code: err.code, ...err.data } })
   }
   if (err instanceof z.ZodError) {
+    const issues = err.issues.map((i) => ({ path: i.path.join('.'), message: i.message }))
+    const first = issues[0]
     return createError({
       statusCode: 400,
       statusMessage: 'validation_error',
-      message: 'Datos inválidos',
-      data: { code: 'validation_error', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) }
+      message: first ? `Datos inválidos${first.path ? ` (${first.path})` : ''}: ${first.message}` : 'Datos inválidos',
+      data: { code: 'validation_error', issues }
     })
   }
   const pg = pgError(err)
@@ -82,16 +85,7 @@ function pgToHttpError(pg: PgError) {
   }
 }
 
-interface SessionAuth extends Auth {
-  /** users.session_version con el que se emitió la sesión (sesiones viejas sin v = 1) */
-  sessionVersion: number
-  /** Solo en sesiones de marco de /demo */
-  demoEpoch?: number
-  frame: boolean
-}
-
-const revoked = () =>
-  new DomainError(401, 'session_revoked', 'Tu sesión ya no es válida. Vuelve a entrar con tu PIN.')
+interface SessionAuth extends Auth, SessionClaims {}
 
 /** Lee la sesión y valida el rol, sin tocar la base */
 async function readAuth(event: H3Event, roles?: Role[]): Promise<SessionAuth> {
@@ -108,32 +102,16 @@ async function readAuth(event: H3Event, roles?: Role[]): Promise<SessionAuth> {
     name: user.name,
     sessionVersion: session.secure?.v ?? 1,
     demoEpoch: session.secure?.demoEpoch,
-    frame: String(session.id ?? '').startsWith('demo-frame:')
-  }
-}
-
-/**
- * La sesión es una cookie sellada: sin esta consulta un usuario desactivado o con
- * otro rol seguiría operando hasta que venza. Una lectura por PK en la transacción
- * que ya abre el handler.
- */
-async function assertSessionCurrent(tx: Tx, auth: SessionAuth) {
-  const [u] = await tx
-    .select({ active: users.active, role: users.role, v: users.sessionVersion })
-    .from(users)
-    .where(eq(users.id, auth.userId))
-  if (!u || !u.active || u.role !== auth.role || u.v !== auth.sessionVersion) throw revoked()
-  if (auth.frame) {
-    const [c] = await tx.select({ value: counters.value }).from(counters).where(eq(counters.name, 'demo_epoch'))
-    if ((c?.value ?? 0) !== auth.demoEpoch) {
-      throw new DomainError(401, 'invalid_demo_frame', 'El enlace del modo presentación venció. Recarga /demo.')
-    }
+    frame: String(session.id ?? '').startsWith('demo-frame:'),
+    deviceId: session.secure?.d,
+    sid: session.secure?.sid,
+    deviceHash: deviceTokenHash(event)
   }
 }
 
 /** Una sesión revocada borra su cookie para que el cliente no quede en un bucle de 401 */
 async function onRevoked(event: H3Event, auth: SessionAuth, err: unknown) {
-  if (err instanceof DomainError && err.code === 'session_revoked' && !auth.frame) await clearUserSession(event)
+  if (err instanceof DomainError && (err.code === 'session_revoked' || err.code === 'device_revoked') && !auth.frame) await clearUserSession(event)
 }
 
 export async function requireAuth(event: H3Event, roles?: Role[]): Promise<Auth> {
@@ -144,7 +122,7 @@ export async function requireAuth(event: H3Event, roles?: Role[]): Promise<Auth>
     await onRevoked(event, auth, err)
     throw toHttpError(err)
   }
-  return { userId: auth.userId, tenantId: auth.tenantId, role: auth.role, name: auth.name }
+  return { userId: auth.userId, tenantId: auth.tenantId, role: auth.role, name: auth.name, deviceId: auth.deviceId }
 }
 
 /**
@@ -155,7 +133,7 @@ export async function requireAuth(event: H3Event, roles?: Role[]): Promise<Auth>
 export function defineStaffHandler<T>(roles: Role[] | null, fn: (event: H3Event, ctx: TenantCtx, auth: Auth) => Promise<T>) {
   return defineEventHandler(async (event) => {
     const session = await readAuth(event, roles ?? undefined)
-    const auth: Auth = { userId: session.userId, tenantId: session.tenantId, role: session.role, name: session.name }
+    const auth: Auth = { userId: session.userId, tenantId: session.tenantId, role: session.role, name: session.name, deviceId: session.deviceId }
     try {
       return await withTenant(
         auth.tenantId,
@@ -173,7 +151,13 @@ export function defineStaffHandler<T>(roles: Role[] | null, fn: (event: H3Event,
 }
 
 export async function body<T>(event: H3Event, schema: ZodType<T>): Promise<T> {
-  const raw = await readBody(event).catch(() => undefined)
+  let raw: unknown
+  try {
+    raw = await readBody(event)
+  } catch {
+    // Un JSON roto no es un cuerpo vacío: antes se validaba como {} y pasaba
+    throw toHttpError(new DomainError(400, 'invalid_body', 'Cuerpo inválido: no es un JSON válido'))
+  }
   const r = schema.safeParse(raw ?? {})
   if (!r.success) throw toHttpError(r.error)
   return r.data

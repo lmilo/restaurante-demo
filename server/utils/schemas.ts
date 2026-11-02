@@ -27,4 +27,4 @@ export const role = z.enum(ROLES as [string, ...string[]]).transform((r) => r as
 export const pin = z.string().regex(/^\d{4}$/, 'El PIN debe tener 4 dígitos')
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** URL de imagen o logo: https absoluta (R2, CDN) o ruta del mismo sitio ("/menu/flan.jpg", "/brand/logo.svg") */
-export const assetUrl = z.union([z.url({ protocol: /^https$/ }), z.string().regex(/^\/(?!\/)[\w\-./]+$/, 'Ruta inválida')]).pipe(z.string().max(500))
+export const assetUrl = z.union([z.url({ protocol: /^https$/ }), z.string().regex(/^\/(?!\/)[\w\-./]+$/, 'Ruta inválida').refine((v) => !v.split('/').some((seg) => seg === '..' || seg === '.'), 'Ruta inválida')]).pipe(z.string().max(500))
