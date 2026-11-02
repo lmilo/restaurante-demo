@@ -1,0 +1,83 @@
+<script setup lang="ts">
+/** Mapa de mesas + recordatorios "sin recoger" + fila de pedidos para llevar (LAYOUT.md §Mapa de mesas). */
+import type { OpenOrderSummary, TableView } from '~~/shared/types/api'
+
+type Overdue = { orderId: string; tableId: string | null; label: string; minutes: number; items: { id: string }[] }
+
+const props = defineProps<{
+  tables: TableView[]
+  takeaways: OpenOrderSummary[]
+  overdue: Overdue[]
+  queuedByTable: Record<string, number>
+  loading: boolean
+}>()
+const emit = defineEmits<{ table: [t: TableView]; takeaway: [o: OpenOrderSummary]; newTakeaway: []; overdue: [o: Overdue] }>()
+
+// El orden imita el plano: filas por posición vertical, de izquierda a derecha dentro de la fila
+const ordered = computed(() =>
+  [...props.tables].sort((a, b) => Math.round(a.posY / 20) - Math.round(b.posY / 20) || a.posX - b.posX)
+)
+const labelById = computed(() => new Map(props.tables.map((t) => [t.id, t.label])))
+const overdueByTable = computed(() => new Map(props.overdue.filter((o) => o.tableId).map((o) => [o.tableId!, o.minutes])))
+const shown = computed(() => props.overdue.slice(0, 2))
+const hidden = computed(() => props.overdue.length - shown.value.length)
+const busyCount = computed(() => props.tables.filter((t) => t.state !== 'libre').length)
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <div v-if="overdue.length" class="flex flex-col gap-2" aria-live="polite">
+      <UiBanner
+        v-for="o in shown"
+        :key="o.orderId"
+        tone="warning"
+        icon="timer"
+        :title="`${o.label} lleva ${o.minutes} min sin recoger`"
+        :description="`${o.items.length} ${o.items.length === 1 ? 'plato sigue' : 'platos siguen'} en cocina`"
+        @click="emit('overdue', o)"
+      />
+      <UiBanner v-if="hidden > 0" tone="warning" compact :title="`+${hidden} ${hidden === 1 ? 'mesa' : 'mesas'} sin recoger`" />
+    </div>
+
+    <div v-if="loading" class="grid grid-cols-3 gap-3">
+      <UiSkeleton v-for="n in 9" :key="n" class="h-[88px]" />
+    </div>
+    <template v-else>
+      <UiEmptyState v-if="!busyCount && !takeaways.length" icon="armchair" title="Todo tranquilo por ahora." description="Toca una mesa para abrir un pedido." class="py-4" />
+      <ul class="grid grid-cols-3 gap-3" role="list">
+        <li v-for="t in ordered" :key="t.id" class="flex">
+          <MeseraTableCard
+            class="w-full"
+            :table="t"
+            :overdue-minutes="overdueByTable.get(t.id) ?? null"
+            :queued="queuedByTable[t.id] ?? 0"
+            :parent-label="t.parentTableId ? `Mesa ${labelById.get(t.parentTableId) ?? ''}` : null"
+            @select="emit('table', t)"
+          />
+        </li>
+      </ul>
+
+      <section aria-labelledby="llevar-title" class="flex flex-col gap-2">
+        <h2 id="llevar-title" class="caps text-sm font-extrabold text-ink-muted">Para llevar</h2>
+        <ul v-if="takeaways.length" class="flex flex-wrap gap-2" role="list">
+          <li v-for="o in takeaways" :key="o.id">
+            <button
+              type="button"
+              class="min-h-tap inline-flex items-center gap-2 rounded-control border-2 border-action bg-table-busy px-4 text-[15px] font-bold focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+              @click="emit('takeaway', o)"
+            >
+              <Icon name="lucide:shopping-bag" class="size-4" aria-hidden="true" />
+              #L-{{ o.number }}
+              <span v-if="o.kitchenState === 'en_cocina'" class="font-semibold text-ink-muted">· en cocina</span>
+            </button>
+          </li>
+        </ul>
+        <p v-else class="text-[15px] text-ink-muted">Sin pedidos para llevar.</p>
+      </section>
+    </template>
+
+    <div class="sticky bottom-0 -mx-4 bg-bg/95 px-4 pb-4 pt-2 backdrop-blur pb-safe">
+      <UiButton block size="lg" icon="plus" variant="secondary" @click="emit('newTakeaway')">Nuevo para llevar</UiButton>
+    </div>
+  </div>
+</template>
