@@ -104,6 +104,7 @@ Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente.
 | `item.rejected_sold_out` | waiter | `{orderId, tableId, itemIds, productIds}` |
 | `order.course_fired` | waiter, `kitchen:<id>` | `{orderId, course, itemIds, stationIds}` |
 | `item.picked_up` | waiter, dashboard, `kitchen:<id>` | `{orderId, itemIds, stationIds, batchId?}` (`batchId` cuando se recogió el ticket completo) |
+| `item.unpicked` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, itemIds, stationIds}`: se deshizo un recogido y el plato vuelve a su ticket |
 | `pickup.overdue` | waiter | `{orderId, tableId, itemIds, minutesWaiting, lateMin}`: una sola vez por ítem, al pasar `lateMin` sin recoger |
 | `item.voided` | waiter, cashier, dashboard, `kitchen:<id>` si ya estaba en cocina | `{orderId, itemIds, stationIds, previousStatus}` |
 | `order.bill_requested` | waiter, cashier | `{orderId, tableId}` |
@@ -184,7 +185,8 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
         {
           "id": "ac0d3038-…", "categoryId": "95dfa85b-…", "name": "Tacos de birria",
           "description": "Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.",
-          "allergens": ["lácteos"], "price": 24000, "imageUrl": null, "sort": 3,
+          "allergens": ["lácteos"], "price": 24000, "imageUrl": "/menu/tacos-de-birria.jpg",
+          "thumbUrl": "/menu/thumb/tacos-de-birria.webp", "isDaily": false, "sort": 3,
           "available": true, "unavailableReason": null, "portionsLeft": null,
           "modifierGroups": [
             { "id": "46a5583d-…", "name": "Tortilla", "minSelect": 1, "maxSelect": 1,
@@ -207,6 +209,8 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
 
 - `available=false` → `unavailableReason`: `sold_out` (agotado manual, vence en `soldOutUntil`, medianoche local) o `portions_exhausted` (`portionsLeft = 0`).
 - `portionsLeft` no nulo = plato con porciones contadas: muestra «quedan N».
+- `isDaily`: plato del día. Va como etiqueta («Del día»), nunca en el nombre. Se edita en admin (`isDaily` en el producto). La semilla marca cochinita pibil, pozole rojo y tres leches.
+- `thumbUrl`: miniatura de 416 px (webp, `pnpm thumbs` la genera desde `public/menu/`) para listas y filas; `imageUrl` (grande) solo en el detalle. Si la foto es una URL externa, `thumbUrl` = `imageUrl`. También viene en la carta pública.
 - `quickNotes` (solo en la carta de staff): notas rápidas que aplican al producto, en orden global → categoría → producto. Se mandan por id en `quickNoteIds` al pedir. No cambian el precio (para eso están los modificadores).
 - Grupo con `minSelect ≥ 1` es **obligatorio** (ej. «Término de la birria»). La UI debe exigirlo: el servidor responde `400 modifier_group_selection` si no se cumple.
 
@@ -244,6 +248,7 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
       "order": {
         "id": "01a1993e-…", "number": 1242, "guests": null, "openedAt": "2026-11-01T22:33:02.570Z",
         "billRequestedAt": null, "total": 0, "balance": 0, "note": "cliente con afán",
+        "kitchenSince": "2026-11-01T22:40:11.300Z",
         "counts": { "draft": 0, "inKitchen": 2, "pickedUp": 2, "overdue": 1 }
       }
     }
@@ -252,6 +257,7 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
 ```
 
 - `state` (derivado, de mayor a menor prioridad): `pidio_cuenta` > `en_cocina` (hay ítems enviados sin recoger) > `ocupada` > `libre`. Con cocina cero clics ya no existe «listo para servir»: la mesera ve en el pase lo que está listo.
+- `order.kitchenSince`: hora de envío (o disparo) de lo más viejo que sigue en cocina sin recoger; `null` si no hay nada. La mesera muestra «En cocina · 12 min».
 - `counts.inKitchen`: enviados sin recoger. `counts.overdue`: de esos, los que pasaron `kitchenThresholds.lateMin` (para resaltar la mesa).
 - `posX`, `posY`: posición en % del plano (0–100). `shape`: `round`, `square` o `rect`.
 - Mesa unida: `parentTableId` apunta a la principal; su `state` y `order` son los de la principal.
@@ -399,6 +405,10 @@ Body: `{ "reason": "cliente cambió de opinión" }` (3–200). Anula sin borrar.
 
 La mesera marca **recogidos** en el pase ítems sueltos. Body: `{ "itemIds"?: [uuid] }` (sin lista: todo lo enviado y no retenido de la orden). Guarda `pickedUpAt`. Respuesta: `{ "orderId", "itemIds": [...recogidos], "order": OrderView }`. Errores: `409 invalid_transition` (`data.itemId, from`: el ítem no está `sent`), `409 item_held` (curso retenido: dispáralo primero), `404`. Evento `item.picked_up`. Para recoger el ticket completo de un toque usa `POST /api/kitchen/tickets/:batchId/pickup` (§6).
 
+### `POST /api/orders/:id/unpickup` · Rol: mesero, admin, cajero
+
+Deshace un recogido equivocado (el «Deshacer» del toast de la mesera): `picked_up → sent`, borra `pickedUpAt` y el plato vuelve a su ticket con su hora de envío original. Body: `{ "itemIds": [uuid] }` (1–100, obligatorio). Respuesta: `{ "orderId", "itemIds": [...restaurados], "order": OrderView }`. Errores: `404` si algún ítem no es de la orden, `409 invalid_transition` (`data.itemId, from`) si alguno no está recogido, `409 order_not_open`. Evento `item.unpicked`.
+
 ### `POST /api/orders/:id/request-bill` · Rol: mesero, admin, cajero
 
 Sin body. La mesa pasa a `pidio_cuenta`. Devuelve OrderView. Evento `order.bill_requested`.
@@ -444,7 +454,7 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y
   "tickets": [
     {
       "batchId": "01a19949-…", "stationId": "d45b532a-…", "orderId": "01a19949-…", "orderNumber": 1253,
-      "channel": "mesa", "tableLabel": "3", "orderNote": "cliente con afán",
+      "channel": "mesa", "tableLabel": "3", "waiterName": "Camila", "orderNote": "cliente con afán",
       "sentAt": "2026-11-01T23:09:40.053Z", "startedAt": "2026-11-01T23:09:40.053Z",
       "ageSeconds": 20, "urgency": "ok", "allHeld": false, "hasAllergy": true,
       "items": [
@@ -457,7 +467,8 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y
         { "id": "01a19949-…", "name": "Tacos de birria", "qty": 1,
           "modifiers": [ { "group": "Tortilla", "name": "Maíz" }, { "group": "Término de la birria", "name": "Dorada" }, { "group": "Nivel de picante", "name": "Suave" } ],
           "quickNotes": [], "notes": null, "allergy": null, "seat": 2, "course": 1, "held": false }
-      ]
+      ],
+      "pickedItems": [ { "name": "Guacamole con totopos", "qty": 1 } ]
     }
   ]
 }
@@ -465,6 +476,7 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y
 
 - `urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío, o disparo si era un curso retenido). Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
 - `allergy` viene **separada** de las notas para pintarla en rojo; `hasAllergy` marca el ticket completo.
+- `waiterName`: quien abrió la orden. `pickedItems`: lo de este mismo envío y estación que ya se recogió (para el «2 de 5» y «ya salieron» del ticket parcial), sin pedir cada orden.
 - `orderNote` es la nota general de la orden. `held: true` = curso retenido (muéstralo atenuado). `allHeld`: todo el ticket está retenido.
 - Refresca ante `order.sent`, `order.course_fired`, `item.picked_up`, `item.voided`, `order.updated`, `order.voided`, `order.closed`, `table.*`.
 
@@ -653,7 +665,7 @@ Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de 
     "sentToPickupMinutes": {
       "average": 9.4,
       "items": 61,
-      "byProduct": [ { "productId": "…", "name": "Pozole rojo (plato del día)", "items": 2, "averageMinutes": 12.4 } ]
+      "byProduct": [ { "productId": "…", "name": "Pozole rojo", "items": 2, "averageMinutes": 12.4 } ]
     },
     "lateTickets": [ { "orderId": "…", "orderNumber": 1230, "batchId": "…", "stationId": "…", "sentToPickupMinutes": 21.5, "pickedUp": true } ],
     "lateCount": 1
@@ -678,6 +690,16 @@ Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de 
 ```
 
 El día de hoy no ha terminado: compara `today.sales` contra `average.salesUntilNow` (promedio de lo vendido hasta esta misma hora). `series` trae los N días anteriores, del más viejo al más reciente. `deltaPct` es `null` si el promedio es 0.
+
+### `GET /api/dashboard/hourly?days=7|30`
+
+Promedio diario de ventas por hora local de los N días anteriores (sin hoy), para dibujar la curva «promedio» junto a `today.byHour`. Solo lectura.
+
+```json
+{ "days": 7, "byHour": [ { "hour": 0, "sales": 0, "orders": 0 }, …, { "hour": 13, "sales": 512000, "orders": 6.1 }, … ] }
+```
+
+Siempre 24 horas. `sales` = suma de líneas cobrables de las órdenes cerradas a esa hora ÷ días; `orders` con un decimal.
 
 ## 10. Admin · Rol: admin
 
@@ -712,7 +734,7 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 | `GET /api/admin/settings` | — | ver abajo |
 | `PATCH /api/admin/settings` | ver abajo | igual que GET |
 
-**Producto (POST)**: `{ categoryId, name (≤ 80), description?, allergens?: string[], price (entero > 0, con INC), taxCode?: "INC8" | "IVA19" | "EXCL" (por defecto INC8), stationId? (por defecto la de la categoría), imageUrl?: url | ruta del sitio ("/menu/flan.jpg"), sort?, sku?, isAvailable?, portionsLeft?: int | null, modifierGroupIds?: uuid[] (reemplaza los grupos, en ese orden) }`.
+**Producto (POST)**: `{ categoryId, name (≤ 80), description?, allergens?: string[], price (entero > 0, con INC), taxCode?: "INC8" | "IVA19" | "EXCL" (por defecto INC8), stationId? (por defecto la de la categoría), imageUrl?: url | ruta del sitio ("/menu/flan.jpg"), sort?, sku?, isAvailable?, portionsLeft?: int | null, isDaily?: boolean, modifierGroupIds?: uuid[] (reemplaza los grupos, en ese orden) }`.
 
 `GET /api/admin/products` devuelve cada producto con todas sus columnas más `available`, `unavailableReason`, `soldOutUntil`, `portionsLeft` y `modifierGroupIds`:
 

@@ -18,6 +18,12 @@ defineEmits<{ select: [] }>()
 const counts = computed(() => props.table.order?.counts)
 const overdue = computed(() => (counts.value?.overdue ?? 0) > 0)
 const guests = computed(() => props.table.order?.guests)
+const now = useNow()
+/** Minutos que lleva en cocina lo más viejo sin recoger */
+const kitchenMin = computed(() => {
+  const since = props.table.order?.kitchenSince
+  return since ? Math.max(0, Math.floor((now.value - Date.parse(since)) / 60000)) : null
+})
 
 const view = computed(() => {
   const t = props.table
@@ -30,7 +36,8 @@ const view = computed(() => {
   if (t.state === 'en_cocina') {
     const done = counts.value?.pickedUp ?? 0
     const all = (counts.value?.inKitchen ?? 0) + done
-    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: done ? `${done} de ${all} recogidos` : `${all} ${all === 1 ? 'plato' : 'platos'}` }
+    const mins = kitchenMin.value !== null ? ` · ${kitchenMin.value} min` : ''
+    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: `En cocina${mins}`, sub: done ? `${done} de ${all} recogidos` : `${all} ${all === 1 ? 'plato' : 'platos'}` }
   }
   if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: guests.value ? `Ocupada · ${guests.value} pers.` : 'Ocupada', sub: '' }
   return { key: 'free', bg: 'bg-table-free', border: 'border border-line-strong', icon: '', text: 'Libre', sub: '' }

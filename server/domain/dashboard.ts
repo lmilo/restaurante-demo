@@ -195,3 +195,25 @@ export async function dashboardCompare(ctx: TenantCtx, days: 7 | 30, now = new D
     series
   }
 }
+
+/**
+ * Promedio de ventas por hora de los N días anteriores (sin hoy), para comparar con
+ * `byHour` de hoy. Siempre trae las 24 horas locales; `sales` es el promedio diario de esa hora.
+ */
+export async function dashboardHourly(ctx: TenantCtx, days: 7 | 30, now = new Date()) {
+  const tz = (await loadSettings(ctx)).timezone
+  const from = startOfLocalDay(now, tz, -days)
+  const to = startOfLocalDay(now, tz)
+  const byHour = await rows(ctx, sql`
+    select extract(hour from o.closed_at at time zone ${tz})::int as hour, coalesce(sum(i.line_total), 0) as sales, count(distinct o.id) as orders
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)} and i.status in ${BILLABLE_SQL}
+    group by 1`)
+  return {
+    days,
+    byHour: Array.from({ length: 24 }, (_, h) => {
+      const r = byHour.find((x) => num(x.hour) === h)
+      return { hour: h, sales: Math.round(num(r?.sales) / days), orders: Math.round((num(r?.orders) / days) * 10) / 10 }
+    })
+  }
+}

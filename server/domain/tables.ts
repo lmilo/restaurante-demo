@@ -28,6 +28,14 @@ function overdueCount(items: { status: string; held: boolean; sentAt: Date | nul
   }).length
 }
 
+/** Desde cuándo espera en cocina lo más viejo sin recoger (envío, o disparo si era un curso retenido) */
+function kitchenSince(items: { status: string; held: boolean; sentAt: Date | null; firedAt: Date | null }[]) {
+  const starts = items
+    .filter((i) => i.status === 'sent' && !i.held && i.sentAt)
+    .map((i) => (i.firedAt && i.firedAt > i.sentAt! ? i.firedAt : i.sentAt!).getTime())
+  return starts.length ? new Date(Math.min(...starts)).toISOString() : null
+}
+
 export async function listTables(ctx: TenantCtx) {
   const { lateMin } = (await loadSettings(ctx)).kitchenThresholds
   const floorRows = await ctx.tx.select().from(floors).orderBy(asc(floors.sort))
@@ -74,6 +82,7 @@ export async function listTables(ctx: TenantCtx) {
             total: totals!.total,
             balance: totals!.balance,
             note: o.note,
+            kitchenSince: kitchenSince(its),
             counts: {
               draft: its.filter((i) => i.status === 'draft').length,
               inKitchen: its.filter((i) => i.status === 'sent').length,

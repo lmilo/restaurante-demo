@@ -553,6 +553,36 @@ export async function pickupItems(ctx: TenantCtx, orderId: string, itemIds?: str
   return { orderId, itemIds: picked.map((i) => i.id), order: await getOrderView(ctx, orderId) }
 }
 
+/**
+ * Deshace un recogido (picked_up → sent): el plato vuelve a su ticket con su hora
+ * original. Es el «Deshacer» de la mesera tras un toque equivocado.
+ */
+export async function unpickupItems(ctx: TenantCtx, orderId: string, itemIds: string[]) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const rows = await ctx.tx.select().from(orderItems).where(and(eq(orderItems.orderId, orderId), inArray(orderItems.id, itemIds)))
+  if (rows.length !== new Set(itemIds).size) throw notFound('Ítem')
+  for (const r of rows) {
+    if (r.status !== 'picked_up') throw conflict('invalid_transition', `No se puede deshacer un ítem en estado ${r.status}`, { itemId: r.id, from: r.status })
+  }
+  const restored = await ctx.tx
+    .update(orderItems)
+    .set({ status: 'sent', pickedUpAt: null })
+    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.status, 'picked_up'), inArray(orderItems.id, itemIds)))
+    .returning()
+  if (restored.length) {
+    await bumpVersion(ctx, orderId)
+    const stationIds = [...new Set(restored.map((i) => i.stationId))]
+    ctx.emit({
+      type: 'item.unpicked',
+      orderId,
+      channels: [CH.waiter, CH.cashier, CH.dashboard, ...stationIds.map(CH.kitchen)],
+      payload: { orderId, itemIds: restored.map((i) => i.id), stationIds }
+    })
+  }
+  return { orderId, itemIds: restored.map((i) => i.id), order: await getOrderView(ctx, orderId) }
+}
+
 export function emitPickedUp(ctx: TenantCtx, orderId: string, items: ItemRow[], batchId?: string) {
   const stationIds = [...new Set(items.map((i) => i.stationId))]
   ctx.emit({

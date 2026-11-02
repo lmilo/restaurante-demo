@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
-import { diningTables, orderItemModifiers, orderItems, orders, stations } from '../db/schema'
+import { diningTables, orderItemModifiers, orderItems, orders, stations, users } from '../db/schema'
 import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { conflict } from './errors'
@@ -34,13 +34,29 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
   const conds = [eq(orderItems.status, 'sent'), isNotNull(orderItems.sendBatchId), eq(orders.status, 'open')]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))
   const rows = await ctx.tx
-    .select({ item: orderItems, order: orders, tableLabel: diningTables.label })
+    .select({ item: orderItems, order: orders, tableLabel: diningTables.label, waiterName: users.name })
     .from(orderItems)
     .innerJoin(orders, and(eq(orders.id, orderItems.orderId), eq(orders.tenantId, orderItems.tenantId)))
     .leftJoin(diningTables, and(eq(diningTables.id, orders.tableId), eq(diningTables.tenantId, orders.tenantId)))
+    .leftJoin(users, and(eq(users.id, orders.openedBy), eq(users.tenantId, orders.tenantId)))
     .where(and(...conds))
     .orderBy(asc(orderItems.sentAt), asc(orderItems.createdAt))
   const mods = await modifiersFor(ctx, rows.map((r) => r.item.id))
+
+  // Lo ya recogido de esos mismos envíos: el ticket parcial muestra "2 de 5" sin que la UI pida cada orden
+  const batchIds = [...new Set(rows.map((r) => r.item.sendBatchId!))]
+  const pickedRows = batchIds.length
+    ? await ctx.tx
+        .select({ batchId: orderItems.sendBatchId, stationId: orderItems.stationId, name: orderItems.nameSnapshot, qty: orderItems.qty })
+        .from(orderItems)
+        .where(and(inArray(orderItems.sendBatchId, batchIds), eq(orderItems.status, 'picked_up')))
+        .orderBy(asc(orderItems.pickedUpAt))
+    : []
+  const pickedByTicket = new Map<string, { name: string; qty: number }[]>()
+  for (const p of pickedRows) {
+    const key = `${p.batchId}:${p.stationId}`
+    pickedByTicket.set(key, [...(pickedByTicket.get(key) ?? []), { name: p.name, qty: p.qty }])
+  }
 
   const groups = new Map<string, typeof rows>()
   for (const r of rows) {
@@ -65,6 +81,7 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
         orderNumber: first.order.number,
         channel: first.order.channel,
         tableLabel: first.tableLabel,
+        waiterName: first.waiterName,
         orderNote: first.order.note,
         sentAt: first.item.sentAt!.toISOString(),
         startedAt: start.toISOString(),
@@ -83,7 +100,8 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
           seat: r.item.seat,
           course: r.item.course,
           held: r.item.held
-        }))
+        })),
+        pickedItems: pickedByTicket.get(`${first.item.sendBatchId}:${first.item.stationId}`) ?? []
       }
     })
   }

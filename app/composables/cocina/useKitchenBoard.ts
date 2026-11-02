@@ -1,11 +1,10 @@
-import type { AllDayResponse, KitchenStation, KitchenTicket, KitchenTicketsResponse, OrderView, StaffMember } from '~~/shared/types/api'
+import type { AllDayResponse, KitchenStation, KitchenTicket, KitchenTicketsResponse, StaffMember } from '~~/shared/types/api'
 import type { DomainEvent } from '~~/shared/types'
 import { useStream } from '~/composables/useStream'
 
 /**
- * Estado de la pantalla de cocina (solo lectura). Un stream, cuatro lecturas:
- * tickets, all-day, carta (disponibilidad) y las órdenes de los tickets vivos
- * (el ticket parcial necesita saber cuántos platos ya salieron y quién abrió la orden).
+ * Estado de la pantalla de cocina (solo lectura). Un stream, tres lecturas:
+ * tickets (ya traen lo recogido y la mesera), all-day y carta (disponibilidad).
  */
 
 export interface TicketExtra {
@@ -61,7 +60,6 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
   const loaded = ref(false)
   const notice = ref<BoardNotice | null>(null)
 
-  const orders = new Map<string, OrderView>()
   let wasAvailable = new Map<string, boolean>()
   let noticeSeq = 0
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
@@ -93,39 +91,13 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     const r = await api('/api/menu', { toast: false })
     return r
   }
-  async function fetchOrder(id: string) {
-    const r = await api(`/api/orders/${id}`, { toast: false })
-    return r
-  }
-
   function buildExtras() {
     const map = new Map<string, TicketExtra>()
-    for (const t of tickets.value) {
-      const order = orders.get(t.orderId)
-      const picked = (order?.items ?? [])
-        .filter((i) => i.status === 'picked_up' && i.sendBatchId === t.batchId && i.stationId === t.stationId)
-        .map((i) => ({ name: i.name, qty: i.qty }))
-      map.set(ticketKey(t), { waiter: order ? (staff.value.get(order.openedBy) ?? null) : null, picked })
-    }
+    for (const t of tickets.value) map.set(ticketKey(t), { waiter: t.waiterName, picked: t.pickedItems })
     extras.value = map
   }
 
-  async function refreshOrders(ids: string[]) {
-    await Promise.all(
-      ids.map(async (id) => {
-        try {
-          orders.set(id, await fetchOrder(id))
-        } catch {
-          orders.delete(id)
-        }
-      })
-    )
-    const live = new Set(tickets.value.map((t) => t.orderId))
-    for (const id of orders.keys()) if (!live.has(id)) orders.delete(id)
-    buildExtras()
-  }
-
-  async function refreshTickets(dirtyOrders?: string[]) {
+  async function refreshTickets() {
     const st = station.value
     if (!st) return
     const [t, a] = await Promise.all([fetchTickets(st.id), fetchAllDay(st.id)])
@@ -133,8 +105,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     thresholds.value = t.thresholds
     tickets.value = (t as KitchenTicketsResponse).tickets
     allDay.value = a.items
-    const need = tickets.value.map((x) => x.orderId).filter((id, i, arr) => arr.indexOf(id) === i && (!orders.has(id) || !dirtyOrders || dirtyOrders.includes(id)))
-    await refreshOrders(need)
+    buildExtras()
     loaded.value = true
   }
 
@@ -172,7 +143,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
   }
 
   // Un lote de eventos = una sola lectura (varios eventos llegan juntos en el replay)
-  let pending: { tickets: boolean; menu: boolean; orders: Set<string>; actor: string | null } | null = null
+  let pending: { tickets: boolean; menu: boolean; actor: string | null } | null = null
   let flushTimer: ReturnType<typeof setTimeout> | null = null
 
   async function flush() {
@@ -181,7 +152,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     flushTimer = null
     if (!p) return
     const jobs: Promise<unknown>[] = []
-    if (p.tickets) jobs.push(refreshTickets([...p.orders]))
+    if (p.tickets) jobs.push(refreshTickets())
     if (p.menu) {
       jobs.push(
         refreshMenu(true).then((fresh) => {
@@ -195,13 +166,12 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
   }
 
   function onEvent(e: DomainEvent) {
-    const p = (pending ??= { tickets: false, menu: false, orders: new Set(), actor: null })
+    const p = (pending ??= { tickets: false, menu: false, actor: null })
     if (e.type === 'product.availability_changed' || e.type === 'menu.updated') {
       p.menu = true
       p.actor = e.actorId
     } else {
       p.tickets = true
-      if (e.orderId) p.orders.add(e.orderId)
     }
     if (!flushTimer) flushTimer = setTimeout(flush, DEBOUNCE_MS)
   }
@@ -227,7 +197,6 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
       if (prev && id !== prev) {
         loaded.value = false
         tickets.value = []
-        orders.clear()
         void refreshAll()
       }
     }
