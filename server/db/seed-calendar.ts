@@ -125,7 +125,7 @@ export function dayProfile(key: string): DayProfile {
   const match = MATCHES[key] ?? null
   const dom = Number(key.slice(8))
 
-  let volume = holiday ? 26 : BASE[weekday]!
+  let volume = holiday ? 34 : BASE[weekday]!
   // Domingo de puente: la gente sale como un sábado porque mañana no trabaja
   if (eve && (weekday === 0 || holiday)) volume = 40
   else if (eve) volume *= 1.25
@@ -161,8 +161,12 @@ export function dayProfile(key: string): DayProfile {
 
 /** Peso de llegada de clientes por hora: tarde tranquila, pico de 7 a 10 p. m. y el arranque del partido */
 export function hourWeight(p: DayProfile, hour: number): number {
-  const weekendAfternoon = p.weekday === 0 || p.weekday === 6 || p.holiday
-  let w = hour < 17 ? (weekendAfternoon ? 4 : 2) : hour < 19 ? 5 : hour < 22 ? 9 : 5
+  // Último día del puente (festivo, o domingo sin festivo al otro día): la gente sale de tarde
+  // al centro comercial y se va temprano porque mañana se trabaja
+  const lastDayOff = (p.holiday || p.weekday === 0) && !p.eve
+  let w: number
+  if (lastDayOff) w = hour < 14 ? 6 : hour < 19 ? 10 : hour < 21 ? 5 : 2
+  else w = hour < 17 ? (p.weekday === 6 || p.eve ? 4 : 2) : hour < 19 ? 5 : hour < 22 ? 9 : 5
   if (p.match && hour >= p.match.hour - 1 && hour <= p.match.hour + 1) w *= p.match.big ? 3 : 2.2
   if (p.halloween && hour >= 20) w *= 1.6
   return w
