@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { TableState } from '../../shared/types'
-import { diningTables, floors, orderItems, orders, payments } from '../db/schema'
+import { diningTables, floors, orderItems, orders, payments, users } from '../db/schema'
 import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { badRequest, conflict, notFound } from './errors'
@@ -36,6 +36,14 @@ function kitchenSince(items: { status: string; held: boolean; sentAt: Date | nul
   return starts.length ? new Date(Math.min(...starts)).toISOString() : null
 }
 
+/** Último envío a barra/cocina (o disparo de un curso retenido): el «hace cuánto no piden» del panel En vivo */
+function lastSentAt(items: { status: string; sentAt: Date | null; firedAt: Date | null }[]) {
+  const times = items
+    .filter((i) => i.status === 'sent' || i.status === 'picked_up')
+    .flatMap((i) => [i.sentAt, i.firedAt]).filter((d): d is Date => !!d).map((d) => d.getTime())
+  return times.length ? new Date(Math.max(...times)).toISOString() : null
+}
+
 export async function listTables(ctx: TenantCtx) {
   const { lateMin } = (await loadSettings(ctx)).kitchenThresholds
   const floorRows = await ctx.tx.select().from(floors).orderBy(asc(floors.sort))
@@ -44,23 +52,52 @@ export async function listTables(ctx: TenantCtx) {
     .from(diningTables)
     .where(eq(diningTables.active, true))
     .orderBy(asc(diningTables.sort), asc(diningTables.label))
+  // Mesas y cuentas en barra abiertas, con quien las abrió, en la misma consulta (sin N+1 por orden)
   const open = await ctx.tx
-    .select()
+    .select({ order: orders, waiterName: users.name })
     .from(orders)
-    .where(and(eq(orders.status, 'open'), eq(orders.channel, 'mesa')))
-  const orderIds = open.map((o) => o.id)
+    .leftJoin(users, and(eq(users.id, orders.openedBy), eq(users.tenantId, orders.tenantId)))
+    .where(and(eq(orders.status, 'open'), inArray(orders.channel, ['mesa', 'barra'])))
+    .orderBy(asc(orders.openedAt))
+  const orderIds = open.map((o) => o.order.id)
   const items = orderIds.length ? await ctx.tx.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)) : []
   const pays = orderIds.length
     ? await ctx.tx.select().from(payments).where(and(inArray(payments.orderId, orderIds), isNull(payments.voidedAt)))
     : []
 
-  const byTable = new Map(open.map((o) => [o.tableId!, o]))
+  const orderView = ({ order: o, waiterName }: (typeof open)[number]) => {
+    const its = items.filter((i) => i.orderId === o.id)
+    const totals = computeTotals(its, pays.filter((p) => p.orderId === o.id))
+    return {
+      id: o.id,
+      number: o.number,
+      guests: o.guests,
+      openedAt: o.openedAt.toISOString(),
+      openedBy: { id: o.openedBy, name: waiterName },
+      billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
+      lastSentAt: lastSentAt(its),
+      total: totals.total,
+      balance: totals.balance,
+      note: o.note,
+      kitchenSince: kitchenSince(its),
+      counts: {
+        draft: its.filter((i) => i.status === 'draft').length,
+        inKitchen: its.filter((i) => i.status === 'sent').length,
+        pickedUp: its.filter((i) => i.status === 'picked_up').length,
+        // Unidades (suma de qty): la tarjeta de cocina y el carrito cuentan platos, no líneas
+        inKitchenQty: its.filter((i) => i.status === 'sent').reduce((n, i) => n + i.qty, 0),
+        pickedUpQty: its.filter((i) => i.status === 'picked_up').reduce((n, i) => n + i.qty, 0),
+        overdue: overdueCount(its, lateMin)
+      }
+    }
+  }
+
+  const byTable = new Map(open.filter((o) => o.order.channel === 'mesa').map((o) => [o.order.tableId!, o]))
   const view = (t: typeof diningTables.$inferSelect) => {
     // Una mesa unida muestra el estado y la orden de la principal
     const ownerId = t.parentTableId ?? t.id
     const o = byTable.get(ownerId)
-    const its = o ? items.filter((i) => i.orderId === o.id) : []
-    const totals = o ? computeTotals(its, pays.filter((p) => p.orderId === o.id)) : null
+    const its = o ? items.filter((i) => i.orderId === o.order.id) : []
     return {
       id: t.id,
       floorId: t.floorId,
@@ -71,34 +108,21 @@ export async function listTables(ctx: TenantCtx) {
       posY: t.posY,
       parentTableId: t.parentTableId,
       qrToken: t.qrToken,
-      state: deriveTableState(o, its),
-      order: o
-        ? {
-            id: o.id,
-            number: o.number,
-            guests: o.guests,
-            openedAt: o.openedAt.toISOString(),
-            billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
-            total: totals!.total,
-            balance: totals!.balance,
-            note: o.note,
-            kitchenSince: kitchenSince(its),
-            counts: {
-              draft: its.filter((i) => i.status === 'draft').length,
-              inKitchen: its.filter((i) => i.status === 'sent').length,
-              pickedUp: its.filter((i) => i.status === 'picked_up').length,
-              // Unidades (suma de qty): la tarjeta de cocina y el carrito cuentan platos, no líneas
-              inKitchenQty: its.filter((i) => i.status === 'sent').reduce((n, i) => n + i.qty, 0),
-              pickedUpQty: its.filter((i) => i.status === 'picked_up').reduce((n, i) => n + i.qty, 0),
-              overdue: overdueCount(its, lateMin)
-            }
-          }
-        : null
+      state: deriveTableState(o?.order, its),
+      order: o ? orderView(o) : null
     }
   }
   return {
     floors: floorRows.map((f) => ({ id: f.id, name: f.name, sort: f.sort })),
-    tables: tables.map(view)
+    tables: tables.map(view),
+    /** Cuentas en barra abiertas (a nombre, sin mesa), de la más antigua a la más nueva */
+    tabs: open
+      .filter((o) => o.order.channel === 'barra')
+      .map((o) => ({
+        tabName: o.order.tabName!,
+        state: deriveTableState(o.order, items.filter((i) => i.orderId === o.order.id)),
+        order: orderView(o)
+      }))
   }
 }
 

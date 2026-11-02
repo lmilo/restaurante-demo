@@ -124,6 +124,8 @@ Igual que `/api/stream` pero fijo en el canal `menu` y con `?after=<seq>` para r
 | `item.unpicked` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, itemIds, stationIds}`: se deshizo un recogido y el plato vuelve a su ticket |
 | `pickup.overdue` | waiter | `{orderId, tableId, itemIds, minutesWaiting, lateMin}`: una sola vez por ítem, al pasar `lateMin` sin recoger |
 | `item.voided` | waiter, cashier, dashboard, `kitchen:<id>` si ya estaba en cocina | `{orderId, itemIds, stationIds, previousStatus}` |
+| `item.comped` | waiter, cashier, dashboard | `{orderId, itemIds, reason}` (la línea pasó a cortesía; barra y cocina no cambian) |
+| `item.uncomped` | waiter, cashier, dashboard | `{orderId, itemIds}` |
 | `order.bill_requested` | waiter, cashier | `{orderId, tableId}`. Solo la primera vez: pedirla de nuevo no la repite |
 | `order.bill_reopened` | waiter, cashier | `{orderId, tableId, trigger}` con `trigger` = `items_added` \| `sent`. Se emite cuando, con la cuenta ya pedida, se agregan o se envían platos: `billRequestedAt` vuelve a `null` y la mesa deja de estar en `pidio_cuenta`. La pre-cuenta que el cliente vio ya no vale: la mesera debe volver a pedirla y caja ve el cambio |
 | `order.voided` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, tableId, itemIds, stationIds}` |
@@ -309,15 +311,20 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
   "tables": [
     {
       "id": "3ea2edf6-…", "floorId": "ed2fd4c1-…", "label": "5", "seats": 6, "shape": "rect",
-      "posX": 90, "posY": 20, "parentTableId": null, "qrToken": "IYcVSGRFmOQWUt-iV4UEuW",
+      "posX": 76, "posY": 37, "parentTableId": null, "qrToken": "IYcVSGRFmOQWUt-iV4UEuW",
       "state": "ocupada",
       "order": {
         "id": "01a1993e-…", "number": 1242, "guests": null, "openedAt": "2026-11-01T22:33:02.570Z",
-        "billRequestedAt": null, "total": 0, "balance": 0, "note": "cliente con afán",
+        "openedBy": { "id": "dd323f0d-…", "name": "Camila" },
+        "billRequestedAt": null, "lastSentAt": "2026-11-01T22:58:40.120Z",
+        "total": 0, "balance": 0, "note": "Llegan para el partido",
         "kitchenSince": "2026-11-01T22:40:11.300Z",
         "counts": { "draft": 0, "inKitchen": 2, "pickedUp": 2, "inKitchenQty": 3, "pickedUpQty": 2, "overdue": 1 }
       }
     }
+  ],
+  "tabs": [
+    { "tabName": "Juan en la barra", "state": "en_cocina", "order": { …misma forma que tables[].order… } }
   ]
 }
 ```
@@ -327,6 +334,8 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
 - `counts.inKitchen`: enviados sin recoger. `counts.overdue`: de esos, los que pasaron `kitchenThresholds.lateMin` (para resaltar la mesa).
 - `posX`, `posY`: posición en % del plano (0–100). `shape`: `round`, `square` o `rect`.
 - Mesa unida: `parentTableId` apunta a la principal; su `state` y `order` son los de la principal.
+- `order.openedBy`: quién abrió la cuenta (`name` puede ser `null` si el usuario ya no existe). `order.lastSentAt`: el envío a barra/cocina (o disparo de curso) más reciente de lo vivo, o `null` si aún no envían nada. Salen de la misma consulta: el panel En vivo del dashboard («Otra ronda», carga por mesera) ya no lee cada orden.
+- `tabs`: **cuentas en barra** abiertas (canal `barra`, a nombre y sin mesa), de la más antigua a la más nueva, con el mismo `order` y su `state`. La mesera las ve en la sección «Barra» del mapa.
 
 ### `POST /api/tables/:id/open` · Rol: mesero, admin, cajero
 
@@ -351,25 +360,25 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 ```json
 {
   "id": "01a1993e-…", "number": 1242, "channel": "mesa", "status": "open",
-  "tableId": "3ea2edf6-…", "tableLabel": "5", "guests": 2, "note": "cliente con afán", "version": 4,
+  "tableId": "3ea2edf6-…", "tableLabel": "5", "tabName": null, "guests": 2, "note": "cliente con afán", "version": 4,
   "openedBy": "dd323f0d-…", "openedAt": "2026-11-01T22:33:02.570Z",
   "billRequestedAt": null, "closedAt": null, "voidReason": null,
   "kitchenState": "en_cocina",
   "paymentState": "pendiente",
-  "totals": { "subtotal": 65741, "tax": 5259, "total": 71000, "paid": 0, "tips": 0, "balance": 71000, "draftTotal": 0 },
+  "totals": { "subtotal": 65741, "tax": 5259, "total": 71000, "paid": 0, "tips": 0, "balance": 71000, "draftTotal": 0,
+              "comps": { "count": 1, "value": 21000 } },
   "items": [
     {
-      "id": "01a1993f-…", "productId": "e804f19f-…", "name": "Tacos al pastor", "unitPrice": 21000, "qty": 2,
+      "id": "01a1993f-…", "productId": "e804f19f-…", "name": "Budweiser", "unitPrice": 7000, "qty": 2,
       "modifiers": [
-        { "id": "dfaf333d-…", "groupId": "46a5583d-…", "group": "Tortilla", "name": "Maíz", "priceDelta": 0 },
-        { "id": "a36725a1-…", "groupId": "29f13a97-…", "group": "Nivel de picante", "name": "Medio", "priceDelta": 0 }
+        { "id": "dfaf333d-…", "groupId": "46a5583d-…", "group": "Cerveza", "name": "Michelada", "priceDelta": 3000 }
       ],
-      "lineTotal": 42000, "taxCode": "INC8", "taxRateBps": 800, "taxAmount": 3111,
-      "notes": "una con salsa verde",
-      "quickNotes": ["Sin cebolla", "Piña extra"],
+      "lineTotal": 20000, "taxCode": "INC8", "taxRateBps": 800, "taxAmount": 1481,
+      "notes": "una sin sal",
+      "quickNotes": ["Bien fría"],
       "allergy": { "note": "alérgica al maní" },
       "course": 1, "seat": 1, "held": false, "status": "sent",
-      "stationId": "d45b532a-…", "sendBatchId": "01a1993f-…", "paidAmount": 0,
+      "stationId": "d45b532a-…", "sendBatchId": "01a1993f-…", "paidAmount": 0, "comp": null,
       "sentAt": "2026-11-01T22:33:26.053Z", "firedAt": null, "pickedUpAt": null, "voidReason": null
     }
   ],
@@ -389,21 +398,23 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 - `course`: 1 entrada, 2 fuerte, 3 postre (libre hasta 5). `held=true`: curso retenido, cocina no lo ve como activo hasta `fire`.
 - `seat`: puesto o comensal (1–30) o `null` (compartido).
 - `paidAmount`: lo asignado a ese ítem por cobros divididos por ítem o por puesto.
+- `comp` (**cortesía**, desde 0008): `null` o `{ "reason": "promo" | "partido" | "casa" | "otro", "note", "value", "byId", "byName", "at" }`. Una línea en cortesía se prepara como cualquier otra (va a barra o cocina, se recoge) pero `lineTotal` y `taxAmount` valen 0: no suma al total, al INC, a las partes iguales ni a los puestos. `unitPrice` y los modificadores siguen con el precio de carta; `value` es lo que habría costado la línea. `totals.comps` = unidades y valor de carta de las cortesías cobrables (`sent`, `picked_up`).
+- `tabName`: nombre de la cuenta en barra (`channel: "barra"`); `null` en los demás canales.
 
 **Las órdenes no tienen dueña (decisión de diseño).** Cualquier mesera, cajero o admin puede ver y operar cualquier orden abierta (agregar, enviar, fire, anular ítem, recoger, pedir la cuenta): en un restaurante pequeño las meseras se cubren entre sí. La responsabilidad se conserva por rastro, no por bloqueo: `openedBy` en la orden y `actor_id` en cada fila de `order_events` (quién ejecutó cada acción, no quién abrió la orden; lo verifica `tests/cuenta-caja-validaciones.spec.ts`). El rol `cocina` no lee órdenes, cuentas ni mesas: solo `/api/kitchen/*`, `/api/menu` y los canales `kitchen:*` y `menu`.
 
 ### `GET /api/orders` · Rol: mesero, admin, cajero
 
-Órdenes abiertas (mesa y para llevar), en orden de apertura:
+Órdenes abiertas (mesa, barra y para llevar), en orden de apertura:
 
 ```json
-[ { "id": "…", "number": 1243, "channel": "llevar", "tableId": null, "tableLabel": null, "openedAt": "…",
+[ { "id": "…", "number": 1243, "channel": "barra", "tableId": null, "tableLabel": null, "tabName": "Mafe", "openedAt": "…",
     "billRequestedAt": null, "kitchenState": "en_cocina", "paymentState": "pendiente", "totals": { … } } ]
 ```
 
 ### `POST /api/orders` · Rol: mesero, admin, cajero
 
-Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "note"?: string }` (`note` = nota general de la orden, ≤ 200; una nota de solo espacios se guarda como `null`, igual que `notes` y `allergyNote` de los ítems). `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
+Body: `{ "id"?: uuid, "channel": "mesa" | "llevar" | "barra", "tableId"?: uuid, "guests"?: int, "note"?: string, "tabName"?: string }` (`note` = nota general de la orden, ≤ 200; una nota de solo espacios se guarda como `null`, igual que `notes` y `allergyNote` de los ítems). `mesa` exige `tableId`; `llevar` y `barra` no lo admiten. **Cuenta en barra**: `barra` exige `tabName` (1–40, «Juan en la barra»): es como «para llevar» pero se consume en el local; los demás canales no lo admiten. No puede haber dos cuentas abiertas con el mismo nombre (sin importar mayúsculas ni espacios; índice único en BD). Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `tab_name_required`, `tab_name_not_allowed`, `409 table_occupied`, `table_merged`, `tab_name_taken` (`data.orderId`).
 
 ### `GET /api/orders/:id` · Rol: mesero, admin, cajero → OrderView
 
@@ -428,7 +439,7 @@ Agrega ítems en **borrador** (no van a cocina todavía).
 }
 ```
 
-Campos de ítem: `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modifierIds` (por defecto `[]`), `quickNoteIds` (≤ 10, deben aplicar al producto; por defecto `[]`), `notes`? (texto libre ≤ 200), `allergyNote`? (≤ 200), `hasAllergy`? (por defecto `true` si hay `allergyNote`; puedes mandarlo `true` sin texto), `course` (1–5, por defecto 1), `seat`? (1–30 o null), `hold`? (retiene el ítem hasta `fire`).
+Campos de ítem: `comp`? (`{ "reason": "promo" | "partido" | "casa" | "otro", "note"?: string }`: nace como cortesía; «otro» exige `note` de 3+ caracteres → `400 comp_note_required`), `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modifierIds` (por defecto `[]`), `quickNoteIds` (≤ 10, deben aplicar al producto; por defecto `[]`), `notes`? (texto libre ≤ 200), `allergyNote`? (≤ 200), `hasAllergy`? (por defecto `true` si hay `allergyNote`; puedes mandarlo `true` sin texto), `course` (1–5, por defecto 1), `seat`? (1–30 o null), `hold`? (retiene el ítem hasta `fire`).
 
 Respuesta: `{ "itemIds": [...nuevos], "skipped": [...ids que ya existían], "order": OrderView }`.
 
@@ -473,6 +484,18 @@ Body: `{ "reason": "cliente cambió de opinión", "approval"?: { "userId": uuid,
 - **Lo ya servido (`picked_up`)**: admin y cajero lo anulan directo; la mesera necesita `approval` con el PIN de un admin o cajero. Sin aprobación: `403 void_requires_approval` (`data.approverRoles`). Flujo sugerido: intentar sin `approval`; ante ese código, pedir en la misma hoja «PIN de caja o admin» (elegir la persona de `GET /api/auth/staff` con rol admin/cajero) y reintentar. PIN errado: `403 approval_invalid` (`data.attemptsLeft`; **403, no 401**: no saca a la mesera de su sesión); el PIN del aprobador pasa por el mismo freno del login (`429 too_many_attempts`).
 - Con abonos, el total no puede quedar por debajo de lo pagado: `409 void_below_paid` (`data.paid`, `data.totalAfter`).
 - Otros errores: `409 item_already_void`, `item_paid`.
+
+### `POST /api/orders/:id/items/:itemId/comp` · Rol: mesero, admin, cajero
+
+Marca la línea como **cortesía** (promo del día, partido, cortesía de la casa u otro). Body: `{ "reason": "promo" | "partido" | "casa" | "otro", "note"?: string ≤ 120 }`. La línea no sale de barra ni de cocina: se sigue preparando. Queda en $0 sin INC, con `comp.value` = su precio de carta y quién la dio (`byId`, `byName`) y cuándo. Vale para `draft`, `sent` y `picked_up`. Devuelve OrderView. Evento `item.comped` (canales waiter, cashier, dashboard).
+
+Errores: `400 comp_note_required` («otro» sin nota), `409 item_already_comp`, `item_not_compable` (anulada o agotada), `item_paid` (ya tiene pagos por ítem o puesto), `comp_below_paid` (con abonos, el total quedaría por debajo de lo pagado: `data.paid, totalAfter`), `order_not_open`.
+
+### `DELETE /api/orders/:id/items/:itemId/comp` · Rol: mesero, admin, cajero
+
+Quita la cortesía: la línea vuelve a su precio de carta (precio y modificadores del snapshot). Respuesta: `{ "billReopened": bool, "order": OrderView }`; si la cuenta ya estaba pedida se reabre (`order.bill_reopened` con `trigger: "uncomp"`), porque sube lo que se cobra. Errores: `409 item_not_comp`, `item_not_compable`. Evento `item.uncomped`.
+
+En BD la cortesía va completa o no va (`order_items_comp_consistent`): motivo de la lista, `comp_by`, `comp_at`, `comp_value ≥ 0` y la línea en 0.
 
 ### `POST /api/orders/:id/pickup` · Rol: mesero, admin, cajero
 
@@ -635,6 +658,10 @@ Todos con Rol: cajero, admin. Los cuatro devuelven un **SessionSummary**:
 
 Igual que `GET /api/orders`.
 
+### `POST /api/cashier/orders/:id/close` · Rol: cajero, admin
+
+Cierra **sin cobro** una cuenta con saldo 0: todo quedó en cortesía, o los abonos ya cubren lo que queda después de una cortesía (`/charges` responde `409 nothing_to_charge` en ese caso). Exige turno abierto. Emite el documento POS como un cobro: `{ "closed": true, "fiscalDocument": { "id", "number", "cude" } }`. Errores: `409 balance_pending` (`data.balance`), `nothing_to_bill` (nada enviado: anúlala), `order_has_drafts`, `no_open_session`, los fiscales de `/charges`. Evento `order.closed`.
+
 ### `POST /api/cashier/orders/:id/charges` · Rol: cajero, admin · Idempotente (úsala siempre)
 
 Cobra una parte de la cuenta con uno o varios medios de pago. Exige turno abierto y que la orden no tenga borradores.
@@ -716,7 +743,7 @@ Datos completos para imprimir. Campos de los arts. 19–20 de la Res. DIAN 165/2
 }
 ```
 
-Las horas de `generatedAt`/`issuedAt` están en hora local del tenant. `unitPrice` incluye modificadores. El QR se genera en la UI a partir de `qrUrl` (`qrSvg()` de `app/composables/useQr.ts`, el mismo generador de la hoja de QR de admin).
+Las horas de `generatedAt`/`issuedAt` están en hora local del tenant. `unitPrice` incluye modificadores. Una **cortesía** sale como línea `"description": "Laguna azul (cortesía)"`, `unitPrice` y `total` en 0, `tax.amount` 0 y `"courtesy": { "reason": "Promo del día", "listValue": 21000 }`; el documento trae `"courtesies": { "count", "listValue" }` (o `null`). `order.tabName` lleva el nombre de la cuenta en barra. Los documentos anteriores a 0008 no traen esos campos. El QR se genera en la UI a partir de `qrUrl` (`qrSvg()` de `app/composables/useQr.ts`, el mismo generador de la hoja de QR de admin).
 
 `document` está tipado: `PosDocumentPayload` en `shared/types` (la UI lo recibe como `FiscalDocument['document']`, sin tipos a mano). Un proveedor fiscal real debe devolver esta misma forma.
 
@@ -732,6 +759,8 @@ Del más nuevo al más viejo. Con `sessionId`, solo los documentos de órdenes c
 
 Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de pago y propinas salen de los pagos del día. Las propinas se reportan **en total**, sin desglose por mesera.
 
+Las cortesías valen $0 y no suman a ventas. `today.comps` las cuenta aparte, a precio de carta: unidades (`count`), valor (`value`), órdenes y desglose por motivo, de las órdenes cerradas hoy **y de las abiertas** (en un partido la cuenta vive horas y el dueño quiere ver lo regalado mientras pasa). `byChannel` incluye `barra`.
+
 ### `GET /api/dashboard/today`
 
 ```json
@@ -740,9 +769,10 @@ Ventas = líneas cobrables de órdenes **cerradas** en el día local. Medios de 
   "sales": 1938000, "orders": 22, "avgTicket": 88091, "tipsTotal": 64300,
   "live": { "openOrders": 0, "openAmount": 0, "occupiedTables": 0 },
   "byHour": [ { "hour": 0, "sales": 0, "orders": 0 }, …, { "hour": 13, "sales": 545000, "orders": 7 }, … ],
-  "byChannel": [ { "channel": "mesa", "sales": 1478000, "orders": 15 }, { "channel": "llevar", "sales": 460000, "orders": 7 }, { "channel": "qr", "sales": 0, "orders": 0 } ],
+  "comps": { "count": 6, "value": 118000, "orders": 5, "byReason": [ { "reason": "promo", "count": 4, "value": 76000 }, … ] },
+  "byChannel": [ { "channel": "mesa", "sales": 1478000, "orders": 15 }, { "channel": "barra", "sales": 120000, "orders": 3 }, { "channel": "llevar", "sales": 340000, "orders": 4 }, { "channel": "qr", "sales": 0, "orders": 0 } ],
   "byMethod": [ { "method": "efectivo", "amount": 349500, "tips": 31900, "count": 6 }, … ],
-  "topProducts": [ { "productId": "…", "name": "Tacos al pastor", "qty": 9, "sales": 189000 }, … ],
+  "topProducts": [ { "productId": "…", "name": "Budweiser", "qty": 31, "sales": 217000 }, … ],
   "kitchen": {
     "thresholds": { "warnMin": 10, "lateMin": 18 },
     "sentToPickupMinutes": {

@@ -1,15 +1,14 @@
-import type { KitchenStation, KitchenTicket, KitchenTicketsResponse, MenuResponse, OrderView, StaffMember, TablesResponse, TableView } from '~~/shared/types/api'
+import type { KitchenStation, KitchenTicket, KitchenTicketsResponse, MenuResponse, TablesResponse } from '~~/shared/types/api'
 import { slugify } from '~/composables/cocina/useKitchenBoard'
 
 /**
- * Panel «En vivo» del dashboard: lo que pasa ahora en cocina y en el salón, calculado en el
- * cliente con endpoints que ya existen (kitchen/tickets, tables, orders/:id, menu, auth/staff).
+ * Panel «En vivo» del dashboard: lo que pasa ahora en barra, cocina y salón, calculado en el
+ * cliente con dos lecturas por actualización (kitchen/tickets y tables; la mesera y el último
+ * envío ya vienen en `order.openedBy` y `order.lastSentAt`, sin una petición por mesa).
  * No tiene stream propio: la página le pasa el del dashboard (`live.refreshSoon()` por evento).
  *
- * Campos que harían falta del backend (hoy se rodean con lecturas extra):
- * - GET /api/tables: `order.openedBy` (mesera) y `order.lastSentAt` (último envío). Sin ellos se
- *   lee GET /api/orders/:id por cada mesa abierta (cacheado por firma de la orden).
- * - GET /api/dashboard/today: promedio enviado→recogido por estación (hoy se pondera por plato).
+ * Pendiente del backend: GET /api/dashboard/today con el promedio enviado→recogido por estación
+ * (hoy se pondera por plato con la estación de cada producto de la carta).
  */
 
 /** «Otra ronda»: minutos sin pedir en una mesa con platos ya servidos */
@@ -41,8 +40,11 @@ export interface LiveStation {
 }
 
 export interface LiveTableRow {
-  tableId: string
-  label: string
+  key: string
+  /** «Mesa 4» o «Barra · Juan» */
+  where: string
+  /** Query de /mesera que abre esa cuenta */
+  query: Record<string, string>
   minutes: number
   waiter: string | null
   detail?: string
@@ -54,8 +56,9 @@ export interface LiveWaiter {
   plates: number
 }
 
-const signature = (t: TableView) =>
-  t.order ? `${t.order.id}:${t.order.billRequestedAt}:${t.order.counts.draft}:${t.order.counts.inKitchen}:${t.order.counts.pickedUp}:${t.order.total}` : ''
+type OpenOrder = NonNullable<TablesResponse['tables'][number]['order']>
+/** Una cuenta abierta del salón: mesa o barra, con su enlace */
+interface OpenAccount { key: string; where: string; query: Record<string, string>; order: OpenOrder }
 
 export function useLive() {
   const { api } = useApi()
@@ -66,11 +69,8 @@ export function useLive() {
   const stations = shallowRef<KitchenStation[]>([])
   const tickets = shallowRef<KitchenTicket[]>([])
   const thresholds = ref({ warnMin: 8, lateMin: 15 })
-  const tables = shallowRef<TableView[]>([])
-  const staff = ref(new Map<string, string>())
+  const floor = shallowRef<TablesResponse | null>(null)
   const productStation = ref(new Map<string, string>())
-  /** Por orden: mesera y último envío (de GET /api/orders/:id), con la firma con que se leyó */
-  const details = shallowRef(new Map<string, { sig: string; openedBy: string | null; lastSentAt: string | null }>())
 
   async function fetchTickets() {
     const r = await api('/api/kitchen/tickets', { toast: false })
@@ -84,52 +84,19 @@ export function useLive() {
     const r = await api('/api/kitchen/stations', { toast: false })
     return r
   }
-  async function fetchStaff() {
-    const r = await api('/api/auth/staff', { toast: false })
-    return r
-  }
   async function fetchMenu() {
     const r = await api('/api/menu', { toast: false })
     return r
   }
-  async function fetchOrder(id: string) {
-    const r = await api(`/api/orders/${id}`, { toast: false })
-    return r
-  }
 
   async function loadStatic() {
-    const [st, sf, menu] = await Promise.all([fetchStations(), fetchStaff().catch(() => null), fetchMenu().catch(() => null)])
+    const [st, menu] = await Promise.all([fetchStations(), fetchMenu().catch(() => null)])
     stations.value = st
-    if (sf) staff.value = new Map((sf.users as StaffMember[]).map((u) => [u.id, u.name]))
     if (menu) {
       const m = new Map<string, string>()
       for (const c of (menu as MenuResponse).categories) for (const p of c.products) if ('stationId' in p && p.stationId) m.set(p.id, p.stationId as string)
       productStation.value = m
     }
-  }
-
-  async function loadDetails(list: TableView[]) {
-    const next = new Map(details.value)
-    const open = list.filter((t) => t.order && !t.parentTableId)
-    const live = new Set(open.map((t) => t.order!.id))
-    for (const id of next.keys()) if (!live.has(id)) next.delete(id)
-    const stale = open.filter((t) => next.get(t.order!.id)?.sig !== signature(t))
-    await Promise.all(
-      stale.map(async (t) => {
-        try {
-          const o: OrderView = await fetchOrder(t.order!.id)
-          const sent = o.items.flatMap((i) => [i.sentAt, i.firedAt]).filter((x): x is string => !!x)
-          next.set(t.order!.id, {
-            sig: signature(t),
-            openedBy: o.openedBy,
-            lastSentAt: sent.length ? sent.reduce((a, b) => (a > b ? a : b)) : null
-          })
-        } catch {
-          // Una orden que se cobró entre las dos lecturas: la siguiente actualización la limpia
-        }
-      })
-    )
-    details.value = next
   }
 
   async function refresh() {
@@ -139,8 +106,7 @@ export function useLive() {
       syncServerTime((t as KitchenTicketsResponse).serverTime)
       tickets.value = t.tickets
       thresholds.value = t.thresholds
-      tables.value = (tb as TablesResponse).tables
-      await loadDetails(tables.value)
+      floor.value = tb as TablesResponse
       failed.value = false
     } catch {
       failed.value = true
@@ -171,7 +137,7 @@ export function useLive() {
             return {
               key: `${k.batchId}:${k.stationId}`,
               orderId: k.orderId,
-              where: k.channel === 'llevar' || !k.tableLabel ? `Para llevar #${k.orderNumber}` : `Mesa ${k.tableLabel}`,
+              where: k.channel === 'barra' ? `Barra · ${k.tabName}` : k.channel === 'llevar' || !k.tableLabel ? `Para llevar #${k.orderNumber}` : `Mesa ${k.tableLabel}`,
               waiter: k.waiterName,
               minutes: Math.floor(secs / 60),
               urgency: k.allHeld ? 'ok' : urgencyFor(secs, t),
@@ -204,41 +170,43 @@ export function useLive() {
     return items ? mine.reduce((n, p) => n + p.averageMinutes * p.items, 0) / items : null
   }
 
-  // ── Salón ───────────────────────────────────────────────────────────
-  const waiterOf = (t: TableView) => {
-    const id = details.value.get(t.order!.id)?.openedBy
-    return (id && staff.value.get(id)) || null
-  }
-  const orders = computed(() => tables.value.filter((t) => t.order && !t.parentTableId))
+  // ── Salón (mesas y cuentas en barra) ────────────────────────────────
+  const accounts = computed<OpenAccount[]>(() => [
+    ...(floor.value?.tables ?? [])
+      .filter((t) => t.order && !t.parentTableId)
+      .map((t) => ({ key: t.id, where: `Mesa ${t.label}`, query: { mesa: t.id }, order: t.order! })),
+    ...(floor.value?.tabs ?? []).map((b) => ({ key: b.order.id, where: `Barra · ${b.tabName}`, query: { barra: b.order.id }, order: b.order }))
+  ])
+  const row = (a: OpenAccount, minutes: number, detail?: string): LiveTableRow => ({
+    key: a.key, where: a.where, query: a.query, minutes, waiter: a.order.openedBy.name ?? null, ...(detail ? { detail } : {})
+  })
 
   const noSend = computed<LiveTableRow[]>(() =>
-    orders.value
-      .filter((t) => !t.order!.billRequestedAt && t.order!.counts.inKitchen === 0 && t.order!.counts.pickedUp === 0)
-      .map((t) => ({ tableId: t.id, label: t.label, minutes: minutesSince(t.order!.openedAt), waiter: waiterOf(t), detail: t.order!.counts.draft ? `${t.order!.counts.draft} sin enviar` : 'Sin pedido' }))
+    accounts.value
+      .filter((a) => !a.order.billRequestedAt && a.order.counts.inKitchen === 0 && a.order.counts.pickedUp === 0)
+      .map((a) => row(a, minutesSince(a.order.openedAt), a.order.counts.draft ? `${a.order.counts.draft} sin enviar` : 'Sin pedido'))
       .sort((a, b) => b.minutes - a.minutes)
   )
   const billWaiting = computed<LiveTableRow[]>(() =>
-    orders.value
-      .filter((t) => t.order!.billRequestedAt)
-      .map((t) => ({ tableId: t.id, label: t.label, minutes: minutesSince(t.order!.billRequestedAt!), waiter: waiterOf(t), detail: formatMoney(t.order!.balance) }))
+    accounts.value
+      .filter((a) => a.order.billRequestedAt)
+      .map((a) => row(a, minutesSince(a.order.billRequestedAt!), formatMoney(a.order.balance)))
       .sort((a, b) => b.minutes - a.minutes)
   )
   const anotherRound = computed<LiveTableRow[]>(() =>
-    orders.value
-      .filter((t) => !t.order!.billRequestedAt && t.order!.counts.inKitchen === 0 && t.order!.counts.pickedUp > 0)
-      .flatMap((t) => {
-        const last = details.value.get(t.order!.id)?.lastSentAt
-        if (!last) return []
-        const minutes = minutesSince(last)
-        return minutes >= ANOTHER_ROUND_MIN ? [{ tableId: t.id, label: t.label, minutes, waiter: waiterOf(t) }] : []
+    accounts.value
+      .filter((a) => !a.order.billRequestedAt && a.order.counts.inKitchen === 0 && a.order.counts.pickedUp > 0 && a.order.lastSentAt)
+      .flatMap((a) => {
+        const minutes = minutesSince(a.order.lastSentAt!)
+        return minutes >= ANOTHER_ROUND_MIN ? [row(a, minutes)] : []
       })
       .sort((a, b) => b.minutes - a.minutes)
   )
   const waiters = computed<LiveWaiter[]>(() => {
     const map = new Map<string, LiveWaiter>()
     const get = (name: string) => map.get(name) ?? map.set(name, { name, tables: 0, plates: 0 }).get(name)!
-    for (const t of orders.value) {
-      const w = waiterOf(t)
+    for (const a of accounts.value) {
+      const w = a.order.openedBy.name
       if (w) get(w).tables++
     }
     for (const k of tickets.value) if (k.waiterName) get(k.waiterName).plates += k.items.reduce((n, i) => n + i.qty, 0)

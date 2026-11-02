@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Pestaña Salón: mesas que necesitan atención y carga por mesera. Cada fila abre la mesa. */
+/** Pestaña Salón: mesas y cuentas en barra que necesitan atención y carga por mesera. Cada fila abre la mesa. */
 import type { LiveTableRow, LiveWaiter } from '~/composables/dashboard/useLive'
 import { ANOTHER_ROUND_MIN } from '~/composables/dashboard/useLive'
 
@@ -14,7 +14,7 @@ const props = defineProps<{
 
 const groups = computed(() => [
   { id: 'bill', title: 'Pidieron la cuenta', hint: 'Sin cobrar', icon: 'receipt', rows: props.billWaiting, urgent: true, empty: 'Ninguna cuenta espera cobro.' },
-  { id: 'nosend', title: 'Sentadas sin pedir', hint: 'Desde que se abrió la mesa', icon: 'armchair', rows: props.noSend, urgent: true, empty: 'Todas las mesas abiertas ya pidieron.' },
+  { id: 'nosend', title: 'Sentadas sin pedir', hint: 'Desde que se abrió la cuenta', icon: 'armchair', rows: props.noSend, urgent: true, empty: 'Todas las mesas abiertas ya pidieron.' },
   { id: 'round', title: 'Otra ronda', hint: `${ANOTHER_ROUND_MIN} min o más desde el último envío`, icon: 'refresh-cw', rows: props.anotherRound, urgent: false, empty: 'Nadie lleva mucho sin pedir.' }
 ])
 const level = (min: number, urgent: boolean) => (urgent ? urgencyFor(min * 60, props.thresholds) : 'info')
@@ -36,13 +36,13 @@ const level = (min: number, urgent: boolean) => (urgent ? urgencyFor(min * 60, p
           <p class="text-sm text-ink-muted">{{ g.hint }}</p>
         </header>
         <ul v-if="g.rows.length" class="divide-y divide-line border-t border-line">
-          <li v-for="r in g.rows" :key="r.tableId">
+          <li v-for="r in g.rows" :key="r.key">
             <NuxtLink
-              :to="{ path: '/mesera', query: { mesa: r.tableId } }"
+              :to="{ path: '/mesera', query: r.query }"
               class="-mx-2 flex items-center gap-3 rounded-control px-2 py-2.5 no-underline transition-colors duration-(--dur-fast) hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
             >
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-bold">Mesa {{ r.label }}</span>
+                <span class="block truncate font-bold">{{ r.where }}</span>
                 <span class="block truncate text-sm text-ink-muted">{{ r.waiter ?? 'Mesera sin identificar' }}<template v-if="r.detail"> · {{ r.detail }}</template></span>
               </span>
               <UiStatusBadge :status="level(r.minutes, g.urgent)" :label="`${r.minutes} min`" size="sm" />

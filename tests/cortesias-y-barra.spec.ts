@@ -5,7 +5,8 @@ import { fiscalDocuments, orders } from '../server/db/schema'
 import { chargeOrder, closeZeroBalance, getBill, listOpenOrders, openSession } from '../server/domain/cashier'
 import { dashboardToday } from '../server/domain/dashboard'
 import { getTickets } from '../server/domain/kitchen'
-import { addItems, compItem, createOrder, getOrderView, requestBill, sendOrder, uncompItem } from '../server/domain/orders'
+import { addItems, compItem, createOrder, fireCourse, getOrderView, requestBill, sendOrder, uncompItem } from '../server/domain/orders'
+import { listTables } from '../server/domain/tables'
 import { uuidv7 } from '../server/db/tenant'
 import { createTenant, type TestTenant } from './helpers'
 
@@ -169,6 +170,26 @@ describe('cuentas en barra: a nombre, sin mesa', () => {
     await t.as('cajero', (ctx) => chargeOrder(ctx, o.id, { split: { kind: 'full' }, tenders: [{ method: 'efectivo', amount: 9000 }] }))
     const again = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'barra', tabName: 'Juan en la barra' }))
     expect(again.id).not.toBe(o.id)
+  })
+
+  it('GET /api/tables trae quién abrió y el último envío de mesas y cuentas en barra, sin leer cada orden', async () => {
+    const mesa = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'mesa', tableId: t.table('9') }))
+    const tab = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'barra', tabName: 'Mafe' }))
+    let floor = await t.as('mesera', (ctx) => listTables(ctx))
+    expect(floor.tables.find((x) => x.label === '9')!.order).toMatchObject({ openedBy: { id: t.users.mesera, name: 'Camila' }, lastSentAt: null })
+    expect(floor.tabs.find((x) => x.order.id === tab.id)).toMatchObject({ tabName: 'Mafe', state: 'ocupada', order: { openedBy: { name: 'Camila' }, lastSentAt: null } })
+
+    await t.as('mesera', (ctx) => addItems(ctx, mesa.id, [{ productId: t.product('JUG-LIM'), qty: 1 }]))
+    const first = await t.as('mesera', (ctx) => sendOrder(ctx, mesa.id))
+    await t.as('mesera', (ctx) => addItems(ctx, mesa.id, [{ productId: t.product('PIC-PAS'), qty: 1, course: 2 }]))
+    await t.as('mesera', (ctx) => sendOrder(ctx, mesa.id, { holdCourses: [2] }))
+    await t.as('mesera', (ctx) => fireCourse(ctx, mesa.id, 2))
+    floor = await t.as('mesera', (ctx) => listTables(ctx))
+    const view = await t.as('mesera', (ctx) => getOrderView(ctx, mesa.id))
+    // El más reciente entre envíos y disparos de curso
+    const latest = view.items.flatMap((i) => [i.sentAt, i.firedAt]).filter((x): x is string => !!x).sort().at(-1)
+    expect(floor.tables.find((x) => x.label === '9')!.order!.lastSentAt).toBe(latest)
+    expect(Date.parse(latest!)).toBeGreaterThan(Date.parse(view.items.find((i) => i.id === first.sent[0])!.sentAt!) - 1)
   })
 
   it('la base no acepta nombre fuera de barra ni barra sin nombre', async () => {
