@@ -61,7 +61,7 @@ onMounted(() => void session.loadMe().catch(() => {}))
 </script>
 
 <template>
-  <div class="grid h-full cursor-none select-none grid-cols-[minmax(0,1fr)_360px] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 [&_*]:cursor-none">
+  <div class="grid h-full select-none grid-cols-[minmax(0,1fr)_360px] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-3">
     <section class="flex min-h-0 flex-col gap-3" aria-label="Tickets">
       <header class="flex h-14 shrink-0 items-center gap-4">
         <h1 class="caps flex items-center gap-3 text-kds-head leading-none">

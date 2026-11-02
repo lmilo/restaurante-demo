@@ -1,11 +1,15 @@
 <script setup lang="ts">
 /**
- * TV de cocina: pantalla completa, siempre oscura, sin chrome ni controles (solo lectura).
+ * TV de cocina: pantalla completa, siempre oscura, sin chrome (solo lectura). Los únicos controles
+ * son los de <CocinaTopBar>, una barra que aparece con la actividad y se oculta sola.
  * Margen de 24 px por el overscan de las TVs. Pide wake lock para que la pantalla no se apague.
  * La barra de estado inferior (conexión, "actualizado hace N s") la pinta la página.
  */
 useSurfaceRoot('cocina')
 useHead({ title: 'Cocina' })
+// Dentro de un marco de /demo la TV es solo una vista: sin barra
+const inDemoFrame = computed(() => !!useDemoFrame().value)
+const barVisible = useState('kds-bar-visible', () => false)
 
 let lock: { release: () => Promise<void> } | null = null
 async function keepAwake() {
@@ -30,7 +34,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="h-dvh overflow-hidden bg-bg p-6 text-ink">
+  <div :class="['h-dvh overflow-hidden bg-bg p-6 text-ink', barVisible && 'cursor-auto']">
     <slot />
+    <CocinaTopBar v-if="!inDemoFrame" />
   </div>
 </template>
