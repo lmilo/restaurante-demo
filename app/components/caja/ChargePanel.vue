@@ -139,10 +139,15 @@ async function charge() {
     const text =
       err.code === 'no_open_session' ? 'No hay turno abierto. Abre el turno para cobrar.'
       : err.code === 'tip_over_cap' ? `La propina pasa el tope de ${formatMoney(Number((err.data as { max?: number } | undefined)?.max ?? room.value))}.`
+      : err.code === 'order_not_open' ? 'Esta cuenta ya se cerró desde otro equipo. No se cobró nada.'
       : err.code === 'amount_mismatch' ? 'Los montos no cuadran con lo que se debe cobrar. Revisa y vuelve a intentar.'
       : err.offline ? 'Sin conexión. No se cobró nada: revisa el internet y repite el cobro.'
       : err.message
     toast.error(text)
+    if (err.code === 'order_not_open') {
+      reset()
+      cashier.clearSelection()
+    }
     if (['order_not_open', 'invalid_items', 'equal_parts_done', 'no_open_session'].includes(err.code ?? '')) cashier.refreshAll()
   } finally {
     busy.value = false
@@ -185,6 +190,7 @@ function itemsOfSeat(s: number | null) {
       <p class="text-right"><span class="caps text-ink-muted">Saldo</span><br /><UiMoney :value="balance" class="text-2xl font-black" /></p>
     </header>
 
+    <UiBanner v-if="cashier.isReopened(order)" tone="info" icon="rotate-ccw" title="La mesera agregó platos y la cuenta se reabrió" description="Revisa el total nuevo antes de cobrar." compact />
     <UiBanner v-if="!cashier.session.value" tone="danger" icon="lock" title="Sin turno abierto" description="Abre el turno para registrar cobros." compact />
     <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay platos sin enviar a cocina" description="La mesera debe enviarlos antes de cobrar." compact />
 

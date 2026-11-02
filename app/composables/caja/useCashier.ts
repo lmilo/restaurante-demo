@@ -22,6 +22,18 @@ export function createCashier() {
   const documents = ref<DocumentRow[]>([])
   const documentsStatus = ref<'loading' | 'ready' | 'error'>('loading')
   const lastClosed = ref<SessionSummary | null>(null)
+  /** Cuentas que la mesera reabrió al agregar platos (order.bill_reopened); se limpia al pedir la cuenta otra vez */
+  const reopened = ref<Set<string>>(new Set())
+  const isReopened = (o: { id: string; billRequestedAt: string | null }) => reopened.value.has(o.id) && !o.billRequestedAt
+
+  /** order.bill_reopened: avisa con el nombre de la cuenta (antes de que el refresco cambie la lista) */
+  function noteReopened(orderId: string | null) {
+    if (!orderId) return
+    reopened.value = new Set([...reopened.value, orderId])
+    const o = orders.value.find((x) => x.id === orderId)
+    const who = o ? (o.tableLabel ? `Mesa ${o.tableLabel}` : `Para llevar #${o.number}`) : 'Una cuenta'
+    toast.warning(`${who} se reabrió: la mesera agregó platos.`, { description: 'Revisa el total; la mesera volverá a pedir la cuenta.' })
+  }
 
   async function fetchSession() {
     const r = await api('/api/cashier/session', { toast: false })
@@ -47,12 +59,23 @@ export function createCashier() {
     sessionLoaded.value = true
   }
 
+  /** Sale de la cuenta seleccionada sin dejar la copia vieja pintada (saldo y filas de pago huérfanos) */
+  function clearSelection() {
+    selectedId.value = null
+    order.value = null
+    bill.value = null
+    detailStatus.value = 'idle'
+  }
+
   async function loadOrders() {
     try {
       const r = await fetchOrders()
       orders.value = r
       ordersStatus.value = 'ready'
-      if (selectedId.value && !r.some((o) => o.id === selectedId.value)) selectedId.value = null
+      if (selectedId.value && !r.some((o) => o.id === selectedId.value)) {
+        clearSelection()
+        toast.info('Esa cuenta ya se cobró o se anuló desde otro equipo.')
+      }
     } catch {
       ordersStatus.value = ordersStatus.value === 'ready' ? 'ready' : 'error'
     }
@@ -122,7 +145,7 @@ export function createCashier() {
     await refreshAll()
   }
   async function addMovement(type: 'in' | 'out', amount: number, reason: string) {
-    const r = await api('/api/cashier/session/movements', { method: 'POST', body: { type, amount, reason } })
+    const r = await api('/api/cashier/session/movements', { method: 'POST', body: { type, amount, reason }, toast: false })
     session.value = r
   }
   async function closeShift(countedCash: number, notes?: string) {
@@ -141,7 +164,7 @@ export function createCashier() {
   return {
     session, sessionLoaded, orders, ordersStatus, sortedOrders, selectedId, order, bill, detailStatus,
     documents, documentsStatus, shiftDocuments, lastClosed,
-    loadSession, loadOrders, loadDetail, loadDocuments, refreshAll, select, openShift, addMovement, closeShift, fetchDocument
+    reopened, isReopened, noteReopened, clearSelection, loadSession, loadOrders, loadDetail, loadDocuments, refreshAll, select, openShift, addMovement, closeShift, fetchDocument
   }
 }
 

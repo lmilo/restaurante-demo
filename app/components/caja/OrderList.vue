@@ -50,6 +50,7 @@ function title(o: (typeof cashier.orders.value)[number]) {
             </span>
             <span class="flex flex-wrap items-center gap-1.5">
               <UiStatusBadge v-if="o.billRequestedAt" status="warning" icon="receipt" label="Pidió la cuenta" size="sm" />
+              <UiStatusBadge v-else-if="cashier.isReopened(o)" status="info" icon="rotate-ccw" label="Reabierta" size="sm" />
               <UiStatusBadge v-if="payLabel[o.paymentState]" :status="o.paymentState === 'parcial' ? 'info' : 'success'" :label="payLabel[o.paymentState]" size="sm" />
               <UiStatusBadge v-if="!o.billRequestedAt && kitchenLabel[o.kitchenState]" status="neutral" :label="kitchenLabel[o.kitchenState]" size="sm" />
               <UiElapsed :start="o.billRequestedAt ?? o.openedAt" class="text-sm text-ink-muted" />
