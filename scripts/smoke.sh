@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test del flujo completo contra un servidor en marcha (pnpm dev).
 # Uso: BASE=http://localhost:3210 bash scripts/smoke.sh
-# Requiere curl y jq. Reinicia la demo al empezar (DEMO_MODE=true).
+# Requiere curl y jq. Reinicia la demo al empezar (NUXT_DEMO_MODE=true, o DEMO_MODE=true en `nuxt dev`).
 # Las cookies de sesión quedan en $SMOKE_DIR y nunca se imprimen.
 set -euo pipefail
 
@@ -30,17 +30,42 @@ req() {
   echo "$out"
 }
 
-login() { req "$1" POST /api/auth/login "{\"pin\":\"$2\"}" > /dev/null && ok "login $1"; }
+# El login exige userId (el teclado elige a la persona): se toma de la lista pública del personal
+STAFF=$(curl -s -S "$BASE/api/auth/staff")
+uid() { echo "$STAFF" | jq -r --arg n "$1" '.users[] | select(.name==$n) | .id'; }
+declare -A WHO=([admin]='Andrea (admin)' [cajero]='Julián (caja)' [mesera]='Camila' [cocina]='Ramiro (cocina)')
+login() { req "$1" POST /api/auth/login "{\"pin\":\"$2\",\"userId\":\"$(uid "${WHO[$1]}")\"}" > /dev/null && ok "login $1"; }
 
 step "Reinicio de la demo"
 login admin 1111
-req admin POST /api/demo/reset | jq -r '"  semilla: \(.orders) órdenes históricas en \(.ms) ms"'
+RESET=$(req admin POST /api/demo/reset)
+echo "$RESET" | jq -r '"  semilla: \(.orders) órdenes históricas en \(.ms) ms"'
+[[ $(echo "$RESET" | jq -r '.frames.mesera.token // empty') != "" ]] && ok "el reinicio devuelve tokens de marco nuevos" || fail "reinicio sin frames"
+
+step "Seguridad: login, cabeceras y health"
+C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"pin":"1111"}' "$BASE/api/auth/login")
+[[ "$C" == 400 ]] && ok "login sin userId -> 400" || fail "login sin userId -> $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -H 'x-forwarded-for: 9.9.9.9' \
+  -d "{\"pin\":\"0000\",\"userId\":\"$(uid 'Sofía')\"}" "$BASE/api/auth/login")
+[[ "$C" == 401 ]] && ok "PIN errado -> 401 (X-Forwarded-For no cambia la llave del freno)" || fail "PIN errado -> $C"
+HDRS=$(curl -s -D - -o /dev/null "$BASE/login")
+grep -qi '^x-frame-options: SAMEORIGIN' <<< "$HDRS" && grep -qi '^x-content-type-options: nosniff' <<< "$HDRS" && ok "cabeceras anti-clickjacking y nosniff" || fail "faltan cabeceras de seguridad"
+[[ $(curl -s "$BASE/api/health" | jq 'has("demoMode")') == false ]] && ok "health no publica el modo demo" || fail "health publica demoMode"
 
 step "Login por PIN"
 login mesera 3333
 login cocina 5555
 login cajero 2222
 login admin 1111
+
+step "Revocación de sesión"
+WHO[sofia]='Sofía'
+login sofia 4444
+[[ $(req sofia GET /api/auth/me | jq -r '.user.role') == mesero ]] && ok "sofía con sesión"
+req admin PATCH "/api/admin/users/$(uid 'Sofía')" '{"pin":"4444"}' > /dev/null
+REVOKED=$(curl -s -D "$SMOKE_DIR/revoked.hdr" -b "$SMOKE_DIR/sofia.jar" -c "$SMOKE_DIR/sofia.jar" "$BASE/api/auth/me")
+[[ $(echo "$REVOKED" | jq -r '.data.code') == session_revoked ]] && ok "cambiar el PIN revoca la sesión vigente (401 session_revoked)" || fail "sesión no revocada"
+grep -qi '^set-cookie: nuxt-session=' "$SMOKE_DIR/revoked.hdr" && ok "la respuesta borra la cookie revocada" || fail "la cookie revocada no se borra"
 
 step "Mesas y carta"
 TABLES=$(req mesera GET /api/tables)
@@ -193,10 +218,19 @@ FRAMES=$(req admin POST /api/demo/frames)
 TOK=$(echo "$FRAMES" | jq -r '.frames.mesera.token')
 [[ $(curl -s -b "$SMOKE_DIR/admin.jar" -H "x-demo-frame: $TOK" "$BASE/api/auth/me" | jq -r '.user.role') == mesero ]] && ok "el marco de mesera usa su sesión aunque haya cookie de admin" || fail "token de marco ignorado"
 [[ $(curl -s -o /dev/null -w '%{http_code}' -H "x-demo-frame: ${TOK}x" "$BASE/api/auth/me") == 401 ]] && ok "token alterado -> 401" || fail "token alterado aceptado"
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/auth/me?demoFrame=$TOK") == 200 ]] && ok "token en query vale para GET (documento del iframe, SSE)" || fail "token en query rechazado en GET"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$BASE/api/orders/$ORDER_ID/request-bill?demoFrame=$TOK") == 401 ]] && ok "token en query no vale para escribir -> 401" || fail "token en query aceptado en POST"
 for s in pedido alergia agotado qr recoger-parcial recoger-todo cobro documento dashboard; do
   req admin POST "/api/demo/script/$s" > /dev/null || fail "paso $s"
 done
 [[ $(req admin POST /api/demo/script/documento | jq -r '.fiscalNumber // empty') != "" ]] && ok "guion completo: mesa 4 cobrada con documento POS" || fail "guion sin documento"
 req admin POST /api/demo/reset > /dev/null && ok "demo reiniciada al terminar"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -H "x-demo-frame: $TOK" "$BASE/api/auth/me") == 401 ]] && ok "el reinicio revoca los tokens de marco anteriores" || fail "token de marco sobrevivió al reinicio"
+
+step "Stream público del QR"
+PUB_SSE="$SMOKE_DIR/sse-publico.txt"
+curl -s -N --max-time 3 -H 'Last-Event-ID: 0' "$BASE/api/public/stream/$QR" > "$PUB_SSE" || true
+grep -q 'event: ready' "$PUB_SSE" && ok "stream público listo con Last-Event-ID viejo (replay acotado)" || fail "stream público sin ready"
+! grep -q '"actorId":"' "$PUB_SSE" && ok "el stream público no expone actorId" || fail "el stream público expone actorId"
 
 printf '\n\033[32mSmoke test completo.\033[0m Archivos en %s\n' "$SMOKE_DIR"

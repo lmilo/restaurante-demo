@@ -22,6 +22,8 @@ const content = readFileSync(resolve(root, '.env.example'), 'utf8')
     const match = line.match(/^(\w+)=postgresql:\/\/(\w+):<clave>@(.*)$/)
     if (match) return `${match[1]}=postgresql://${match[2]}:${devPasswords[match[2]]}@${match[3]}`
     if (line.startsWith('NUXT_SESSION_PASSWORD=')) return `NUXT_SESSION_PASSWORD=${randomBytes(32).toString('hex')}`
+    // Local: /demo encendido de forma explícita (en producción queda en false)
+    if (line.startsWith('NUXT_DEMO_MODE=')) return 'NUXT_DEMO_MODE=true'
     return line
   })
   .join('\n')

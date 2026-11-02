@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import type { ItemStatus, OrderChannel } from '../../shared/types'
+import type { ItemStatus, OrderChannel, Role } from '../../shared/types'
 import {
   diningTables,
   locations,
@@ -484,46 +484,89 @@ export async function fireCourse(ctx: TenantCtx, orderId: string, course: number
   return { orderId, course, itemIds: fired.map((i) => i.id), order: await getOrderView(ctx, orderId) }
 }
 
-/** Anula un ítem con motivo. Si cocina no lo había empezado, devuelve la porción */
-export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, reason: string) {
+/**
+ * Devuelve al contador las porciones de ítems enviados que se anulan (lo recogido ya
+ * se sirvió y no vuelve). Un solo camino para anular ítem y anular orden.
+ */
+async function releasePortions(ctx: TenantCtx, items: Pick<ItemRow, 'status' | 'productId' | 'qty'>[]) {
+  const back = new Map<string, number>()
+  for (const i of items) if (i.status === 'sent') back.set(i.productId, (back.get(i.productId) ?? 0) + i.qty)
+  if (!back.size) return
+  const locked = await ctx.tx
+    .select()
+    .from(products)
+    .where(inArray(products.id, [...back.keys()].sort()))
+    .orderBy(asc(products.id))
+    .for('update')
+  const now = new Date()
+  const changed: (typeof products.$inferSelect)[] = []
+  for (const p of locked) {
+    if (p.portionsLeft === null) continue
+    const [row] = await ctx.tx
+      .update(products)
+      .set({ portionsLeft: p.portionsLeft + back.get(p.id)!, updatedAt: now })
+      .where(eq(products.id, p.id))
+      .returning()
+    changed.push(row!)
+  }
+  if (changed.length) {
+    ctx.emit({
+      type: 'product.availability_changed',
+      channels: [CH.menu, CH.waiter, 'kitchen'],
+      payload: { products: changed.map((p) => ({ id: p.id, ...availability(p, now) })) }
+    })
+  }
+}
+
+export interface VoidItemOptions {
+  /** Rol de quien anula: la mesera necesita aprobación para anular lo ya servido */
+  role?: Role
+  /** Admin o cajero que aprobó con su PIN (verificado por el handler) */
+  approvedBy?: string | null
+}
+
+/** Roles que anulan lo servido sin aprobación y que pueden aprobar a una mesera */
+export const VOID_APPROVER_ROLES: Role[] = ['admin', 'cajero']
+
+/**
+ * Anula un ítem con motivo. Si cocina no lo había entregado, devuelve la porción.
+ * - Lo ya servido (`picked_up`) solo lo anula admin o cajero, o la mesera con su aprobación:
+ *   cobrar en efectivo y anular lo servido es el fraude clásico de POS.
+ * - Si la cuenta tiene abonos, el total no puede quedar por debajo de lo pagado
+ *   (la orden quedaría con saldo negativo y no se podría cerrar).
+ */
+export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, reason: string, opts: VoidItemOptions = {}) {
   const order = await lockOrder(ctx, orderId)
   assertOpen(order)
-  const [item] = await ctx.tx
-    .select()
-    .from(orderItems)
-    .where(and(eq(orderItems.id, itemId), eq(orderItems.orderId, orderId)))
+  const { items, pays } = await loadOrderParts(ctx, orderId)
+  const item = items.find((i) => i.id === itemId)
   if (!item) throw notFound('Ítem')
   if (item.status === 'void' || item.status === 'rejected_sold_out') throw conflict('item_already_void', 'El ítem ya está anulado')
+  if (item.status === 'picked_up' && opts.role && !VOID_APPROVER_ROLES.includes(opts.role) && !opts.approvedBy) {
+    throw new DomainError(403, 'void_requires_approval', 'Anular un plato ya servido requiere el PIN de caja o de admin', { approverRoles: VOID_APPROVER_ROLES })
+  }
   const [alloc] = await ctx.tx.select().from(paymentAllocations).where(eq(paymentAllocations.orderItemId, itemId)).limit(1)
   if (alloc) throw conflict('item_paid', 'El ítem ya tiene pagos asignados')
+  if (BILLABLE.includes(item.status)) {
+    const totals = computeTotals(items, pays)
+    const totalAfter = totals.total - item.lineTotal
+    if (totalAfter < totals.paid) {
+      throw conflict('void_below_paid', 'La cuenta ya tiene abonos por más de lo que quedaría', { paid: totals.paid, totalAfter })
+    }
+  }
 
   await ctx.tx
     .update(orderItems)
     .set({ status: 'void', voidedAt: new Date(), voidedBy: ctx.actorId, voidReason: reason })
     .where(eq(orderItems.id, itemId))
-
-  if (item.status === 'sent') {
-    const [p] = await ctx.tx.select().from(products).where(eq(products.id, item.productId)).for('update')
-    if (p && p.portionsLeft !== null) {
-      const [row] = await ctx.tx
-        .update(products)
-        .set({ portionsLeft: p.portionsLeft + item.qty, updatedAt: new Date() })
-        .where(eq(products.id, p.id))
-        .returning()
-      ctx.emit({
-        type: 'product.availability_changed',
-        channels: [CH.menu, CH.waiter, 'kitchen'],
-        payload: { products: [{ id: row!.id, ...availability(row!) }] }
-      })
-    }
-  }
+  await releasePortions(ctx, [item])
   await bumpVersion(ctx, orderId)
   const wasInKitchen = item.status !== 'draft'
   ctx.emit({
     type: 'item.voided',
     orderId,
     channels: [CH.waiter, CH.cashier, ...(wasInKitchen ? [CH.kitchen(item.stationId)] : []), CH.dashboard],
-    payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status }
+    payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status, approvedBy: opts.approvedBy ?? null }
   })
   return getOrderView(ctx, orderId)
 }
@@ -633,6 +676,7 @@ export async function voidOrder(ctx: TenantCtx, orderId: string, reason: string)
   const live = and(eq(orderItems.orderId, orderId), inArray(orderItems.status, ['draft', 'sent', 'picked_up']))
   const voided = await ctx.tx.select().from(orderItems).where(live)
   await ctx.tx.update(orderItems).set({ status: 'void', voidedAt: now, voidedBy: ctx.actorId, voidReason: reason }).where(live)
+  await releasePortions(ctx, voided)
   await ctx.tx
     .update(orders)
     .set({ status: 'void', voidedAt: now, voidedBy: ctx.actorId, voidReason: reason, closedAt: now, version: sql`${orders.version} + 1` })

@@ -1,21 +1,16 @@
 import { asc, eq } from 'drizzle-orm'
-import { DEMO_TENANT_ID } from '../../../db/seed'
 import { users } from '../../../db/schema'
 import { withTenant } from '../../../db/tenant'
 import { runScriptStep, SCRIPT_STEPS } from '../../../domain/demoScript'
 
 /**
  * Ejecuta un paso del guion de /demo como lo haría la persona de ese rol
- * (docs/API.md §11). Solo admin, solo con DEMO_MODE=true y solo en el tenant de demo.
+ * (docs/API.md §11). Solo admin, solo con NUXT_DEMO_MODE=true y solo en el tenant de demo.
  */
 export default defineEventHandler(async (event) => {
-  if (!useRuntimeConfig().demoMode) {
-    throw createError({ statusCode: 404, statusMessage: 'not_found', message: 'No disponible', data: { code: 'demo_disabled' } })
-  }
+  assertDemoMode(event)
   const auth = await requireAuth(event, ['admin'])
-  if (auth.tenantId !== DEMO_TENANT_ID) {
-    throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'El guion solo corre en el tenant de demo', data: { code: 'forbidden' } })
-  }
+  assertDemoTenant(auth)
   const step = SCRIPT_STEPS.find((s) => s.key === getRouterParam(event, 'step'))
   if (!step) throw createError({ statusCode: 404, statusMessage: 'not_found', message: 'Paso desconocido', data: { code: 'not_found' } })
   try {

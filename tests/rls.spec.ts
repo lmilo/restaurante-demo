@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeDb, useDb } from '../server/db/client'
-import { TENANT_TABLES } from '../server/db/schema'
+import { APPEND_ONLY_TABLES, TENANT_TABLES } from '../server/db/schema'
 import { withTenant } from '../server/db/tenant'
 import { addMovement, chargeOrder, openSession } from '../server/domain/cashier'
-import { resolveQr } from '../server/domain/auth'
+import { loginWithPin, resolveQr } from '../server/domain/auth'
 import { withIdempotency } from '../server/domain/idempotency'
 import { addItems, createOrder, sendOrder } from '../server/domain/orders'
 import { createTenant, type TestTenant } from './helpers'
@@ -26,7 +26,11 @@ async function populate(t: TestTenant) {
   await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000 }] }))
   const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000 }] }))
   expect(res.closed).toBe(true)
+  // Un PIN errado deja filas en el freno de login
+  await expect(loginWithPin({ tenantId: t.id, userId: t.users.mesera, pin: '0000', ip: 'rls-test' })).rejects.toMatchObject({ code: 'invalid_pin' })
 }
+
+const appendOnly = (table: string) => (APPEND_ONLY_TABLES as readonly string[]).includes(table)
 
 const tenantCol = (table: string) => (table === 'tenants' ? 'id' : 'tenant_id')
 
@@ -82,13 +86,20 @@ describe('aislamiento multi-tenant (RLS)', () => {
         const [seen] = (await tx.execute(sql.raw(`select count(*)::int as n from ${table} where ${col} = '${B.id}'`))) as unknown as { n: number }[]
         expect(seen!.n).toBe(0)
 
-        const updated = await tx.execute(sql.raw(`update ${table} set ${col} = ${col} where ${col} = '${B.id}'`))
-        expect(updated.count).toBe(0)
-        const deleted = await tx.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`))
-        expect(deleted.count).toBe(0)
+        if (appendOnly(table)) {
+          // Solo inserción (0005): ni siquiera sobre filas propias hay UPDATE ni DELETE
+          for (const stmt of [`update ${table} set ${col} = ${col} where ${col} = '${B.id}'`, `delete from ${table} where ${col} = '${A.id}'`]) {
+            await expect(tx.transaction((sp) => sp.execute(sql.raw(stmt)))).rejects.toMatchObject({ cause: { code: '42501' } })
+          }
+        } else {
+          const updated = await tx.execute(sql.raw(`update ${table} set ${col} = ${col} where ${col} = '${B.id}'`))
+          expect(updated.count).toBe(0)
+          const deleted = await tx.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`))
+          expect(deleted.count).toBe(0)
+        }
 
         // Copia una fila propia cambiándole el tenant: WITH CHECK debe rechazarla
-        const hasId = table !== 'tenants' && !['counters', 'product_modifier_groups', 'payment_allocations', 'order_events', 'idempotency_keys'].includes(table)
+        const hasId = table !== 'tenants' && !['counters', 'product_modifier_groups', 'payment_allocations', 'order_events', 'idempotency_keys', 'login_throttle'].includes(table)
         const patch = table === 'tenants'
           ? `jsonb_build_object('id', gen_random_uuid(), 'slug', 'x-' || gen_random_uuid())`
           : `jsonb_build_object('tenant_id', '${B.id}'${hasId ? `, 'id', gen_random_uuid()` : ''})`
@@ -107,6 +118,21 @@ describe('aislamiento multi-tenant (RLS)', () => {
       })
     })
   }
+
+  it('un pago solo admite marcar su reverso (voided_at, void_reason): el monto no se reescribe', async () => {
+    await withTenant(A.id, async ({ tx }) => {
+      const marked = await tx.execute(sql`update payments set void_reason = void_reason where tenant_id = ${A.id}`)
+      expect(marked.count).toBeGreaterThan(0)
+      await expect(tx.transaction((sp) => sp.execute(sql`update payments set amount = amount + 1`))).rejects.toMatchObject({ cause: { code: '42501' } })
+    })
+  })
+
+  it('el borrado de lo emitido solo lo hace la función de reinicio y solo en el tenant de demo', async () => {
+    await withTenant(A.id, async ({ tx }) => {
+      await expect(tx.transaction((sp) => sp.execute(sql`select app_reset_append_only()`))).rejects.toMatchObject({ cause: { code: '42501' } })
+    })
+    await expect(useDb().execute(sql`select app_reset_append_only()`)).rejects.toMatchObject({ cause: { code: '42501' } })
+  })
 
   it('B tampoco ve nada de A (simetría)', async () => {
     await withTenant(B.id, async ({ tx }) => {

@@ -4,7 +4,7 @@ import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { conflict } from './errors'
 import { loadSettings } from './menu'
-import { emitPickedUp } from './orders'
+import { assertOpen, emitPickedUp, lockOrder } from './orders'
 
 /**
  * Cocina cero clics: la pantalla de cocina es solo lectura. Lo enviado aparece
@@ -109,6 +109,10 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
 
 /** La mesera recoge el ticket completo de un toque (lo retenido se queda en cocina) */
 export async function pickupTicket(ctx: TenantCtx, batchId: string, stationId?: string) {
+  // Bloquea la orden y exige que siga abierta: cerrar deja lo no recogido en `sent` a propósito
+  const [first] = await ctx.tx.select({ orderId: orderItems.orderId }).from(orderItems).where(eq(orderItems.sendBatchId, batchId)).limit(1)
+  if (!first) throw conflict('nothing_to_pickup', 'El ticket no tiene ítems por recoger')
+  assertOpen(await lockOrder(ctx, first.orderId))
   const conds = [eq(orderItems.sendBatchId, batchId), eq(orderItems.status, 'sent'), eq(orderItems.held, false)]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))
   const picked = await ctx.tx.update(orderItems).set({ status: 'picked_up', pickedUpAt: new Date() }).where(and(...conds)).returning()
@@ -164,14 +168,15 @@ async function overdueRows(ctx: TenantCtx, lateMin: number, onlyUnreminded: bool
     eq(orders.status, 'open'),
     sql`greatest(${orderItems.sentAt}, coalesce(${orderItems.firedAt}, ${orderItems.sentAt})) < now() - make_interval(mins => ${lateMin})`
   ]
-  if (onlyUnreminded) conds.push(isNull(orderItems.pickupRemindedAt))
-  return ctx.tx
+  const q = ctx.tx
     .select({ item: orderItems, order: orders, tableLabel: diningTables.label })
     .from(orderItems)
     .innerJoin(orders, and(eq(orders.id, orderItems.orderId), eq(orders.tenantId, orderItems.tenantId)))
     .leftJoin(diningTables, and(eq(diningTables.id, orders.tableId), eq(diningTables.tenantId, orders.tenantId)))
-    .where(and(...conds))
-    .orderBy(asc(orderItems.sentAt))
+  if (!onlyUnreminded) return q.where(and(...conds)).orderBy(asc(orderItems.sentAt))
+  // Con varias instancias cada una corre el recordatorio: SKIP LOCKED evita avisar dos veces
+  conds.push(isNull(orderItems.pickupRemindedAt))
+  return q.where(and(...conds)).orderBy(asc(orderItems.sentAt)).for('update', { of: orderItems, skipLocked: true })
 }
 
 function groupByOrder(rows: Awaited<ReturnType<typeof overdueRows>>) {

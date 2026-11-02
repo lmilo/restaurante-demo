@@ -3,7 +3,7 @@ import type { PaymentMethod } from '../../shared/types'
 import { PAYMENT_METHODS } from '../../shared/types'
 import { cashMovements, cashSessions, diningTables, orders, paymentAllocations, payments } from '../db/schema'
 import { uuidv7, type TenantCtx } from '../db/tenant'
-import { fiscalView, issueForOrder } from '../fiscal'
+import { assertFiscalReady, fiscalView, issueForOrder } from '../fiscal'
 import { CH } from './channels'
 import { badRequest, conflict, notFound } from './errors'
 import { loadSettings } from './menu'
@@ -72,11 +72,15 @@ export async function openSession(ctx: TenantCtx, openingFloat: number) {
   return sessionSummary(ctx, s!.id)
 }
 
+/**
+ * Bloquea el turno abierto en la misma consulta que lo busca: si un cierre hace
+ * commit mientras esperamos el bloqueo, Postgres reevalúa `closed_at is null` sobre
+ * la fila nueva y no la devuelve. Así un cobro no cae en un turno ya arqueado y
+ * dos cierres concurrentes no se pisan.
+ */
 async function requireOpenSession(ctx: TenantCtx) {
-  const s = await findOpenSession(ctx)
+  const [s] = await ctx.tx.select().from(cashSessions).where(isNull(cashSessions.closedAt)).limit(1).for('update')
   if (!s) throw conflict('no_open_session', 'No hay turno de caja abierto')
-  // Bloquea el turno: cobros y cierre no se cruzan
-  await ctx.tx.select().from(cashSessions).where(eq(cashSessions.id, s.id)).for('update')
   return s
 }
 
@@ -237,6 +241,9 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
   if (input.tenders.some((t) => t.tip !== undefined && (!Number.isInteger(t.tip) || t.tip < 0))) throw badRequest('invalid_tip', 'Propina inválida')
   const tipCap = suggestedTip(totals.subtotal)
   if (totals.tips + tipSum > tipCap) throw badRequest('tip_over_cap', 'La propina no puede superar el 10 % del consumo', { max: tipCap - totals.tips })
+
+  // Si este cobro cierra la orden, el documento POS debe poder emitirse antes de registrar el pago
+  if (sum >= totals.balance) await assertFiscalReady(ctx)
 
   const chargeId = uuidv7()
   const splitKind = split.kind === 'equal' ? `equal:${split.parts}` : split.kind

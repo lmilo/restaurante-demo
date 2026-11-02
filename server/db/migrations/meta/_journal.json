@@ -36,6 +36,13 @@
       "when": 1793582583121,
       "tag": "0004_plato_del_dia",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793590193450,
+      "tag": "0005_seguridad_freno_login_y_solo_insercion",
+      "breakpoints": true
     }
   ]
 }

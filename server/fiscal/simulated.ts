@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { PosDocumentPayload } from '../../shared/types'
 import type { FiscalIssueInput, FiscalIssueResult, FiscalProvider } from './provider'
-import { localDateKey } from '../domain/time'
+import { isoOffset, localDateKey } from '../domain/time'
 
 const TAX_CODES_DIAN = { INC8: '04', IVA19: '01', EXCL: 'ZZ' } as const
 const TAX_LABEL = { INC8: 'INC 8 %', IVA19: 'IVA 19 %', EXCL: 'Excluido' } as const
@@ -41,7 +41,7 @@ export function buildSimulatedPos(input: FiscalIssueInput): FiscalIssueResult {
   const cudeSource = [
     input.number,
     date,
-    `${time}-05:00`,
+    `${time}${isoOffset(input.issuedAt, input.timezone)}`,
     (total - taxTotal).toFixed(2),
     '01', iva.toFixed(2),
     '04', inc.toFixed(2),

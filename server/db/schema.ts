@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   bigint,
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -95,9 +96,27 @@ export const users = pgTable(
     role: roleEnum('role').notNull(),
     pinHash: text('pin_hash').notNull(),
     active: boolean('active').notNull().default(true),
+    /** Sube al cambiar rol, PIN o estado: invalida las sesiones y tokens de marco emitidos antes */
+    sessionVersion: integer('session_version').notNull().default(1),
     createdAt: createdAt()
   },
   (t) => [unique('users_tenant_id_uq').on(t.tenantId, t.id)]
+)
+
+/**
+ * Freno de login persistente (compartido entre instancias y reinicios).
+ * subject = `user:<id>` o `ip:<dirección>`; el bloqueo crece exponencialmente.
+ */
+export const loginThrottle = pgTable(
+  'login_throttle',
+  {
+    tenantId: tenantId().references(() => tenants.id),
+    subject: text('subject').notNull(),
+    fails: integer('fails').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastFailAt: timestamp('last_fail_at', { withTimezone: true })
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.subject] })]
 )
 
 export const floors = pgTable(
@@ -365,7 +384,9 @@ export const orderItems = pgTable(
     foreignKey({ columns: [t.tenantId, t.productId], foreignColumns: [products.tenantId, products.id] }),
     foreignKey({ columns: [t.tenantId, t.stationId], foreignColumns: [stations.tenantId, stations.id] }),
     foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] }),
-    foreignKey({ columns: [t.tenantId, t.voidedBy], foreignColumns: [users.tenantId, users.id] })
+    foreignKey({ columns: [t.tenantId, t.voidedBy], foreignColumns: [users.tenantId, users.id] }),
+    check('order_items_qty_positive', sql`${t.qty} > 0`),
+    check('order_items_amounts_non_negative', sql`${t.lineTotal} >= 0 and ${t.taxAmount} >= 0`)
   ]
 )
 
@@ -428,7 +449,8 @@ export const cashSessions = pgTable(
     uniqueIndex('cash_sessions_one_open_uq').on(t.tenantId, t.locationId).where(sql`closed_at is null`),
     foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }),
     foreignKey({ columns: [t.tenantId, t.openedBy], foreignColumns: [users.tenantId, users.id] }),
-    foreignKey({ columns: [t.tenantId, t.closedBy], foreignColumns: [users.tenantId, users.id] })
+    foreignKey({ columns: [t.tenantId, t.closedBy], foreignColumns: [users.tenantId, users.id] }),
+    check('cash_sessions_opening_float_non_negative', sql`${t.openingFloat} >= 0`)
   ]
 )
 
@@ -446,7 +468,8 @@ export const cashMovements = pgTable(
   },
   (t) => [
     foreignKey({ columns: [t.tenantId, t.cashSessionId], foreignColumns: [cashSessions.tenantId, cashSessions.id] }),
-    foreignKey({ columns: [t.tenantId, t.actorId], foreignColumns: [users.tenantId, users.id] })
+    foreignKey({ columns: [t.tenantId, t.actorId], foreignColumns: [users.tenantId, users.id] }),
+    check('cash_movements_amount_positive', sql`${t.amount} > 0`)
   ]
 )
 
@@ -479,7 +502,10 @@ export const payments = pgTable(
     index('payments_tenant_created_idx').on(t.tenantId, t.createdAt),
     foreignKey({ columns: [t.tenantId, t.orderId], foreignColumns: [orders.tenantId, orders.id] }),
     foreignKey({ columns: [t.tenantId, t.cashSessionId], foreignColumns: [cashSessions.tenantId, cashSessions.id] }),
-    foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] })
+    foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] }),
+    check('payments_amount_positive', sql`${t.amount} > 0`),
+    check('payments_tip_change_non_negative', sql`${t.tipAmount} >= 0 and ${t.changeAmount} >= 0`),
+    check('payments_received_non_negative', sql`${t.receivedAmount} is null or ${t.receivedAmount} >= 0`)
   ]
 )
 
@@ -494,7 +520,8 @@ export const paymentAllocations = pgTable(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.paymentId, t.orderItemId] }),
     foreignKey({ columns: [t.tenantId, t.paymentId], foreignColumns: [payments.tenantId, payments.id] }),
-    foreignKey({ columns: [t.tenantId, t.orderItemId], foreignColumns: [orderItems.tenantId, orderItems.id] })
+    foreignKey({ columns: [t.tenantId, t.orderItemId], foreignColumns: [orderItems.tenantId, orderItems.id] }),
+    check('payment_allocations_amount_positive', sql`${t.amount} > 0`)
   ]
 )
 
@@ -562,5 +589,12 @@ export const TENANT_TABLES = [
   'payments',
   'payment_allocations',
   'fiscal_documents',
-  'idempotency_keys'
+  'idempotency_keys',
+  'login_throttle'
 ] as const
+
+/**
+ * Tablas de solo inserción para el rol de la app (migración 0005): lo emitido no
+ * se reescribe ni se borra. El reinicio de demo pasa por app_reset_append_only().
+ */
+export const APPEND_ONLY_TABLES = ['fiscal_documents', 'payments', 'payment_allocations', 'order_events', 'cash_movements'] as const

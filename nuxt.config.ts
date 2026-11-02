@@ -1,5 +1,32 @@
 import tailwindcss from '@tailwindcss/vite'
 
+// Cabeceras de seguridad para todas las respuestas. /demo enmarca pantallas del
+// mismo origen: frame-ancestors 'self' lo permite y bloquea el clickjacking externo.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'same-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()'
+}
+
+// 'unsafe-inline' en script-src: Nuxt escribe en línea window.__NUXT__ (config y payload).
+// Un nonce por petición exigiría nuxt-security; lo que sí queda cerrado es cargar
+// scripts de otro origen, enmarcar desde fuera y enviar formularios o conexiones a terceros.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join('; ')
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-08-16',
   devtools: { enabled: false },
@@ -48,7 +75,32 @@ export default defineNuxtConfig({
       password: process.env.NUXT_SESSION_PASSWORD || '',
       maxAge: 60 * 60 * 12
     },
-    demoMode: process.env.DEMO_MODE === 'true',
+    // Se decide en runtime con NUXT_DEMO_MODE=true (nunca en el build): por defecto apagado
+    demoMode: false,
+    // Proxies de confianza delante de la app (NUXT_TRUSTED_PROXY_HOPS=1 en Render); 0 = ignora X-Forwarded-For
+    trustedProxyHops: 0,
     defaultTenantSlug: process.env.DEFAULT_TENANT_SLUG || 'demo'
+  },
+
+  // Compatibilidad local: un .env viejo con DEMO_MODE=true sigue activando /demo en `nuxt dev`
+  $development: {
+    runtimeConfig: { demoMode: process.env.DEMO_MODE === 'true' }
+  },
+
+  routeRules: {
+    '/**': { headers: SECURITY_HEADERS }
+  },
+
+  // CSP solo en producción: en desarrollo Vite inyecta scripts y abre el websocket de HMR
+  $production: {
+    routeRules: {
+      '/**': {
+        headers: {
+          ...SECURITY_HEADERS,
+          'Content-Security-Policy': CSP,
+          'Strict-Transport-Security': 'max-age=31536000; includeSubDomains'
+        }
+      }
+    }
   }
 })

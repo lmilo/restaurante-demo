@@ -43,3 +43,20 @@ export function localDateKey(date: Date, timeZone: string): string {
 export function localHour(date: Date, timeZone: string): number {
   return localParts(date, timeZone).h
 }
+
+/** Desfase ISO de la zona en esa fecha: '-05:00' en Bogotá */
+export function isoOffset(date: Date, timeZone: string): string {
+  const min = tzOffsetMinutes(date, timeZone)
+  const abs = Math.abs(min)
+  return `${min < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
+}
+
+/** ¿Es una zona IANA que Intl reconoce? ('Bogota' no; 'America/Bogota' sí) */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}

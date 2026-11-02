@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import { diningTables, fiscalDocuments, orderItems, orders, payments, products } from '../db/schema'
+import { counters, diningTables, fiscalDocuments, orderItems, orders, payments, products } from '../db/schema'
 import { nextCounter, type TenantCtx } from '../db/tenant'
 import { DomainError, notFound } from '../domain/errors'
 import { loadTenant } from '../domain/menu'
+import { localDateKey } from '../domain/time'
 import { BILLABLE } from '../domain/orders'
 import type { FiscalProvider } from './provider'
 import { SimulatedProvider } from './simulated'
@@ -15,7 +16,37 @@ export function providerFor(name: string): FiscalProvider {
   return p
 }
 
-/** Emite el documento POS de una orden pagada. Idempotente: si ya existe, lo devuelve. */
+/**
+ * ¿Se puede emitir hoy? Resolución vigente en la fecha local del tenant y rango sin
+ * agotar. Caja lo comprueba ANTES de registrar el pago que cierra la orden: un
+ * rechazo aquí no deja un cobro hecho en el datáfono sin documento.
+ */
+export async function assertFiscalReady(ctx: TenantCtx, at = new Date()) {
+  const tenant = await loadTenant(ctx)
+  providerFor(tenant.fiscalProvider)
+  const cfg = tenant.fiscalConfig
+  const today = localDateKey(at, tenant.settings.timezone)
+  if (cfg.validFrom && today < cfg.validFrom) {
+    throw new DomainError(409, 'fiscal_resolution_not_valid_yet', 'La resolución de numeración aún no está vigente', { validFrom: cfg.validFrom })
+  }
+  if (cfg.validTo && today > cfg.validTo) {
+    throw new DomainError(409, 'fiscal_resolution_expired', 'La resolución de numeración venció: actualízala en ajustes', { validTo: cfg.validTo })
+  }
+  const [c] = await ctx.tx.select({ value: counters.value }).from(counters).where(eq(counters.name, 'fiscal_pos'))
+  if (cfg.rangeFrom + (c?.value ?? 0) > cfg.rangeTo) {
+    throw new DomainError(409, 'fiscal_range_exhausted', 'Se agotó el rango de numeración autorizado')
+  }
+  return tenant
+}
+
+/**
+ * Emite el documento POS de una orden pagada. Idempotente: si ya existe, lo devuelve.
+ *
+ * Corre dentro de la transacción del cobro porque el proveedor simulado es local y
+ * síncrono. Un proveedor remoto (Alegra, DIAN directo) no debe llamarse aquí: va
+ * con outbox (insertar `pending`, emitir fuera de la transacción con reintentos por
+ * `number`). Ver docs/API.md §fiscal.
+ */
 export async function issueForOrder(ctx: TenantCtx, orderId: string) {
   const [existing] = await ctx.tx
     .select()
@@ -23,7 +54,8 @@ export async function issueForOrder(ctx: TenantCtx, orderId: string) {
     .where(and(eq(fiscalDocuments.orderId, orderId), eq(fiscalDocuments.type, 'pos_electronico')))
   if (existing) return existing
 
-  const tenant = await loadTenant(ctx)
+  const issuedAt = new Date()
+  const tenant = await assertFiscalReady(ctx, issuedAt)
   const [order] = await ctx.tx.select().from(orders).where(eq(orders.id, orderId))
   if (!order) throw notFound('Orden')
   const table = order.tableId ? (await ctx.tx.select().from(diningTables).where(eq(diningTables.id, order.tableId)))[0] : undefined
@@ -38,7 +70,11 @@ export async function issueForOrder(ctx: TenantCtx, orderId: string) {
   const consecutive = cfg.rangeFrom + (await nextCounter(ctx.tx, ctx.tenantId, 'fiscal_pos')) - 1
   if (consecutive > cfg.rangeTo) throw new DomainError(409, 'fiscal_range_exhausted', 'Se agotó el rango de numeración autorizado')
   const number = `${cfg.prefix}${consecutive}`
-  const issuedAt = new Date()
+  // Aviso único al cruzar el 80 % del rango: hay que pedir una resolución nueva a tiempo
+  const warnAt = cfg.rangeFrom + Math.floor((cfg.rangeTo - cfg.rangeFrom) * 0.8)
+  if (consecutive === warnAt) {
+    ctx.emit({ type: 'fiscal.range_low', channels: ['dashboard', 'cashier'], payload: { consecutive, rangeTo: cfg.rangeTo } })
+  }
 
   const result = await providerFor(tenant.fiscalProvider).issue({
     number,

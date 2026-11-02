@@ -10,6 +10,14 @@ declare module '#auth-utils' {
     user: User
     loggedInAt: string
   }
+
+  /** Solo servidor: nuxt-auth-utils no lo envía al cliente */
+  interface SecureSessionData {
+    /** users.session_version al iniciar sesión: si cambió, la sesión quedó revocada */
+    v?: number
+    /** Época de demo del token de marco: el reinicio de la demo la sube y revoca el token */
+    demoEpoch?: number
+  }
 }
 
 export {}

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, ne, sql } from 'drizzle-orm'
 import type { Role, TenantSettings } from '../../shared/types'
 import {
   categories,
@@ -330,17 +330,10 @@ export async function listUsers(ctx: TenantCtx) {
   return (await ctx.tx.select().from(users).orderBy(asc(users.name))).map(userView)
 }
 
-/** El login acepta solo el PIN: dos usuarios activos no pueden compartirlo */
-async function assertPinFree(ctx: TenantCtx, pin: string, exceptId?: string) {
-  const all = await ctx.tx.select().from(users).where(eq(users.active, true))
-  for (const u of all) {
-    if (u.id !== exceptId && (await bcrypt.compare(pin, u.pinHash))) throw conflict('pin_taken', 'Ese PIN ya lo usa otra persona')
-  }
-}
-
 export async function createUser(ctx: TenantCtx, input: { name: string; role: Role; pin: string }) {
+  // Sin unicidad de PIN: el login exige userId, y comprobarla obligaba a un bcrypt por usuario
+  // y le revelaba al admin el PIN de otra persona («ese PIN ya lo usa alguien»)
   if (!PIN_RE.test(input.pin)) throw badRequest('invalid_pin', 'El PIN debe tener 4 dígitos')
-  await assertPinFree(ctx, input.pin)
   const [row] = await ctx.tx
     .insert(users)
     .values({ tenantId: ctx.tenantId, name: input.name, role: input.role, pinHash: await bcrypt.hash(input.pin, 10) })
@@ -353,13 +346,18 @@ export async function updateUser(ctx: TenantCtx, id: string, input: { name?: str
   const patch: Partial<typeof users.$inferInsert> = pick(rest)
   if (pin !== undefined) {
     if (!PIN_RE.test(pin)) throw badRequest('invalid_pin', 'El PIN debe tener 4 dígitos')
-    await assertPinFree(ctx, pin, id)
     patch.pinHash = await bcrypt.hash(pin, 10)
   }
   if (id === ctx.actorId && (input.active === false || (input.role && input.role !== 'admin'))) {
     throw conflict('cannot_demote_self', 'No puedes desactivarte ni quitarte el rol de admin')
   }
-  const [row] = await ctx.tx.update(users).set(patch).where(eq(users.id, id)).returning()
+  // Rol, PIN o estado cambian quién puede operar: revoca sesiones y tokens de marco vigentes
+  const revokes = pin !== undefined || input.role !== undefined || input.active !== undefined
+  const [row] = await ctx.tx
+    .update(users)
+    .set(revokes ? { ...patch, sessionVersion: sql`${users.sessionVersion} + 1` } : patch)
+    .where(eq(users.id, id))
+    .returning()
   if (!row) throw notFound('Usuario')
   return userView(row)
 }

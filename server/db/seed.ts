@@ -41,7 +41,7 @@ import {
   DEMO_TENANT_SLUG,
   DEMO_USERS
 } from './seed-data'
-import { withTenant, type TenantCtx } from './tenant'
+import { nextCounter, withTenant, type TenantCtx } from './tenant'
 
 /** UUID estable a partir de un nombre: la semilla siempre produce los mismos IDs (y los mismos QR) */
 export function stableId(name: string): string {
@@ -68,24 +68,23 @@ function mulberry32(seed: number) {
 }
 
 /**
- * Borra los datos del tenant (salvo la fila del tenant y el contador de eventos,
- * para que seq siga creciendo y los clientes SSE no se confundan).
+ * Borra los datos del tenant (salvo la fila del tenant y los contadores de eventos
+ * y de época de demo, para que seq siga creciendo y los clientes SSE no se confundan).
  * Solo para la semilla y el reinicio de demo.
  */
 export async function resetTenantData(ctx: TenantCtx) {
   const { tx } = ctx
+  // Pagos, documentos, movimientos y eventos son de solo inserción para la app (0005):
+  // los borra una función del dueño que solo actúa sobre el tenant de demo
+  await tx.execute(sql`select app_reset_append_only()`)
   // Orden inverso de dependencias; RLS limita todo al tenant actual
   for (const table of [
-    'payment_allocations',
-    'fiscal_documents',
-    'payments',
-    'cash_movements',
     'cash_sessions',
     'order_item_modifiers',
     'order_items',
     'orders',
-    'order_events',
     'idempotency_keys',
+    'login_throttle',
     'product_modifier_groups',
     'quick_notes',
     'modifiers',
@@ -101,7 +100,8 @@ export async function resetTenantData(ctx: TenantCtx) {
   await tx.execute(sql`delete from stations`)
   await tx.execute(sql`delete from users`)
   await tx.execute(sql`delete from locations`)
-  await tx.delete(counters).where(and(ne(counters.name, 'events')))
+  // `events` sigue creciendo (los clientes SSE no retroceden) y `demo_epoch` revoca los tokens de marco
+  await tx.delete(counters).where(and(ne(counters.name, 'events'), ne(counters.name, 'demo_epoch')))
 }
 
 async function insertChunks<T>(rows: T[], insert: (chunk: T[]) => Promise<unknown>, size = 500) {
@@ -493,6 +493,8 @@ export async function seedDemo(opts: { db?: Db; history?: boolean; actorId?: str
     async (ctx) => {
       await resetTenantData(ctx)
       const result = await seedTenant(ctx, { slug: DEMO_TENANT_SLUG, history: opts.history ?? true })
+      // Los tokens de marco emitidos antes del reinicio dejan de valer (server/utils/demoFrame.ts)
+      await nextCounter(ctx.tx, ctx.tenantId, 'demo_epoch')
       ctx.emit({ type: 'demo.reset', channels: ['waiter', 'menu', 'cashier', 'dashboard', 'kitchen'], payload: {} })
       return result
     },

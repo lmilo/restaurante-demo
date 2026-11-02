@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { allowedChannel, streamEvents } from '../realtime/sse'
+import { allowedChannel, resumeFrom, STREAM_LIMITS, streamEvents } from '../realtime/sse'
 
 const schema = z.object({
-  channels: z.string().min(1),
+  channels: z.string().min(1).max(500),
   after: z.coerce.number().int().min(0).optional()
 })
 
@@ -14,7 +14,12 @@ export default defineEventHandler(async (event) => {
   if (denied.length) {
     throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'Canal no permitido', data: { code: 'channel_forbidden', channels: denied } })
   }
-  const lastEventId = getHeader(event, 'last-event-id')
-  const after = lastEventId && /^\d+$/.test(lastEventId) ? Number(lastEventId) : q.after
-  return streamEvents(event, auth.tenantId, channels, after)
+  try {
+    return await streamEvents(event, auth.tenantId, channels, resumeFrom(event, q.after), {
+      audience: 'staff',
+      limits: [{ key: `staff:${auth.userId}`, max: STREAM_LIMITS.staffPerUser }]
+    })
+  } catch (err) {
+    throw toHttpError(err)
+  }
 })

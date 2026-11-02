@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeDb } from '../server/db/client'
 import { getTickets } from '../server/domain/kitchen'
@@ -9,7 +10,7 @@ import { signFrameToken, verifyFrameToken } from '../server/utils/demoFrame'
 import { createTenant, type TestTenant } from './helpers'
 
 describe('token de sesión por marco (/demo)', () => {
-  const user = { id: 'u1', tenantId: 't1', name: 'Camila', role: 'mesero' as const }
+  const user = { id: 'u1', tenantId: 't1', name: 'Camila', role: 'mesero' as const, sessionVersion: 1, demoEpoch: 0 }
   const secret = 'secreto-de-prueba-de-al-menos-32-caracteres'
 
   it('ida y vuelta con el mismo secreto', () => {
@@ -22,8 +23,20 @@ describe('token de sesión por marco (/demo)', () => {
     const [data, mac] = t.split('.')
     const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(data!, 'base64url').toString()), r: 'admin' })).toString('base64url')
     expect(verifyFrameToken(`${forged}.${mac}`, secret)).toBeNull()
-    expect(verifyFrameToken(signFrameToken(user, secret, Date.now() - 13 * 3600_000), secret)).toBeNull()
+    // Vida corta: 2 h
+    expect(verifyFrameToken(signFrameToken(user, secret, Date.now() - 2 * 3600_000 - 1000), secret)).toBeNull()
+    expect(verifyFrameToken(signFrameToken(user, secret, Date.now() - 3600_000), secret)).not.toBeNull()
     expect(verifyFrameToken('basura', secret)).toBeNull()
+  })
+
+  it('un token sin versión de sesión ni época (formato anterior) no vale', () => {
+    const t = signFrameToken(user, secret)
+    const [data] = t.split('.')
+    const { v: _v, e: _e, ...legacy } = JSON.parse(Buffer.from(data!, 'base64url').toString())
+    const body = Buffer.from(JSON.stringify(legacy)).toString('base64url')
+    // Firmado de verdad con el secreto: falla por formato, no por firma
+    const mac = createHmac('sha256', createHash('sha256').update(`demo-frame:${secret}`).digest()).update(body).digest('base64url')
+    expect(verifyFrameToken(`${body}.${mac}`, secret)).toBeNull()
   })
 })
 
