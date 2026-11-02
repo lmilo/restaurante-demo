@@ -8,6 +8,10 @@ const { range, today, compare, hourly, loading, refreshing, failed, updatedAt, r
 const now = useNow()
 const { api } = useApi()
 
+// El panel «En vivo» no abre otro stream: se refresca con los eventos del del dashboard
+const liveRef = ref<{ refreshSoon: () => void } | null>(null)
+stream.on('*', () => liveRef.value?.refreshSoon())
+
 const METHOD_LABEL: Record<string, string> = {
   efectivo: 'Efectivo', datafono: 'Datáfono', nequi: 'Nequi', daviplata: 'Daviplata', breb: 'Bre-B', transferencia: 'Transferencia'
 }
@@ -91,6 +95,8 @@ const noSalesYet = computed(() => !loading.value && today.value && today.value.o
       </section>
 
       <UiBanner v-if="noSalesYet" tone="info" icon="chart-no-axes-column" title="Hoy todavía no hay ventas." description="Las cifras aparecen cuando caja cierre la primera orden." compact />
+
+      <DashboardLive ref="liveRef" :today="today" />
 
       <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div class="flex flex-col gap-6 xl:col-span-8">
