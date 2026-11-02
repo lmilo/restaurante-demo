@@ -29,6 +29,17 @@ function onInput(e: Event) {
   const digits = (e.target as HTMLInputElement).value.replace(/[^\d-]/g, '')
   model.value = digits === '' ? null : clamp(Number(digits))
 }
+/**
+ * Con `money` el texto cambia al enfocar ("200.000" → "200000") y ese re-render borra cualquier
+ * selección hecha antes: se selecciona todo después, para que lo tecleado reemplace la base.
+ */
+async function onFocus(e: FocusEvent) {
+  focused.value = true
+  if (!props.money) return
+  const el = e.target as HTMLInputElement
+  await nextTick()
+  if (document.activeElement === el) el.select()
+}
 function bump(dir: 1 | -1) {
   model.value = clamp((model.value ?? props.min) + dir * props.step)
 }
@@ -62,7 +73,7 @@ function bump(dir: 1 | -1) {
       :aria-describedby="field?.describedBy.value"
       :class="['tabular w-16 min-w-0 flex-1 border-x border-line bg-transparent text-center text-lg font-bold text-ink focus:outline-none', money && 'w-32']"
       @input="onInput"
-      @focus="focused = true"
+      @focus="onFocus"
       @blur="focused = false"
     />
     <button
