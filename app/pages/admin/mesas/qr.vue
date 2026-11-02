@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useAdminList, type AdminTable } from '~/composables/admin/useAdmin'
-import { qrPath } from '~/composables/admin/qr'
 
 definePageMeta({ layout: false, roles: PAGE_ROLES.admin, title: 'Hoja de QR' })
 useHead({ title: 'Hoja de QR' })

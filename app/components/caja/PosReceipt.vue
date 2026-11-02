@@ -5,7 +5,6 @@
  */
 import type { PosDocumentView } from '~/composables/caja/types'
 import { METHOD_LABEL } from '~/composables/caja/payment'
-import { qrSvg } from '~/composables/caja/useQr'
 import type { PaymentMethod } from '~~/shared/types'
 
 const props = defineProps<{ doc: PosDocumentView }>()
