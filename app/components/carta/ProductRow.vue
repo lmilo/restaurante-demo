@@ -19,6 +19,7 @@ const failed = ref(false)
 
 <template>
   <button
+    :data-demo="`product-${slugText(product.name)}`"
     type="button"
     :aria-label="label"
     class="flex w-full gap-3 border-b border-line py-3.5 text-left focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"

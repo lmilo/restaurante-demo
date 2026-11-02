@@ -4,11 +4,12 @@
  * (celular de mesera, TV de cocina, celular del cliente; caja, dashboard y admin en el centro
  * por pestañas) con el guion paso a paso, «Hacerlo por mí», «Automático» y reinicio.
  *
- * Sesión por marco: cada iframe lleva `?demoFrame=<token>` de su rol (server/utils/demoFrame.ts),
- * así comparten navegador sin pisarse la cookie. Los marcos viven en una sola capa con posición
- * absoluta: enfocar uno solo cambia su transform; moverlos en el DOM recargaría los iframes.
+ * La página compone: escenario y sesión por marco en `useDemoStage`, guion y Automático en
+ * `useDemoScript`. Aquí queda solo el teclado, la pantalla completa y el reinicio.
  */
-import { FRAME_ICON, FRAME_LABEL, FRAME_WHERE, SCRIPT, type CenterId, type FrameId, type Nudge, type ScriptContext } from '~/composables/demo/script'
+import { FRAME_ICON, FRAME_LABEL, FRAME_WHERE, type FrameId } from '~/composables/demo/script'
+import { CENTERS, FOCUS_ITEMS, FRAME_IDS, NATIVE, columnOf, useDemoStage } from '~/composables/demo/useDemoStage'
+import { useDemoScript } from '~/composables/demo/useDemoScript'
 
 definePageMeta({ layout: false, roles: PAGE_ROLES.demo })
 useHead({ title: 'Demo en vivo', htmlAttrs: { 'data-surface': 'staff' } })
@@ -17,230 +18,35 @@ const { api } = useApi()
 const toast = useToast()
 const brand = useTenantBrand()
 
-// ── marcos ────────────────────────────────────────────────────────────
-interface Native { w: number; h: number; bezel: number; radius: number; kind: 'phone' | 'tv' | 'desk' }
-const PHONE: Native = { w: 390, h: 844, bezel: 12, radius: 54, kind: 'phone' }
-const DESK: Native = { w: 1440, h: 900, bezel: 10, radius: 14, kind: 'desk' }
-const NATIVE: Record<FrameId, Native> = {
-  mesera: PHONE,
-  cliente: PHONE,
-  cocina: { w: 1920, h: 1080, bezel: 16, radius: 20, kind: 'tv' },
-  caja: DESK,
-  dashboard: DESK,
-  admin: DESK
-}
-const FRAME_IDS: FrameId[] = ['mesera', 'cocina', 'caja', 'dashboard', 'admin', 'cliente']
-const CENTERS: { id: CenterId; key: string }[] = [
-  { id: 'cocina', key: '2' },
-  { id: 'caja', key: '4' },
-  { id: 'dashboard', key: '5' },
-  { id: 'admin', key: '6' }
-]
+const stage = ref<HTMLElement | null>(null)
+const { setup, setupError, loadFrames, srcFor, frameName, center, focus, mounted, boxes, visible, showCenter, focusFrame: focusColumn } = useDemoStage(stage)
 
-interface FramesResponse {
-  frames: Record<'mesera' | 'cocina' | 'caja' | 'admin', { token: string; name: string } | null>
-  table: { id: string; label: string; qrToken: string } | null
-}
-const setup = ref<FramesResponse | null>(null)
-const setupError = ref<string | null>(null)
-const center = ref<CenterId>('cocina')
-/** Columna enfocada («pantalla completa por rol»): ocupa el 70 % y las otras quedan de miniatura */
-const focus = ref<'left' | 'center' | 'right' | null>(null)
 /** Una recarga por marco (tras reiniciar) cambia la key del iframe */
 const reloadKey = ref(0)
 const loaded = reactive<Record<FrameId, boolean>>({ mesera: false, cocina: false, cliente: false, caja: false, dashboard: false, admin: false })
-/** Admin se monta la primera vez que se abre: no hace falta en el guion */
-const mounted = reactive<Record<FrameId, boolean>>({ mesera: true, cocina: true, cliente: true, caja: true, dashboard: true, admin: false })
 const iframes = new Map<FrameId, HTMLIFrameElement>()
 
-async function loadFrames() {
-  setupError.value = null
-  try {
-    const r = await api('/api/demo/frames', { method: 'POST', toast: false })
-    setup.value = r as FramesResponse
-  } catch (e) {
-    setupError.value = (e as Error).message || 'No se pudo preparar el modo presentación.'
+const script = useDemoScript(iframes, {
+  onStep: (c, frame) => {
+    showCenter(c)
+    if (focus.value) focus.value = columnOf(frame)
   }
-}
-
-function srcFor(id: FrameId) {
-  const s = setup.value
-  if (!s) return ''
-  const t = (role: keyof FramesResponse['frames']) => encodeURIComponent(s.frames[role]?.token ?? '')
-  switch (id) {
-    case 'mesera': return `/mesera?demoFrame=${t('mesera')}`
-    case 'cocina': return `/cocina?demoFrame=${t('cocina')}`
-    case 'caja': return `/caja?demoFrame=${t('caja')}`
-    case 'dashboard': return `/dashboard?demoFrame=${t('admin')}`
-    case 'admin': return `/admin?demoFrame=${t('admin')}`
-    case 'cliente': return s.table ? `/carta/${s.table.qrToken}` : ''
-  }
-}
-
-function frameName(id: FrameId) {
-  const s = setup.value
-  const who = id === 'mesera' ? s?.frames.mesera?.name : id === 'caja' ? s?.frames.caja?.name : id === 'cliente' && s?.table ? `mesa ${s.table.label}` : null
-  return who ? `${FRAME_LABEL[id]} · ${who}` : FRAME_LABEL[id]
-}
-
-// ── escenario: posición y escala de cada marco ───────────────────────
-const stage = ref<HTMLElement | null>(null)
-const size = reactive({ w: 0, h: 0 })
-const LABEL_H = 30
-
-function columnOf(id: FrameId): 'left' | 'center' | 'right' {
-  return id === 'mesera' ? 'left' : id === 'cliente' ? 'right' : 'center'
-}
-
-interface Box { x: number; y: number; w: number; h: number; k: number }
-const boxes = computed(() => {
-  const W = size.w
-  const H = size.h
-  const out = {} as Record<FrameId, Box>
-  if (!W || !H) return out
-  const gap = Math.max(12, Math.round(W * 0.016))
-  const frac = (col: 'left' | 'center' | 'right') => (focus.value ? (focus.value === col ? 0.7 : 0.15) : col === 'center' ? 0.62 : 0.19)
-  const usable = W - 2 * gap
-  const colX = { left: 0, center: usable * frac('left') + gap, right: usable * (frac('left') + frac('center')) + 2 * gap }
-  for (const id of FRAME_IDS) {
-    const col = columnOf(id)
-    const n = NATIVE[id]
-    const nw = n.w + 2 * n.bezel
-    const nh = n.h + 2 * n.bezel
-    const cw = usable * frac(col)
-    const ch = H - LABEL_H
-    const k = Math.min(cw / nw, ch / nh)
-    const w = nw * k
-    const h = nh * k
-    // Arriba alineados: las etiquetas quedan en una sola línea y el aire sobra abajo, no en medio
-    out[id] = { x: colX[col] + (cw - w) / 2, y: LABEL_H + Math.min(8, (ch - h) / 2), w, h, k }
-  }
-  return out
 })
-
-function visible(id: FrameId) {
-  return columnOf(id) !== 'center' || center.value === id
-}
-
-let ro: ResizeObserver | null = null
-onMounted(() => {
-  ro = new ResizeObserver(([entry]) => {
-    if (!entry) return
-    size.w = entry.contentRect.width
-    size.h = entry.contentRect.height
-  })
-  if (stage.value) ro.observe(stage.value)
-})
-onBeforeUnmount(() => ro?.disconnect())
-
-// ── guion ─────────────────────────────────────────────────────────────
-const stepIndex = ref(0)
-const step = computed(() => SCRIPT[stepIndex.value]!)
-const ctx = reactive<ScriptContext>({ tableId: '', fiscalNumber: null })
-const running = ref(false)
-const auto = ref(false)
-const done = reactive(new Set<number>())
+const { SCRIPT, stepIndex, step, ctx, running, auto, done } = script
 
 watch(setup, (s) => {
-  if (s?.table) ctx.tableId = s.table.id
+  if (s?.table) {
+    ctx.tableId = s.table.id
+    ctx.tableLabel = s.table.label
+  }
 })
-
-function post(n: Nudge) {
-  const win = iframes.get(n.frame)?.contentWindow
-  if (!win) return
-  const { frame: _frame, ...msg } = n
-  win.postMessage(msg, window.location.origin)
-}
-async function sendNudges(list: Nudge[]) {
-  for (const n of list) {
-    post(n)
-    await wait(450)
-  }
-}
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-function showCenter(id: CenterId) {
-  mounted[id] = true
-  center.value = id
-}
-
-async function go(i: number) {
-  if (i < 0 || i >= SCRIPT.length) return
-  stepIndex.value = i
-  const s = SCRIPT[i]!
-  showCenter(s.center)
-  if (focus.value) focus.value = columnOf(s.frame)
-  if (s.onEnter) {
-    await wait(300)
-    await sendNudges(s.onEnter(ctx))
-  }
-}
-
-// Ruta dinámica en una función propia y con tipo explícito: así TS no infiere la ruta al revés (UI.md §6)
-async function callStep(key: string): Promise<{ fiscalNumber?: string | null }> {
-  const url: string = `/api/demo/script/${key}`
-  const r = await api(url as '/api/demo/script/:step', { method: 'POST' })
-  return r as { fiscalNumber?: string | null }
-}
-
-async function runStep() {
-  const s = step.value
-  if (!s.action || running.value) return
-  running.value = true
-  try {
-    const r = await callStep(s.key)
-    if (r.fiscalNumber) ctx.fiscalNumber = r.fiscalNumber
-    done.add(stepIndex.value)
-    if (s.afterRun) {
-      await wait(500)
-      await sendNudges(s.afterRun(ctx))
-    }
-  } catch {
-    auto.value = false
-  } finally {
-    running.value = false
-  }
-}
-
-function next() {
-  if (stepIndex.value < SCRIPT.length - 1) void go(stepIndex.value + 1)
-}
-function prev() {
-  if (stepIndex.value > 0) void go(stepIndex.value - 1)
-}
-
-/** Automático: cada paso se anuncia, se ejecuta por la API y se deja ver antes de seguir */
-async function startAuto() {
-  if (auto.value) {
-    auto.value = false
-    return
-  }
-  auto.value = true
-  if (stepIndex.value === SCRIPT.length - 1) await go(0)
-  else await go(stepIndex.value)
-  while (auto.value) {
-    await wait(2200)
-    if (!auto.value) break
-    if (step.value.action && !done.has(stepIndex.value)) await runStep()
-    await wait(step.value.action ? 3800 : 2600)
-    if (!auto.value) break
-    if (stepIndex.value >= SCRIPT.length - 1) break
-    await go(stepIndex.value + 1)
-  }
-  auto.value = false
-}
 
 // ── enfocar y pantalla completa ──────────────────────────────────────
 const menuOpen = ref(false)
 const isFullscreen = ref(false)
 function focusFrame(id: FrameId | null) {
   menuOpen.value = false
-  if (!id) {
-    focus.value = null
-    return
-  }
-  if (columnOf(id) === 'center') showCenter(id as CenterId)
-  focus.value = columnOf(id)
+  focusColumn(id)
 }
 async function toggleFullscreen(force?: boolean) {
   const want = force ?? !document.fullscreenElement
@@ -253,29 +59,27 @@ function focusFullscreen(id: FrameId) {
   focusFrame(id)
   void toggleFullscreen(true)
 }
-const FOCUS_ITEMS: { id: FrameId; key: string }[] = [
-  { id: 'mesera', key: '1' },
-  { id: 'cocina', key: '2' },
-  { id: 'cliente', key: '3' },
-  { id: 'caja', key: '4' },
-  { id: 'dashboard', key: '5' }
-]
 
 // ── reiniciar ─────────────────────────────────────────────────────────
 const resetOpen = ref(false)
 const resetting = ref(false)
+async function resetReq() {
+  const r = await api('/api/demo/reset', { method: 'POST' })
+  return r
+}
 async function resetDemo() {
   resetting.value = true
-  auto.value = false
+  script.stopAuto()
   try {
-    await api('/api/demo/reset', { method: 'POST' })
-    done.clear()
-    ctx.fiscalNumber = null
+    // El reinicio revoca los tokens de marco: los nuevos vienen en la respuesta
+    const r = await resetReq()
+    setup.value = { frames: r.frames, table: r.table }
+    script.restart()
     focus.value = null
     for (const id of FRAME_IDS) loaded[id] = false
     // Los marcos ya recargan con `demo.reset`; esto cubre al que estuviera desconectado
     reloadKey.value++
-    await go(0)
+    await script.go(0)
     resetOpen.value = false
     toast.success('Demo reiniciada: datos de ejemplo restaurados')
   } catch {
@@ -284,18 +88,32 @@ async function resetDemo() {
   }
 }
 
+// Un marco con el token vencido (2 h) o revocado avisa: tokens nuevos y se recargan todos
+let renewing = false
+async function onFrameMessage(e: MessageEvent) {
+  if (e.origin !== window.location.origin || (e.data as { type?: string })?.type !== 'demo:expired' || renewing) return
+  renewing = true
+  try {
+    await loadFrames()
+    for (const id of FRAME_IDS) loaded[id] = false
+    reloadKey.value++
+  } finally {
+    setTimeout(() => (renewing = false), 5000)
+  }
+}
+
 // ── teclado ───────────────────────────────────────────────────────────
 function onKey(e: KeyboardEvent) {
   if (resetOpen.value || e.metaKey || e.ctrlKey || e.altKey) return
   const t = e.target as HTMLElement | null
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-  if (e.key === 'ArrowRight') next()
-  else if (e.key === 'ArrowLeft') prev()
+  if (e.key === 'ArrowRight') script.next()
+  else if (e.key === 'ArrowLeft') script.prev()
   else if (e.key === 'Escape') {
     menuOpen.value = false
     focus.value = null
   } else if (e.key === 'f' || e.key === 'F') void toggleFullscreen()
-  else if (e.key === 'a' || e.key === 'A') void startAuto()
+  else if (e.key === 'a' || e.key === 'A') void script.toggleAuto()
   else {
     const item = FOCUS_ITEMS.find((x) => x.key === e.key)
     if (item) focusFrame(focus.value === columnOf(item.id) && visible(item.id) ? null : item.id)
@@ -310,12 +128,13 @@ function onDocClick(e: MouseEvent) {
 onMounted(() => {
   void loadFrames()
   window.addEventListener('keydown', onKey)
+  window.addEventListener('message', onFrameMessage)
   document.addEventListener('fullscreenchange', onFullscreen)
   document.addEventListener('click', onDocClick)
 })
 onBeforeUnmount(() => {
-  auto.value = false
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('message', onFrameMessage)
   document.removeEventListener('fullscreenchange', onFullscreen)
   document.removeEventListener('click', onDocClick)
 })
@@ -339,7 +158,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
       </div>
 
       <nav class="demo-step" aria-label="Guion">
-        <button type="button" class="demo-icon-btn" :disabled="stepIndex === 0" aria-label="Paso anterior" title="Paso anterior (←)" @click="prev">
+        <button type="button" class="demo-icon-btn" :disabled="stepIndex === 0" aria-label="Paso anterior" title="Paso anterior (←)" @click="script.prev">
           <Icon name="lucide:chevron-left" class="size-5" aria-hidden="true" />
         </button>
         <p class="demo-step-text" aria-live="polite">
@@ -350,10 +169,10 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
       </nav>
 
       <div class="demo-actions">
-        <button type="button" class="demo-btn demo-btn-accent" :disabled="stepIndex === SCRIPT.length - 1" title="Siguiente paso (→)" @click="next">
+        <button type="button" class="demo-btn demo-btn-accent" :disabled="stepIndex === SCRIPT.length - 1" title="Siguiente paso (→)" @click="script.next">
           Siguiente paso<Icon name="lucide:arrow-right" class="size-[18px]" aria-hidden="true" />
         </button>
-        <button type="button" class="demo-btn" :aria-pressed="auto" title="Automático (A)" @click="startAuto">
+        <button type="button" class="demo-btn" :aria-pressed="auto" title="Automático (A)" @click="script.toggleAuto">
           <Icon :name="auto ? 'lucide:pause' : 'lucide:play'" class="size-[18px]" aria-hidden="true" />{{ auto ? 'Pausar' : 'Automático' }}
         </button>
         <div class="relative" data-focus-menu>
@@ -388,7 +207,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
     <section class="demo-strip" aria-label="Instrucción del paso">
       <span class="demo-where"><Icon :name="`lucide:${FRAME_ICON[step.frame]}`" class="size-[18px]" aria-hidden="true" />{{ FRAME_WHERE[step.frame] }}</span>
       <p class="demo-instruction">{{ step.instruction }}</p>
-      <button v-if="step.action" type="button" class="demo-btn demo-btn-ghost" :disabled="running || auto" @click="runStep">
+      <button v-if="step.action" type="button" class="demo-btn demo-btn-ghost" :disabled="running || auto" @click="script.runStep">
         <Icon :name="running ? 'lucide:loader-circle' : done.has(stepIndex) ? 'lucide:check' : 'lucide:wand-sparkles'" :class="['size-[18px]', running && 'animate-spin']" aria-hidden="true" />
         {{ running ? 'Haciéndolo…' : done.has(stepIndex) ? 'Hecho' : 'Hacerlo por mí' }}
       </button>
@@ -426,6 +245,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
               <iframe
                 :key="`${id}-${reloadKey}`"
                 :ref="(el) => el && iframes.set(id, el as HTMLIFrameElement)"
+                :name="`demo-${id}`"
                 :src="srcFor(id)"
                 :title="FRAME_WHERE[id]"
                 :tabindex="visible(id) && id !== 'cocina' ? 0 : -1"

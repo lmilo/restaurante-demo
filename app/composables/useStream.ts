@@ -14,7 +14,7 @@ import type { DomainEvent, StreamChannel } from '~~/shared/types'
  *   servidor reenvía lo perdido; los eventos repetidos se descartan por seq.
  * - Si pasan 45 s sin evento ni ping, reconecta (conexiones "zombi" del Wi-Fi).
  * - `persistKey` guarda el último seq en sessionStorage: al recargar la página no se pierde nada.
- * - `demo.reset` recarga la app (o llama `onReset`). `settings.updated` refresca la marca.
+ * - `demo.reset` recarga la app (o llama `onReset`); dentro de un marco de /demo lo recarga /demo. `settings.updated` refresca la marca.
  * - Solo corre en el cliente; se abre en onMounted y se cierra al desmontar.
  */
 
@@ -105,7 +105,8 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
         if (options.persistKey) sessionStorage.removeItem(`stream:${options.persistKey}`)
       } catch {}
       if (options.onReset) options.onReset()
-      else reloadNuxtApp({ force: true })
+      // En un marco de /demo el token viejo queda revocado: /demo recarga el marco con uno nuevo
+      else if (!demoFrame.value) reloadNuxtApp({ force: true })
     }
   }
 

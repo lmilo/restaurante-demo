@@ -7,11 +7,17 @@
 export type FrameId = 'mesera' | 'cocina' | 'cliente' | 'caja' | 'dashboard' | 'admin'
 export type CenterId = 'cocina' | 'caja' | 'dashboard' | 'admin'
 
-/** Orden a un marco por postMessage (lo atiende app/plugins/demo-frame.ts) */
-export type Nudge = { frame: FrameId; type: 'demo:navigate'; to: string } | { frame: FrameId; type: 'demo:click' | 'demo:find'; text: string }
+/**
+ * Orden a un marco por postMessage (lo atiende app/plugins/demo-frame.ts). `target` es el
+ * `data-demo` del control (estable); `text` es solo respaldo si el control no lo tiene.
+ */
+export type Nudge =
+  | { frame: FrameId; type: 'demo:navigate'; to: string }
+  | { frame: FrameId; type: 'demo:click' | 'demo:find'; target: string; text?: string }
 
 export interface ScriptContext {
   tableId: string
+  tableLabel: string
   fiscalNumber: string | null
 }
 
@@ -38,7 +44,7 @@ export const SCRIPT: ScriptStep[] = [
     title: 'La mesera abre la mesa 4 y pide con una alergia',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'Toca Mesa 4 › Tomar pedido. Agrega 2 tacos al pastor «Sin cebolla», tacos de birria con alergia al maní y un guacamole. Envía a cocina.',
+    instruction: 'Toca Mesa 4: se abre la carta. Agrega 2 tacos al pastor «Sin cebolla», tacos de birria con alergia al maní y un guacamole. Envía a cocina.',
     action: true,
     afterRun: (c) => [{ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` }]
   },
@@ -65,14 +71,14 @@ export const SCRIPT: ScriptStep[] = [
     center: 'cocina',
     instruction: 'En el celular del cliente la gringa queda gris con «Agotado hoy», sin recargar. No se oculta: así nadie cree que la carta falla.',
     action: false,
-    onEnter: () => [{ frame: 'cliente', type: 'demo:find', text: 'Gringa al pastor' }]
+    onEnter: () => [{ frame: 'cliente', type: 'demo:find', target: 'product-gringa-al-pastor', text: 'Gringa al pastor' }]
   },
   {
     key: 'recoger-parcial',
     title: 'La mesera recoge los tacos al pastor y el ticket se encoge',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'En la mesera: Mesa 4 › Recogido en Tacos al pastor. En la TV el ticket muestra lo que ya salió y lo que falta.',
+    instruction: 'En la mesera: Mesa 4 › Recoger en Tacos al pastor. En la TV el ticket muestra lo que ya salió y lo que falta.',
     action: true,
     onEnter: (c) => [{ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` }]
   },
@@ -91,7 +97,7 @@ export const SCRIPT: ScriptStep[] = [
     center: 'caja',
     instruction: 'En caja: Mesa 4 › Partes iguales, 2. Una parte en efectivo con propina del 10 % y la otra por Nequi.',
     action: true,
-    onEnter: () => [{ frame: 'caja', type: 'demo:click', text: 'Mesa 4' }],
+    onEnter: (c) => [{ frame: 'caja', type: 'demo:click', target: `order-table-${c.tableLabel}`, text: `Mesa ${c.tableLabel}` }],
     // La mesa queda libre en el mapa de la mesera
     afterRun: () => [{ frame: 'mesera', type: 'demo:navigate', to: '/mesera' }]
   },
@@ -103,8 +109,8 @@ export const SCRIPT: ScriptStep[] = [
     instruction: 'En caja: Documentos › el último. INC 8 % discriminado, consecutivo, CUDE y QR. Es simulado: no se transmite a la DIAN.',
     action: true,
     afterRun: (c) => [
-      { frame: 'caja', type: 'demo:click', text: 'Documentos' },
-      ...(c.fiscalNumber ? [{ frame: 'caja', type: 'demo:click', text: c.fiscalNumber } as Nudge] : [])
+      { frame: 'caja', type: 'demo:click', target: 'tab-documentos', text: 'Documentos' },
+      ...(c.fiscalNumber ? [{ frame: 'caja', type: 'demo:click', target: `document-${c.fiscalNumber}`, text: c.fiscalNumber } as Nudge] : [])
     ]
   },
   {
