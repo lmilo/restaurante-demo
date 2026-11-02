@@ -265,9 +265,11 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
       <section v-if="picked.length" class="flex flex-col gap-2" aria-labelledby="picked-title">
         <h3 id="picked-title" class="caps text-sm font-extrabold text-ink-muted">Ya recogidos</h3>
         <ul class="divide-y divide-dashed divide-line rounded-card border border-dashed border-line opacity-80" role="list">
-          <li v-for="i in picked" :key="i.id" class="flex items-center justify-between gap-2 px-3 py-2.5 text-[16px]">
-            <span class="min-w-0 truncate font-semibold">{{ i.qty }} {{ i.name }}</span>
+          <li v-for="i in picked" :key="i.id" class="flex items-center justify-between gap-2 py-1 pl-3 pr-1 text-[16px]">
+            <span class="min-w-0 flex-1 truncate font-semibold">{{ i.qty }} {{ i.name }}</span>
             <span class="tabular text-sm text-ink-muted">{{ clock(i.pickedUpAt) }}</span>
+            <!-- Lo ya servido se anula con aprobación de caja o admin (la hoja la pide) -->
+            <UiIconButton icon="circle-x" :label="`Anular ${i.name} (ya servido)`" @click="voidItem = i" />
           </li>
         </ul>
       </section>

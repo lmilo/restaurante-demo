@@ -46,9 +46,7 @@ async function save() {
     open.value = false
     emit('saved')
   } catch (e) {
-    const err = toApiError(e)
-    if (err.code === 'pin_taken') errors.pin = 'Ese PIN ya lo usa otra persona. Elige otro.'
-    else fromServer(err)
+    fromServer(toApiError(e))
   } finally {
     saving.value = false
   }
@@ -61,7 +59,7 @@ async function save() {
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
       <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" autocomplete="off" /></UiField>
       <UiField label="Rol"><UiSelect v-model="form.role" :options="ROLES" /></UiField>
-      <UiField :label="user ? 'PIN nuevo (opcional)' : 'PIN de 4 dígitos'" :required="!user" :hint="user ? 'Déjalo vacío para conservar el actual. Por seguridad, el PIN guardado no se puede ver.' : 'Cada persona usa un PIN distinto.'" :error="errors.pin">
+      <UiField :label="user ? 'PIN nuevo (opcional)' : 'PIN de 4 dígitos'" :required="!user" :hint="user ? 'Déjalo vacío para conservar el actual. Por seguridad, el PIN guardado no se puede ver.' : 'Cuatro dígitos. Cambiarlo cierra la sesión abierta de esa persona.'" :error="errors.pin">
         <div class="flex gap-2">
           <UiInput v-model="form.pin" :type="form.showPin ? 'text' : 'password'" inputmode="numeric" maxlength="4" autocomplete="new-password" class="flex-1" />
           <UiButton variant="secondary" :icon="form.showPin ? 'eye-off' : 'eye'" :aria-pressed="form.showPin" @click="form.showPin = !form.showPin">{{ form.showPin ? 'Ocultar' : 'Mostrar' }}</UiButton>

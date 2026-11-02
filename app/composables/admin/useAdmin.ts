@@ -64,7 +64,6 @@ export function useAdminList<Row>(pick: (lists: AdminLists) => () => Promise<rea
 
 /** Mensajes de error del servidor en español para códigos conocidos del admin */
 export const ADMIN_ERRORS: Record<string, string> = {
-  pin_taken: 'Ese PIN ya lo usa otra persona. Elige otro.',
   label_taken: 'Ya existe una mesa con ese nombre.',
   cannot_demote_self: 'No puedes quitarte a ti mismo el rol de administrador.',
   invalid_pin: 'El PIN debe tener 4 dígitos.',

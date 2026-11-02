@@ -37,6 +37,7 @@ export class ApiError extends Error {
 export const ERROR_COPY: Record<string, string> = {
   network: 'Sin conexión. Revisa el internet e inténtalo otra vez.',
   unauthenticated: 'Tu sesión terminó. Vuelve a entrar con tu PIN.',
+  session_revoked: 'Tu sesión se cerró porque cambiaron tu usuario. Vuelve a entrar con tu PIN.',
   forbidden: 'Tu usuario no tiene permiso para esto.',
   invalid_pin: 'Ese PIN no es.',
   too_many_attempts: 'Demasiados intentos. Espera un minuto.',
@@ -72,7 +73,11 @@ export function useApi() {
     } catch (raw) {
       const err = toApiError(raw)
       if (import.meta.client) {
-        if (err.status === 401 && useRoute().path !== '/login') {
+        if (err.status === 401 && useDemoFrame().value) {
+          // Dentro de /demo: el token del marco venció o se revocó; /demo pide uno nuevo y recarga el marco
+        } else if (err.status === 401 && useRoute().path !== '/login') {
+          // `session_revoked` (desactivado, otro rol o PIN nuevo) o sesión vencida: el servidor ya borró la cookie
+          await useUserSession().fetch().catch(() => {})
           await navigateTo({ path: '/login', query: { next: useRoute().fullPath } })
         } else if (toastOpt !== false) {
           toast.show({
