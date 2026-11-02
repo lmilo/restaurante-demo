@@ -9,6 +9,7 @@ export type DocumentRow = { id: string; orderId: string; number: string; status:
  */
 export function createCashier() {
   const { api } = useApi()
+  const toast = useToast()
 
   const session = ref<SessionSummary | null>(null)
   const sessionLoaded = ref(false)
@@ -92,6 +93,11 @@ export function createCashier() {
   async function refreshAll() {
     // Los documentos se filtran por el turno: primero hay que saber cuál está abierto
     await Promise.all([loadSession().then(loadDocuments), loadOrders(), loadDetail(true)])
+    // Cobrada o anulada desde otro equipo: no se queda en pantalla con un saldo que ya no existe
+    if (selectedId.value && order.value && order.value.status !== 'open') {
+      toast.info(`${order.value.tableLabel ? `Mesa ${order.value.tableLabel}` : 'La cuenta'} ya quedó ${order.value.status === 'closed' ? 'cobrada' : 'anulada'}.`)
+      await select(null)
+    }
   }
 
   function select(id: string | null) {
