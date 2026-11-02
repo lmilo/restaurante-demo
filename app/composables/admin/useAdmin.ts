@@ -4,44 +4,54 @@
  * o en un aviso), y el éxito se confirma con un toast desde el formulario.
  */
 import type { ApiError } from '~/composables/useApi'
+import type { ApiResponse } from '~~/shared/types/api'
 
-export interface Station { id: string; name: string; sort: number }
-export interface Category { id: string; name: string; sort: number; defaultStationId: string | null; active: boolean }
-export interface AdminProduct {
-  id: string; categoryId: string; name: string; description: string | null; allergens: string[]; price: number
-  taxCode: 'INC8' | 'IVA19' | 'EXCL'; stationId: string | null; imageUrl: string | null; sort: number; sku: string | null
-  isAvailable: boolean; portionsLeft: number | null; isDaily: boolean; modifierGroupIds: string[]
-}
-export interface Modifier { id: string; groupId: string; name: string; priceDelta: number; sort: number; active: boolean }
-export interface ModifierGroup { id: string; name: string; minSelect: number; maxSelect: number; sort: number; active: boolean; modifiers: Modifier[] }
-export interface QuickNote { id: string; text: string; scope: 'global' | 'category' | 'product'; categoryId: string | null; productId: string | null; sort: number; active: boolean }
-export interface AdminTable { id: string; label: string; seats: number; shape: string; sort: number; qrToken: string; active: boolean }
-export interface AdminUser { id: string; name: string; role: 'admin' | 'cajero' | 'mesero' | 'cocina'; active: boolean }
-
-type Call = (url: string, opts?: Record<string, unknown>) => Promise<unknown>
+// Tipos derivados de los handlers de server/api/admin (docs/UI.md §6): si el backend cambia, cambian solos
+type Item<T> = T extends readonly (infer U)[] ? U : never
+export type Station = Item<ApiResponse<'/api/admin/stations'>>
+export type Category = Item<ApiResponse<'/api/admin/categories'>>
+export type AdminProduct = Item<ApiResponse<'/api/admin/products'>>
+export type ModifierGroup = Item<ApiResponse<'/api/admin/modifier-groups'>>
+export type Modifier = Item<ModifierGroup['modifiers']>
+export type QuickNote = Item<ApiResponse<'/api/admin/quick-notes'>>
+export type AdminTable = Item<ApiResponse<'/api/admin/tables'>>
+export type AdminUser = Item<ApiResponse<'/api/admin/users'>>
 
 export function useAdmin() {
   const { api, toApiError } = useApi()
-  const call = api as unknown as Call
-  async function get<T>(url: string): Promise<T> {
-    return (await call(url, { toast: false })) as T
+
+  // Una función por lista, con el resultado en una const (trampa de TS, docs/UI.md §6)
+  const lists = {
+    async stations() { const r = await api('/api/admin/stations', { toast: false }); return r },
+    async categories() { const r = await api('/api/admin/categories', { toast: false }); return r },
+    async products() { const r = await api('/api/admin/products', { toast: false }); return r },
+    async modifierGroups() { const r = await api('/api/admin/modifier-groups', { toast: false }); return r },
+    async quickNotes() { const r = await api('/api/admin/quick-notes', { toast: false }); return r },
+    async tables() { const r = await api('/api/admin/tables', { toast: false }); return r },
+    async users() { const r = await api('/api/admin/users', { toast: false }); return r }
   }
-  async function send<T>(method: 'POST' | 'PATCH', url: string, body?: object): Promise<T> {
-    return (await call(url, { method, body, toast: false })) as T
+
+  /** Crear o editar. Nadie usa la respuesta: la lista se recarga después */
+  async function send(method: 'POST' | 'PATCH', url: string, body?: object): Promise<void> {
+    await api(url, { method, body, toast: false })
   }
-  return { get, send, toApiError }
+  return { lists, send, toApiError }
 }
 
-/** Lista con estados de carga, error y vacío */
-export function useAdminList<T>(url: string) {
-  const { get, toApiError } = useAdmin()
-  const items = ref<T[]>([]) as Ref<T[]>
+export type AdminLists = ReturnType<typeof useAdmin>['lists']
+
+/** Lista con estados de carga, error y vacío. `useAdminList((l) => l.categories)`: el tipo sale del handler */
+export function useAdminList<Row>(pick: (lists: AdminLists) => () => Promise<readonly Row[]>) {
+  const { lists, toApiError } = useAdmin()
+  const items = shallowRef<Row[]>([])
   const loading = ref(true)
   const error = ref<string | null>(null)
+  const loader = pick(lists)
   async function load() {
     error.value = null
     try {
-      items.value = await get<T[]>(url)
+      const rows = await loader()
+      items.value = [...rows]
     } catch (e) {
       error.value = (e as ApiError).message ?? toApiError(e).message
     } finally {

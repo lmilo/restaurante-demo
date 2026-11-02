@@ -5,7 +5,7 @@ definePageMeta({ layout: false, roles: PAGE_ROLES.admin, title: 'Admin' })
 
 const { send, toApiError } = useAdmin()
 const toast = useToast()
-const tables = useAdminList<AdminTable>('/api/admin/tables')
+const tables = useAdminList((l) => l.tables)
 const showInactive = ref(false)
 const SHAPE = { square: 'Cuadrada', round: 'Redonda', rect: 'Rectangular' } as Record<string, string>
 

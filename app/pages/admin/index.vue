@@ -5,10 +5,10 @@ definePageMeta({ layout: false, roles: PAGE_ROLES.admin, title: 'Admin' })
 
 const { send, toApiError } = useAdmin()
 const toast = useToast()
-const cats = useAdminList<Category>('/api/admin/categories')
-const prods = useAdminList<AdminProduct>('/api/admin/products')
-const stations = useAdminList<Station>('/api/admin/stations')
-const groups = useAdminList<ModifierGroup>('/api/admin/modifier-groups')
+const cats = useAdminList((l) => l.categories)
+const prods = useAdminList((l) => l.products)
+const stations = useAdminList((l) => l.stations)
+const groups = useAdminList((l) => l.modifierGroups)
 
 const selected = ref<string | 'all'>('all')
 const showInactive = ref(false)
@@ -25,7 +25,7 @@ const stationName = (id: string | null, catId: string) => {
   return stations.items.value.find((s) => s.id === sid)?.name ?? 'Sin estación'
 }
 const TAX_LABEL = { INC8: 'INC 8 %', IVA19: 'IVA 19 %', EXCL: 'Excluido' }
-const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+const norm = foldText
 
 const rows = computed(() =>
   prods.items.value

@@ -4,7 +4,7 @@ import { useAdminList, type AdminTable } from '~/composables/admin/useAdmin'
 definePageMeta({ layout: false, roles: PAGE_ROLES.admin, title: 'Hoja de QR' })
 useHead({ title: 'Hoja de QR' })
 
-const tables = useAdminList<AdminTable>('/api/admin/tables')
+const tables = useAdminList((l) => l.tables)
 const origin = ref('')
 onMounted(() => { origin.value = window.location.origin })
 const rows = computed(() =>
