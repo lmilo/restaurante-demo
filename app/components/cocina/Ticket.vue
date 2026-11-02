@@ -7,7 +7,7 @@
  */
 import type { KitchenTicket, KitchenTicketItem } from '~~/shared/types/api'
 import type { TicketExtra } from '~/composables/cocina/useKitchenBoard'
-import { courseName } from '~/composables/cocina/useKitchenBoard'
+import { courseName, formatTimer } from '~/composables/cocina/useKitchenBoard'
 
 const props = defineProps<{
   ticket: KitchenTicket
@@ -19,10 +19,11 @@ const props = defineProps<{
 const NEW_MS = 60_000
 
 // Con todo retenido el reloj aún no corre de verdad: no escala a "tarde" por una espera pedida
-const { label, urgency } = useElapsed(
+const { seconds, urgency } = useElapsed(
   () => props.ticket.startedAt,
   () => (props.ticket.allHeld ? null : props.thresholds)
 )
+const label = computed(() => formatTimer(seconds.value))
 const now = useNow()
 const isNew = computed(() => now.value - Date.parse(props.ticket.sentAt) < NEW_MS)
 
@@ -52,8 +53,8 @@ const dots = computed(() => {
 })
 const pickedNames = computed(() => (props.extra?.picked ?? []).map((p) => `${p.qty} ${p.name}`).join(', '))
 
-// Un plato por línea solo en el nivel 2 y solo si el ticket es corto
-const oneLine = computed(() => props.level === 2 && props.ticket.items.length <= 2)
+// Nivel 2: el plato y sus modificadores comparten línea (misma letra, una línea menos por plato)
+const oneLine = computed(() => props.level === 2)
 
 function mods(i: KitchenTicketItem) {
   return [...i.modifiers.map((m) => m.name), ...i.quickNotes].join(' · ')
@@ -100,9 +101,10 @@ function mods(i: KitchenTicketItem) {
         <li v-for="i in active" :key="i.id" class="kds-collapse">
           <div class="kds-collapse-inner">
             <div :class="oneLine ? 'flex flex-wrap items-baseline gap-x-3' : ''">
-              <p class="text-kds-item font-semibold leading-tight text-kds-item-ink">
-                <Icon v-if="i.allergy" name="lucide:shield-alert" class="mr-1.5 size-6 -translate-y-px align-middle text-[var(--kds-allergy-edge)]" aria-label="con alergia" />
-                <span class="mr-2 font-mono font-bold">{{ i.qty }}</span>{{ i.name }}
+              <p class="flex items-start gap-2 text-kds-item font-semibold leading-tight text-kds-item-ink">
+                <Icon v-if="i.allergy" name="lucide:shield-alert" class="mt-0.5 size-6 shrink-0 text-[var(--kds-allergy-edge)]" aria-label="con alergia" />
+                <span class="font-mono font-bold">{{ i.qty }}</span>
+                <span class="min-w-0">{{ i.name }}</span>
               </p>
               <p v-if="mods(i)" class="caps text-kds-mod leading-[1.1] text-kds-mod-ink" :class="oneLine ? '' : 'pl-5'">{{ mods(i) }}</p>
               <p v-if="i.notes" class="text-[1.75rem] font-bold leading-[1.1] text-kds-note" :class="oneLine ? '' : 'pl-5'">&ldquo;{{ i.notes }}&rdquo;</p>

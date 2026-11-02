@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /** Ticket en cola: mesa, cronómetro y el estado por icono + color (toma el color si pasa a atención o tarde) */
 import type { KitchenTicket } from '~~/shared/types/api'
+import { formatTimer } from '~/composables/cocina/useKitchenBoard'
 
 const props = defineProps<{ ticket: KitchenTicket; thresholds: { warnMin: number; lateMin: number } }>()
-const { label, urgency } = useElapsed(
+const { seconds, urgency } = useElapsed(
   () => props.ticket.startedAt,
   () => (props.ticket.allHeld ? null : props.thresholds)
 )
+const label = computed(() => formatTimer(seconds.value))
 const ICON = { ok: 'clock', warn: 'triangle-alert', late: 'octagon-alert' } as const
 const CLS = {
   ok: 'bg-surface-2 text-ink',

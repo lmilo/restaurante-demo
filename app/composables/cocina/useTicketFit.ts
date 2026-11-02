@@ -48,7 +48,8 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
       const height = h.get(key) ?? 0
       const col = colH.indexOf(Math.min(...colH))
       const y = colH[col]!
-      if (i > 0 && y + height > limit) {
+      // Un ticket más alto que toda la pantalla no cabe nunca: si tiene una columna vacía se queda ahí (recortado) en vez de bloquear la cola
+      if (y + height > limit && !(y === 0 && height > limit)) {
         cut = i
         break
       }

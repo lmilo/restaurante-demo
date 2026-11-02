@@ -250,3 +250,10 @@ export function ticketKey(t: Pick<KitchenTicket, 'batchId' | 'stationId'>) {
 
 export const COURSE_NAME: Record<number, string> = { 1: 'Entrada', 2: 'Fuerte', 3: 'Postre' }
 export const courseName = (n: number) => COURSE_NAME[n] ?? `Curso ${n}`
+
+/** "mm:ss" sin pasar a horas (una columna de TV no da para "1:01:07"): 61:07, y 99:59 de techo */
+export function formatTimer(totalSeconds: number) {
+  const s = Math.max(0, Math.floor(totalSeconds))
+  if (s >= 100 * 60) return '99:59+'
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
