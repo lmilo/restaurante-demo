@@ -160,7 +160,7 @@ function onToggle(p: AdminProduct, on: boolean) {
                 <td class="px-4 py-2">
                   <button type="button" class="flex min-h-tap w-full items-center gap-3 rounded-control text-left focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none" :aria-label="`Editar ${p.name}`" @click="openProduct(p)">
                     <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-control bg-surface-2">
-                      <img v-if="p.imageUrl" :src="p.imageUrl" alt="" class="size-full object-cover" loading="lazy" >
+                      <img v-if="p.imageUrl" :src="thumbUrl(p.imageUrl) ?? p.imageUrl" alt="" class="size-full object-cover" loading="lazy" >
                       <Icon v-else name="lucide:utensils-crossed" class="size-5 text-ink-subtle" aria-hidden="true" />
                     </span>
                     <span class="min-w-0">

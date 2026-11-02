@@ -15,6 +15,7 @@
     "db:seed": "tsx --env-file=.env server/db/seed-cli.ts",
     "db:setup": "pnpm db:migrate && pnpm db:seed",
     "db:studio": "drizzle-kit studio",
+    "thumbs": "node scripts/thumbs.mjs",
     "smoke": "bash scripts/smoke.sh"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "@types/node": "^24.9.2",
     "drizzle-kit": "^0.31.6",
     "playwright": "^1.64.1",
+    "sharp": "^0.35.5",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.20.7",
     "typescript": "^5.9.3",

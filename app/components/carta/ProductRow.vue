@@ -31,14 +31,15 @@ const failed = ref(false)
         <UiMoney :value="product.price" display :strike="sold" :class="['text-lg', sold ? 'text-ink-muted' : 'text-brand']" />
         <UiStatusBadge v-if="sold" status="soldout" size="sm" />
         <UiStatusBadge v-else-if="product.portionsLeft !== null" status="portions" :count="product.portionsLeft" size="sm" />
+        <UiStatusBadge v-if="product.isDaily" status="info" label="Del día" icon="chef-hat" size="sm" />
       </div>
       <ul v-if="product.allergens.length" class="mt-2 flex flex-wrap gap-1.5" aria-label="Alérgenos">
         <li v-for="a in product.allergens" :key="a"><UiStatusBadge status="allergen" :label="a.charAt(0).toUpperCase() + a.slice(1)" :icon="allergenIcon(a)" size="sm" /></li>
       </ul>
     </div>
-    <div v-if="product.imageUrl && !failed" class="relative size-[104px] shrink-0 overflow-hidden rounded-control bg-surface-2">
+    <div v-if="product.thumbUrl && !failed" class="relative size-[104px] shrink-0 overflow-hidden rounded-control bg-surface-2">
       <img
-        :src="product.imageUrl"
+        :src="product.thumbUrl"
         alt=""
         width="104"
         height="104"
