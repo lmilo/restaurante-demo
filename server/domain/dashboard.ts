@@ -86,6 +86,20 @@ export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
     having extract(epoch from coalesce(max(i.picked_up_at), now()) - min(${START})) > ${lateSec}
     order by minutes desc`)
 
+  // Cortesías del día a precio de carta: de órdenes cerradas hoy y de las que siguen abiertas
+  // (en un partido la cuenta vive horas; el dueño quiere ver lo regalado mientras pasa)
+  const [comps] = await rows(ctx, sql`
+    select coalesce(sum(i.qty), 0) as count, coalesce(sum(i.comp_value), 0) as value, count(distinct i.order_id) as orders
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where i.comp_reason is not null and i.status in ${BILLABLE_SQL}
+      and ((o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)}) or o.status = 'open')`)
+  const compsByReason = await rows(ctx, sql`
+    select i.comp_reason as reason, coalesce(sum(i.qty), 0) as count, coalesce(sum(i.comp_value), 0) as value
+    from orders o join order_items i on i.order_id = o.id and i.tenant_id = o.tenant_id
+    where i.comp_reason is not null and i.status in ${BILLABLE_SQL}
+      and ((o.status = 'closed' and o.closed_at >= ${ts(from)} and o.closed_at < ${ts(to)}) or o.status = 'open')
+    group by 1 order by value desc`)
+
   const [live] = await rows(ctx, sql`
     select count(distinct o.id) as open_orders, coalesce(sum(i.line_total) filter (where i.status in ${BILLABLE_SQL}), 0) as open_amount,
       count(distinct o.table_id) as occupied_tables
@@ -106,7 +120,13 @@ export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
       const r = byHour.find((x) => num(x.hour) === h)
       return { hour: h, sales: num(r?.sales), orders: num(r?.orders) }
     }),
-    byChannel: ['mesa', 'llevar', 'qr'].map((c) => {
+    comps: {
+      count: num(comps?.count),
+      value: num(comps?.value),
+      orders: num(comps?.orders),
+      byReason: compsByReason.map((r) => ({ reason: r.reason as string, count: num(r.count), value: num(r.value) }))
+    },
+    byChannel: ['mesa', 'barra', 'llevar', 'qr'].map((c) => {
       const r = byChannel.find((x) => x.channel === c)
       return { channel: c, sales: num(r?.sales), orders: num(r?.orders) }
     }),

@@ -80,8 +80,10 @@ export function buildSimulatedPos(input: FiscalIssueInput): FiscalIssueResult {
       unit: 'UND',
       unitPrice: l.unitPrice,
       total: l.total,
-      tax: { code: TAX_CODES_DIAN[l.taxCode], label: TAX_LABEL[l.taxCode], rateBps: l.taxRateBps, amount: l.taxAmount }
+      tax: { code: TAX_CODES_DIAN[l.taxCode], label: TAX_LABEL[l.taxCode], rateBps: l.taxRateBps, amount: l.taxAmount },
+      courtesy: l.courtesy ?? null
     })),
+    courtesies: courtesySummary(input.lines),
     taxes: taxList,
     subtotal: total - taxTotal,
     taxTotal,
@@ -95,6 +97,12 @@ export function buildSimulatedPos(input: FiscalIssueInput): FiscalIssueResult {
     environment: 'simulado'
   }
   return { type: 'pos_electronico', provider: 'simulated', providerDocId: null, cude, qrUrl, status: 'simulado', payload }
+}
+
+function courtesySummary(lines: FiscalIssueInput['lines']) {
+  const comps = lines.filter((l) => l.courtesy)
+  if (!comps.length) return null
+  return { count: comps.reduce((a, l) => a + l.qty, 0), listValue: comps.reduce((a, l) => a + l.courtesy!.listValue, 0) }
 }
 
 export class SimulatedProvider implements FiscalProvider {

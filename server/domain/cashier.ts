@@ -338,6 +338,26 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
   }
 }
 
+/**
+ * Cierra sin cobro nuevo una cuenta con saldo 0: todo quedó en cortesía, o los abonos ya
+ * cubren lo que queda después de una cortesía. Emite el documento POS igual que un cobro.
+ */
+export async function closeZeroBalance(ctx: TenantCtx, orderId: string) {
+  await requireOpenSession(ctx)
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const { items, pays } = await loadOrderParts(ctx, orderId)
+  if (items.some((i) => i.status === 'draft')) {
+    throw conflict('order_has_drafts', 'La orden tiene ítems sin enviar: envíalos o anúlalos antes de cerrar')
+  }
+  if (!items.some((i) => BILLABLE.includes(i.status))) throw conflict('nothing_to_bill', 'La orden no tiene nada para cerrar; anúlala')
+  const totals = computeTotals(items, pays)
+  if (totals.balance > 0) throw conflict('balance_pending', 'La cuenta todavía tiene saldo por cobrar', { balance: totals.balance })
+  await assertFiscalReady(ctx)
+  const doc = await closePaidOrder(ctx, order)
+  return { closed: true, fiscalDocument: { id: doc.id, number: doc.number, cude: doc.cude } }
+}
+
 async function closePaidOrder(ctx: TenantCtx, order: typeof orders.$inferSelect) {
   await ctx.tx.update(orders).set({ status: 'closed', closedAt: new Date() }).where(eq(orders.id, order.id))
   if (order.tableId) {
@@ -365,6 +385,7 @@ export async function listOpenOrders(ctx: TenantCtx) {
       channel: v.channel,
       tableId: v.tableId,
       tableLabel: v.tableLabel,
+      tabName: v.tabName,
       openedAt: v.openedAt,
       billRequestedAt: v.billRequestedAt,
       kitchenState: v.kitchenState,

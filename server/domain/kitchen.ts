@@ -81,6 +81,7 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
         orderNumber: first.order.number,
         channel: first.order.channel,
         tableLabel: first.tableLabel,
+        tabName: first.order.tabName,
         waiterName: first.waiterName,
         orderNote: first.order.note,
         sentAt: first.item.sentAt!.toISOString(),
@@ -190,6 +191,7 @@ function groupByOrder(rows: Awaited<ReturnType<typeof overdueRows>>) {
       orderNumber: group[0]!.order.number,
       tableId: group[0]!.order.tableId,
       tableLabel: group[0]!.tableLabel,
+      tabName: group[0]!.order.tabName,
       channel: group[0]!.order.channel,
       minutesWaiting: Math.floor((now - oldest) / 60000),
       items: group.map((r) => ({

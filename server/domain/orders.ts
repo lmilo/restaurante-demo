@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import type { ItemStatus, OrderChannel, Role } from '../../shared/types'
+import type { CompReason, ItemStatus, OrderChannel, Role } from '../../shared/types'
 import {
   diningTables,
   locations,
@@ -9,7 +9,8 @@ import {
   paymentAllocations,
   payments,
   products,
-  quickNotes
+  quickNotes,
+  users
 } from '../db/schema'
 import { nextCounter, uuidv7, type TenantCtx } from '../db/tenant'
 import { CH } from './channels'
@@ -37,7 +38,18 @@ export interface NewItemInput {
   course?: number
   seat?: number | null
   hold?: boolean
+  /** Cortesía desde que se agrega (la mesera la marca en la carta) */
+  comp?: CompInput | null
 }
+
+export interface CompInput {
+  reason: CompReason
+  /** Obligatorio con «otro» (mínimo 3 caracteres) */
+  note?: string | null
+}
+
+/** Estados en que una línea puede pasar a cortesía o dejar de serlo */
+const COMPABLE: ItemStatus[] = ['draft', 'sent', 'picked_up']
 
 // ---------------------------------------------------------------- lectura
 
@@ -68,7 +80,10 @@ export function computeTotals(items: ItemRow[], paymentRows: { amount: number; t
   const tips = paymentRows.reduce((a, p) => a + p.tipAmount, 0)
   // Borradores aún no enviados: no se cobran, pero la mesera ve cuánto suman
   const draftTotal = items.filter((i) => i.status === 'draft').reduce((a, i) => a + i.lineTotal, 0)
-  return { subtotal: total - tax, tax, total, paid, tips, balance: total - paid, draftTotal }
+  // Cortesías: van en $0 en el total; aquí se cuentan a precio de carta para mostrarlas aparte
+  const comped = billable.filter((i) => i.compReason)
+  const comps = { count: comped.reduce((a, i) => a + i.qty, 0), value: comped.reduce((a, i) => a + (i.compValue ?? 0), 0) }
+  return { subtotal: total - tax, tax, total, paid, tips, balance: total - paid, draftTotal, comps }
 }
 
 export async function loadOrderParts(ctx: TenantCtx, orderId: string) {
@@ -105,6 +120,10 @@ export async function getOrderView(ctx: TenantCtx, orderId: string) {
   const totals = computeTotals(items, pays)
   const paidByItem = new Map<string, number>()
   for (const a of allocs) paidByItem.set(a.orderItemId, (paidByItem.get(a.orderItemId) ?? 0) + a.amount)
+  const compByIds = [...new Set(items.map((i) => i.compBy).filter((x): x is string => !!x))]
+  const compNames = new Map(
+    compByIds.length ? (await ctx.tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, compByIds))).map((u) => [u.id, u.name]) : []
+  )
 
   return {
     id: o.id,
@@ -113,6 +132,7 @@ export async function getOrderView(ctx: TenantCtx, orderId: string) {
     status: o.status,
     tableId: o.tableId,
     tableLabel: table?.label ?? null,
+    tabName: o.tabName,
     guests: o.guests,
     note: o.note,
     version: o.version,
@@ -147,6 +167,9 @@ export async function getOrderView(ctx: TenantCtx, orderId: string) {
       stationId: i.stationId,
       sendBatchId: i.sendBatchId,
       paidAmount: paidByItem.get(i.id) ?? 0,
+      comp: i.compReason
+        ? { reason: i.compReason as CompReason, note: i.compNote, value: i.compValue ?? 0, byId: i.compBy, byName: compNames.get(i.compBy!) ?? null, at: i.compAt?.toISOString() ?? null }
+        : null,
       sentAt: i.sentAt?.toISOString() ?? null,
       firedAt: i.firedAt?.toISOString() ?? null,
       pickedUpAt: i.pickedUpAt?.toISOString() ?? null,
@@ -179,7 +202,7 @@ export async function defaultLocationId(ctx: TenantCtx) {
 
 export async function createOrder(
   ctx: TenantCtx,
-  input: { id?: string; channel: OrderChannel; tableId?: string | null; guests?: number | null; note?: string | null }
+  input: { id?: string; channel: OrderChannel; tableId?: string | null; guests?: number | null; note?: string | null; tabName?: string | null }
 ) {
   if (input.id) {
     const [existing] = await ctx.tx.select().from(orders).where(eq(orders.id, input.id))
@@ -187,6 +210,16 @@ export async function createOrder(
   }
   if (input.channel === 'mesa' && !input.tableId) throw badRequest('table_required', 'Una orden de mesa necesita tableId')
   if (input.channel !== 'mesa' && input.tableId) throw badRequest('table_not_allowed', 'Solo las órdenes de mesa llevan tableId')
+  const tabName = input.tabName?.trim() || null
+  if (input.channel === 'barra' && !tabName) throw badRequest('tab_name_required', 'Una cuenta en barra necesita el nombre del cliente')
+  if (input.channel !== 'barra' && tabName) throw badRequest('tab_name_not_allowed', 'Solo las cuentas en barra llevan nombre')
+  if (tabName) {
+    const [same] = await ctx.tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.status, 'open'), sql`lower(btrim(${orders.tabName})) = lower(${tabName})`))
+    if (same) throw conflict('tab_name_taken', `Ya hay una cuenta abierta a nombre de ${tabName}`, { orderId: same.id })
+  }
 
   if (input.tableId) {
     const [table] = await ctx.tx.select().from(diningTables).where(eq(diningTables.id, input.tableId)).for('update')
@@ -211,6 +244,7 @@ export async function createOrder(
     number: await nextCounter(ctx.tx, ctx.tenantId, 'order_number'),
     tableId: input.tableId ?? null,
     channel: input.channel,
+    tabName,
     guests: input.guests ?? null,
     note: input.note?.trim() || null,
     openedBy: ctx.actorId!
@@ -304,6 +338,7 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
       return n
     })
     const allergyNote = input.allergyNote?.trim() || null
+    const comp = input.comp ? checkComp(input.comp) : null
     const id = input.id ?? uuidv7()
     await ctx.tx.insert(orderItems).values({
       id,
@@ -315,8 +350,9 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
       qty: input.qty,
       taxCodeSnapshot: p.taxCode,
       taxRateBps: amounts.taxRateBps,
-      lineTotal: amounts.lineTotal,
-      taxAmount: amounts.taxAmount,
+      lineTotal: comp ? 0 : amounts.lineTotal,
+      taxAmount: comp ? 0 : amounts.taxAmount,
+      ...(comp ? { compReason: comp.reason, compNote: comp.note, compBy: ctx.actorId!, compAt: new Date(), compValue: amounts.lineTotal } : {}),
       notes: input.notes?.trim() || null,
       quickNotes: [...new Set(itemNotes.map((n) => n.text))],
       hasAllergy: input.hasAllergy ?? allergyNote !== null,
@@ -366,7 +402,7 @@ async function bumpVersion(ctx: TenantCtx, orderId: string) {
  * La pre-cuenta que el cliente ya vio deja de ser válida si cambia lo facturable:
  * se limpia billRequestedAt y se avisa a mesera y caja para que la pidan de nuevo.
  */
-async function reopenBillIfRequested(ctx: TenantCtx, order: OrderRow, trigger: 'items_added' | 'sent') {
+async function reopenBillIfRequested(ctx: TenantCtx, order: OrderRow, trigger: 'items_added' | 'sent' | 'uncomp') {
   if (!order.billRequestedAt) return false
   await ctx.tx.update(orders).set({ billRequestedAt: null }).where(eq(orders.id, order.id))
   ctx.emit({
@@ -618,6 +654,73 @@ export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, 
     payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status, approvedBy: opts.approvedBy ?? null }
   })
   return getOrderView(ctx, orderId)
+}
+
+function checkComp(input: CompInput) {
+  const note = input.note?.trim() || null
+  if (input.reason === 'otro' && (note?.length ?? 0) < 3) {
+    throw badRequest('comp_note_required', 'Escribe el motivo de la cortesía (mínimo 3 caracteres)')
+  }
+  return { reason: input.reason, note }
+}
+
+/**
+ * Marca una línea como cortesía: se sigue preparando (no sale de barra ni de cocina) pero
+ * se cobra $0 y no suma INC. Queda quién la dio, cuándo, el motivo y el valor de carta.
+ * - Lo ya pagado por ítem no se regala (el pago quedaría huérfano).
+ * - Con abonos, el total no puede quedar por debajo de lo pagado (igual que al anular).
+ */
+export async function compItem(ctx: TenantCtx, orderId: string, itemId: string, input: CompInput) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const comp = checkComp(input)
+  const { items, pays } = await loadOrderParts(ctx, orderId)
+  const item = items.find((i) => i.id === itemId)
+  if (!item) throw notFound('Ítem')
+  if (!COMPABLE.includes(item.status)) throw conflict('item_not_compable', 'Una línea anulada o agotada no puede ser cortesía', { status: item.status })
+  if (item.compReason) throw conflict('item_already_comp', 'La línea ya es cortesía')
+  const [alloc] = await ctx.tx.select().from(paymentAllocations).where(eq(paymentAllocations.orderItemId, itemId)).limit(1)
+  if (alloc) throw conflict('item_paid', 'El ítem ya tiene pagos asignados')
+  if (BILLABLE.includes(item.status)) {
+    const totals = computeTotals(items, pays)
+    const totalAfter = totals.total - item.lineTotal
+    if (totalAfter < totals.paid) {
+      throw conflict('comp_below_paid', 'La cuenta ya tiene abonos por más de lo que quedaría', { paid: totals.paid, totalAfter })
+    }
+  }
+  await ctx.tx
+    .update(orderItems)
+    .set({ lineTotal: 0, taxAmount: 0, compReason: comp.reason, compNote: comp.note, compBy: ctx.actorId, compAt: new Date(), compValue: item.lineTotal })
+    .where(eq(orderItems.id, itemId))
+  await bumpVersion(ctx, orderId)
+  ctx.emit({
+    type: 'item.comped',
+    orderId,
+    channels: [CH.waiter, CH.cashier, CH.dashboard],
+    payload: { orderId, itemIds: [itemId], reason: comp.reason }
+  })
+  return getOrderView(ctx, orderId)
+}
+
+/** Quita la cortesía: la línea vuelve a su precio de carta (snapshot de precio y modificadores) */
+export async function uncompItem(ctx: TenantCtx, orderId: string, itemId: string) {
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const [item] = await ctx.tx.select().from(orderItems).where(and(eq(orderItems.orderId, orderId), eq(orderItems.id, itemId)))
+  if (!item) throw notFound('Ítem')
+  if (!item.compReason) throw conflict('item_not_comp', 'La línea no es cortesía')
+  if (!COMPABLE.includes(item.status)) throw conflict('item_not_compable', 'La línea ya no está en la cuenta', { status: item.status })
+  const deltas = (await ctx.tx.select({ d: orderItemModifiers.priceDeltaSnapshot }).from(orderItemModifiers).where(eq(orderItemModifiers.orderItemId, itemId))).map((m) => m.d)
+  const amounts = lineAmounts(item.unitPriceSnapshot, deltas, item.qty, item.taxCodeSnapshot)
+  await ctx.tx
+    .update(orderItems)
+    .set({ lineTotal: amounts.lineTotal, taxAmount: amounts.taxAmount, compReason: null, compNote: null, compBy: null, compAt: null, compValue: null })
+    .where(eq(orderItems.id, itemId))
+  await bumpVersion(ctx, orderId)
+  // Sube lo que se cobra: la pre-cuenta que el cliente vio ya no vale
+  const billReopened = BILLABLE.includes(item.status) ? await reopenBillIfRequested(ctx, order, 'uncomp') : false
+  ctx.emit({ type: 'item.uncomped', orderId, channels: [CH.waiter, CH.cashier, CH.dashboard], payload: { orderId, itemIds: [itemId] } })
+  return { billReopened, order: await getOrderView(ctx, orderId) }
 }
 
 /**

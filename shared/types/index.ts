@@ -2,7 +2,8 @@
 
 export type Role = 'admin' | 'cajero' | 'mesero' | 'cocina'
 export type TaxCode = 'INC8' | 'IVA19' | 'EXCL'
-export type OrderChannel = 'mesa' | 'llevar' | 'qr'
+/** barra: cuenta a nombre del cliente, sin mesa, que se consume en el local */
+export type OrderChannel = 'mesa' | 'llevar' | 'qr' | 'barra'
 /** draft → sent (en cocina) → picked_up (recogido por la mesera); void y rejected_sold_out quedan fuera del flujo */
 export type ItemStatus = 'draft' | 'sent' | 'picked_up' | 'void' | 'rejected_sold_out'
 export type PaymentMethod = 'efectivo' | 'datafono' | 'nequi' | 'daviplata' | 'breb' | 'transferencia'
@@ -10,6 +11,16 @@ export type TableState = 'libre' | 'ocupada' | 'en_cocina' | 'pidio_cuenta'
 
 export const PAYMENT_METHODS: PaymentMethod[] = ['efectivo', 'datafono', 'nequi', 'daviplata', 'breb', 'transferencia']
 export const ROLES: Role[] = ['admin', 'cajero', 'mesero', 'cocina']
+
+/** Motivo de una cortesía (línea que se prepara pero se cobra $0). «otro» exige texto */
+export type CompReason = 'promo' | 'partido' | 'casa' | 'otro'
+export const COMP_REASONS: CompReason[] = ['promo', 'partido', 'casa', 'otro']
+export const COMP_REASON_LABEL: Record<CompReason, string> = {
+  promo: 'Promo del día',
+  partido: 'Partido',
+  casa: 'Cortesía de la casa',
+  otro: 'Otro'
+}
 
 export interface TenantSettings {
   brand: {
@@ -68,7 +79,7 @@ export interface PosDocumentPayload {
   generatedAt: { date: string; time: string }
   issuedAt: { date: string; time: string }
   buyer: { idType: string; id: string; name: string }
-  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null }
+  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null; tabName?: string | null }
   lines: {
     code: string
     description: string
@@ -77,7 +88,11 @@ export interface PosDocumentPayload {
     unitPrice: number
     total: number
     tax: { code: string; label: string; rateBps: number; amount: number }
+    /** Cortesía: la línea va en $0 y sin INC; listValue es el precio de carta que no se cobró */
+    courtesy?: { reason: string; listValue: number } | null
   }[]
+  /** Resumen de cortesías del documento (documentos anteriores a 0008 no lo traen) */
+  courtesies?: { count: number; listValue: number } | null
   taxes: { code: string; label: string; rateBps: number; base: number; amount: number }[]
   subtotal: number
   taxTotal: number

@@ -29,7 +29,8 @@ import type { TenantSettings, FiscalConfig, PosDocumentPayload } from '../../sha
 
 export const roleEnum = pgEnum('user_role', ['admin', 'cajero', 'mesero', 'cocina'])
 export const taxCodeEnum = pgEnum('tax_code', ['INC8', 'IVA19', 'EXCL'])
-export const channelEnum = pgEnum('order_channel', ['mesa', 'llevar', 'qr'])
+/** barra = cuenta a nombre del cliente sin mesa, que se consume en el local (como «para llevar», pero se queda) */
+export const channelEnum = pgEnum('order_channel', ['mesa', 'llevar', 'qr', 'barra'])
 export const orderStatusEnum = pgEnum('order_status', ['open', 'closed', 'void'])
 /**
  * Flujo del ítem (cocina cero clics): draft → sent (la mesera envía y aparece
@@ -357,6 +358,8 @@ export const orders = pgTable(
     guests: integer('guests'),
     /** Nota general de la orden ("cliente con afán") */
     note: text('note'),
+    /** Nombre de la cuenta en barra ("Juan, camiseta roja"): obligatorio en barra, nulo en los demás canales */
+    tabName: text('tab_name'),
     version: integer('version').notNull().default(1),
     openedBy: uuid('opened_by').notNull(),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
@@ -375,6 +378,12 @@ export const orders = pgTable(
     uniqueIndex('orders_one_open_per_table_uq')
       .on(t.tenantId, t.tableId)
       .where(sql`status = 'open' and table_id is not null`),
+    // Dos cuentas abiertas en barra con el mismo nombre se confunden al cobrar
+    uniqueIndex('orders_one_open_per_tab_uq')
+      .on(t.tenantId, sql`lower(btrim(${t.tabName}))`)
+      .where(sql`status = 'open' and tab_name is not null`),
+    // Sin nombrar 'barra': un valor de enum recién agregado no se puede usar en la misma transacción de la migración
+    check('orders_tab_name_only_barra', sql`(${t.channel} in ('mesa', 'llevar', 'qr')) = (${t.tabName} is null)`),
     foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] }),
     foreignKey({ columns: [t.tenantId, t.tableId], foreignColumns: [diningTables.tenantId, diningTables.id] }),
     foreignKey({ columns: [t.tenantId, t.openedBy], foreignColumns: [users.tenantId, users.id] }),
@@ -424,7 +433,17 @@ export const orderItems = pgTable(
     pickupRemindedAt: timestamp('pickup_reminded_at', { withTimezone: true }),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidedBy: uuid('voided_by'),
-    voidReason: text('void_reason')
+    voidReason: text('void_reason'),
+    /**
+     * Cortesía: la línea se prepara como cualquier otra pero se cobra $0 y no suma INC
+     * (line_total y tax_amount en 0). El precio de carta no se toca: unit_price_snapshot y los
+     * modificadores siguen ahí, y comp_value guarda lo que habría costado (para el reporte).
+     */
+    compReason: text('comp_reason'),
+    compNote: text('comp_note'),
+    compBy: uuid('comp_by'),
+    compAt: timestamp('comp_at', { withTimezone: true }),
+    compValue: integer('comp_value')
   },
   (t) => [
     unique('order_items_tenant_id_uq').on(t.tenantId, t.id),
@@ -435,8 +454,17 @@ export const orderItems = pgTable(
     foreignKey({ columns: [t.tenantId, t.stationId], foreignColumns: [stations.tenantId, stations.id] }),
     foreignKey({ columns: [t.tenantId, t.createdBy], foreignColumns: [users.tenantId, users.id] }),
     foreignKey({ columns: [t.tenantId, t.voidedBy], foreignColumns: [users.tenantId, users.id] }),
+    foreignKey({ columns: [t.tenantId, t.compBy], foreignColumns: [users.tenantId, users.id] }),
     check('order_items_qty_positive', sql`${t.qty} > 0`),
-    check('order_items_amounts_non_negative', sql`${t.lineTotal} >= 0 and ${t.taxAmount} >= 0`)
+    check('order_items_amounts_non_negative', sql`${t.lineTotal} >= 0 and ${t.taxAmount} >= 0`),
+    // Cortesía completa o nada: motivo de la lista, quién y cuándo, valor de carta y la línea en $0
+    check(
+      'order_items_comp_consistent',
+      sql`(${t.compReason} is null and ${t.compNote} is null and ${t.compBy} is null and ${t.compAt} is null and ${t.compValue} is null)
+        or (${t.compReason} in ('promo', 'partido', 'casa', 'otro') and ${t.compBy} is not null and ${t.compAt} is not null
+            and ${t.compValue} >= 0 and ${t.lineTotal} = 0 and ${t.taxAmount} = 0
+            and (${t.compReason} <> 'otro' or char_length(btrim(coalesce(${t.compNote}, ''))) >= 3))`
+    )
   ]
 )
 

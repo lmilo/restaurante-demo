@@ -8,7 +8,7 @@ export interface FiscalIssueInput {
   timezone: string
   seller: { name: string; nit: string; taxRegime: string }
   config: FiscalConfig
-  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null }
+  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null; tabName?: string | null }
   lines: {
     code: string
     description: string
@@ -18,6 +18,7 @@ export interface FiscalIssueInput {
     taxCode: TaxCode
     taxRateBps: number
     taxAmount: number
+    courtesy?: { reason: string; listValue: number } | null
   }[]
   payments: { method: PaymentMethod; amount: number; tipAmount: number; reference: string | null }[]
 }

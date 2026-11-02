@@ -1,11 +1,13 @@
 import { z } from 'zod'
-import { PAYMENT_METHODS, ROLES } from '../../shared/types'
+import { COMP_REASONS, PAYMENT_METHODS, ROLES } from '../../shared/types'
 
 /** Esquemas zod reutilizados por varios endpoints */
 export const uuid = z.uuid()
 export const money = z.number().int().min(0).max(100_000_000)
 export const positiveMoney = z.number().int().min(1).max(100_000_000)
 export const reason = z.string().trim().min(3).max(200)
+
+export const compReason = z.enum(COMP_REASONS as [string, ...string[]]).transform((r) => r as (typeof COMP_REASONS)[number])
 
 export const newItem = z.object({
   id: uuid.optional(),
@@ -19,7 +21,9 @@ export const newItem = z.object({
   hasAllergy: z.boolean().optional(),
   course: z.number().int().min(1).max(5).default(1),
   seat: z.number().int().min(1).max(30).nullish(),
-  hold: z.boolean().optional()
+  hold: z.boolean().optional(),
+  /** Cortesía desde el pedido: se prepara igual y se cobra $0 (motivo «otro» exige nota) */
+  comp: z.object({ reason: compReason, note: z.string().trim().max(120).nullish() }).nullish()
 })
 
 export const paymentMethod = z.enum(PAYMENT_METHODS as [string, ...string[]]).transform((m) => m as (typeof PAYMENT_METHODS)[number])

@@ -5,6 +5,7 @@ import { DomainError, notFound } from '../domain/errors'
 import { loadTenant } from '../domain/menu'
 import { localDateKey } from '../domain/time'
 import { BILLABLE } from '../domain/orders'
+import { COMP_REASON_LABEL, type CompReason } from '../../shared/types'
 import type { FiscalProvider } from './provider'
 import { SimulatedProvider } from './simulated'
 
@@ -83,16 +84,19 @@ export async function issueForOrder(ctx: TenantCtx, orderId: string) {
     timezone: tenant.settings.timezone,
     seller: { name: tenant.name, nit: tenant.nit, taxRegime: tenant.taxRegime },
     config: cfg,
-    order: { id: order.id, number: order.number, channel: order.channel, tableLabel: table?.label ?? null },
+    order: { id: order.id, number: order.number, channel: order.channel, tableLabel: table?.label ?? null, tabName: order.tabName },
     lines: items.map(({ item, sku }) => ({
       code: sku ?? item.productId.slice(0, 8),
-      description: item.nameSnapshot,
+      description: item.compReason ? `${item.nameSnapshot} (cortesía)` : item.nameSnapshot,
       qty: item.qty,
       unitPrice: Math.round(item.lineTotal / item.qty),
       total: item.lineTotal,
       taxCode: item.taxCodeSnapshot,
       taxRateBps: item.taxRateBps,
-      taxAmount: item.taxAmount
+      taxAmount: item.taxAmount,
+      courtesy: item.compReason
+        ? { reason: COMP_REASON_LABEL[item.compReason as CompReason] ?? item.compReason, listValue: item.compValue ?? 0 }
+        : null
     })),
     payments: pays.map((p) => ({ method: p.method, amount: p.amount, tipAmount: p.tipAmount, reference: p.reference }))
   })
