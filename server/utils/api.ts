@@ -28,11 +28,58 @@ export function toHttpError(err: unknown) {
       data: { code: 'validation_error', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) }
     })
   }
-  // Violación de unicidad o FK que se coló: 409 en vez de 500
-  const pg = err as { code?: string }
-  if (pg?.code === '23505') return createError({ statusCode: 409, statusMessage: 'conflict', message: 'Registro duplicado', data: { code: 'conflict' } })
-  if (pg?.code === '23503') return createError({ statusCode: 400, statusMessage: 'invalid_reference', message: 'Referencia inválida', data: { code: 'invalid_reference' } })
+  const pg = pgError(err)
+  if (pg) return pgToHttpError(pg)
   return err
+}
+
+interface PgError {
+  code: string
+  constraint?: string
+}
+
+/** drizzle 0.45 envuelve el fallo de postgres en DrizzleQueryError: el código real vive en `cause` */
+function pgError(err: unknown): PgError | null {
+  let cur = err as { code?: unknown; cause?: unknown; constraint_name?: string; constraint?: string } | undefined
+  for (let depth = 0; cur && depth < 4; depth++) {
+    if (typeof cur.code === 'string' && /^[0-9A-Z]{5}$/.test(cur.code)) {
+      return { code: cur.code, constraint: cur.constraint_name ?? cur.constraint }
+    }
+    cur = cur.cause as typeof cur
+  }
+  return null
+}
+
+/** Mensaje de unicidad por índice; el SQL y los parámetros nunca llegan al cliente */
+const DUPLICATE_MESSAGES: Record<string, string> = {
+  categories_tenant_name_uq: 'Ya existe una categoría con ese nombre',
+  products_tenant_name_uq: 'Ya existe un producto con ese nombre',
+  stations_tenant_name_uq: 'Ya existe una estación con ese nombre',
+  tables_tenant_label_uq: 'Ya existe una mesa con esa etiqueta',
+  users_tenant_name_active_uq: 'Ya existe un usuario activo con ese nombre'
+}
+
+function pgToHttpError(pg: PgError) {
+  switch (pg.code) {
+    case '23505':
+      return createError({
+        statusCode: 409,
+        statusMessage: 'conflict',
+        message: (pg.constraint && DUPLICATE_MESSAGES[pg.constraint]) || 'Ya existe un registro igual',
+        data: { code: 'conflict' }
+      })
+    case '23503':
+      return createError({ statusCode: 400, statusMessage: 'invalid_reference', message: 'Referencia a un registro que no existe', data: { code: 'invalid_reference' } })
+    case '23514':
+      return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Algún valor no cumple las reglas del sistema', data: { code: 'validation_error' } })
+    case '22003':
+      return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Un número está fuera del rango permitido', data: { code: 'validation_error' } })
+    case '22P02':
+      return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Un valor tiene un formato inválido', data: { code: 'validation_error' } })
+    default:
+      // Cualquier otro fallo de BD: 500 genérico, sin SQL ni parámetros en ningún modo
+      return createError({ statusCode: 500, statusMessage: 'server_error', message: 'Error interno', data: { code: 'server_error' } })
+  }
 }
 
 interface SessionAuth extends Auth {

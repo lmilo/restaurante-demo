@@ -43,6 +43,13 @@
       "when": 1793590193450,
       "tag": "0005_seguridad_freno_login_y_solo_insercion",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793595502492,
+      "tag": "0006_nombres_unicos_por_tenant",
+      "breakpoints": true
     }
   ]
 }

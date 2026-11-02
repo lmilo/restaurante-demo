@@ -100,7 +100,11 @@ export const users = pgTable(
     sessionVersion: integer('session_version').notNull().default(1),
     createdAt: createdAt()
   },
-  (t) => [unique('users_tenant_id_uq').on(t.tenantId, t.id)]
+  (t) => [
+    unique('users_tenant_id_uq').on(t.tenantId, t.id),
+    // Dos activos con el mismo nombre se verían idénticos en la pantalla de acceso
+    uniqueIndex('users_tenant_name_active_uq').on(t.tenantId, sql`lower(btrim(${t.name}))`).where(sql`${t.active}`)
+  ]
 )
 
 /**
@@ -152,7 +156,7 @@ export const diningTables = pgTable(
   },
   (t) => [
     unique('tables_tenant_id_uq').on(t.tenantId, t.id),
-    unique('tables_tenant_label_uq').on(t.tenantId, t.label),
+    uniqueIndex('tables_tenant_label_uq').on(t.tenantId, sql`lower(btrim(${t.label}))`),
     // El token del QR se resuelve sin tenant (ruta pública), por eso es único global.
     // Es aleatorio de 128 bits: no filtra existencia entre tenants.
     uniqueIndex('tables_qr_token_uq').on(t.qrToken),
@@ -172,6 +176,7 @@ export const stations = pgTable(
   },
   (t) => [
     unique('stations_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('stations_tenant_name_uq').on(t.tenantId, sql`lower(btrim(${t.name}))`),
     foreignKey({ columns: [t.tenantId, t.locationId], foreignColumns: [locations.tenantId, locations.id] })
   ]
 )
@@ -188,6 +193,7 @@ export const categories = pgTable(
   },
   (t) => [
     unique('categories_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('categories_tenant_name_uq').on(t.tenantId, sql`lower(btrim(${t.name}))`),
     foreignKey({ columns: [t.tenantId, t.defaultStationId], foreignColumns: [stations.tenantId, stations.id] })
   ]
 )
@@ -220,6 +226,7 @@ export const products = pgTable(
   },
   (t) => [
     unique('products_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('products_tenant_name_uq').on(t.tenantId, sql`lower(btrim(${t.name}))`),
     index('products_tenant_category_idx').on(t.tenantId, t.categoryId),
     foreignKey({ columns: [t.tenantId, t.categoryId], foreignColumns: [categories.tenantId, categories.id] }),
     foreignKey({ columns: [t.tenantId, t.stationId], foreignColumns: [stations.tenantId, stations.id] })
