@@ -36,15 +36,17 @@ const draftIds = new Map<string, string>()
 const cart = useCart(() => target.value?.tableId ?? target.value?.orderId ?? 'none')
 
 // ── cola offline ─────────────────────────────────────────────────────
+let flushTimer: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
+  window.addEventListener('online', onOnline)
+  flushTimer = setInterval(() => outbox.pending.value.length && void outbox.flush(), 8000)
   await outbox.load()
   void outbox.flush()
-  window.addEventListener('online', onOnline)
-  const t = setInterval(() => outbox.pending.value.length && void outbox.flush(), 8000)
-  onBeforeUnmount(() => {
-    clearInterval(t)
-    window.removeEventListener('online', onOnline)
-  })
+})
+// Registrado en el setup, no después de un await: si no, Vue no lo asocia y el intervalo queda vivo
+onBeforeUnmount(() => {
+  clearInterval(flushTimer)
+  window.removeEventListener('online', onOnline)
 })
 function onOnline() {
   void outbox.flush().then(() => mesera.loadTables().catch(() => {}))
