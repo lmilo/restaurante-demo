@@ -43,7 +43,11 @@ const busyCount = computed(() => props.tables.filter((t) => t.state !== 'libre')
       <UiSkeleton v-for="n in 9" :key="n" class="h-[88px]" />
     </div>
     <template v-else>
-      <UiEmptyState v-if="!busyCount && !takeaways.length" icon="armchair" title="Todo tranquilo por ahora." description="Toca una mesa para abrir un pedido." class="py-4" />
+      <UiEmptyState v-if="!tables.length" icon="armchair" title="Aún no hay mesas." description="El administrador las crea en Admin › Mesas. Mientras tanto puedes tomar pedidos para llevar." />
+      <!-- Las mesas ya son el contenido: el «todo tranquilo» va en una línea, no como bloque vacío encima -->
+      <p v-else-if="!busyCount && !takeaways.length" class="flex items-center gap-2 text-[15px] text-ink-muted">
+        <Icon name="lucide:armchair" class="size-4 shrink-0" aria-hidden="true" />Todo tranquilo por ahora. Toca una mesa para abrir un pedido.
+      </p>
       <ul class="grid grid-cols-3 gap-3" role="list">
         <li v-for="t in ordered" :key="t.id" class="flex">
           <MeseraTableCard
@@ -77,7 +81,7 @@ const busyCount = computed(() => props.tables.filter((t) => t.state !== 'libre')
     </template>
 
     <div class="sticky bottom-0 -mx-4 bg-bg/95 px-4 pb-4 pt-2 backdrop-blur pb-safe">
-      <UiButton block size="lg" icon="plus" variant="secondary" @click="emit('newTakeaway')">Nuevo para llevar</UiButton>
+      <UiButton block size="lg" icon="plus" variant="secondary" data-demo="new-takeaway" @click="emit('newTakeaway')">Nuevo para llevar</UiButton>
     </div>
   </div>
 </template>

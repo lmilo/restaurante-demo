@@ -14,9 +14,7 @@ const toast = useToast()
 const query = ref('')
 const category = ref<string>('all')
 
-function fold(text: string) {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-}
+const fold = foldText
 
 const searching = computed(() => query.value.trim().length >= 2)
 const rows = computed(() => {

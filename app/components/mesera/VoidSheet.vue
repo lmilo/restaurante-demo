@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** Anular un plato con motivo (3–200 caracteres). Anula sin borrar: queda en el historial. */
 import type { OrderItemView, OrderView } from '~~/shared/types/api'
-import type { MeseraState } from '~/composables/mesera/useMesera'
+import { useMeseraContext } from '~/composables/mesera/useMesera'
 
-const props = defineProps<{ item: OrderItemView | null; orderId: string; mesera: MeseraState }>()
+const props = defineProps<{ item: OrderItemView | null; orderId: string }>()
+const mesera = useMeseraContext()
 const emit = defineEmits<{ 'update:item': [i: OrderItemView | null]; voided: [o: OrderView] }>()
 
 const REASONS = ['Cliente cambió de opinión', 'Error al tomar el pedido', 'Plato mal preparado', 'Se demoró demasiado']
@@ -13,7 +14,7 @@ const sending = ref(false)
 watch(() => props.item, () => (reason.value = ''))
 
 async function voidReq(itemId: string, text: string) {
-  const r = await props.mesera.api(`/api/orders/${props.orderId}/items/${itemId}/void`, { method: 'POST', body: { reason: text } })
+  const r = await mesera.api(`/api/orders/${props.orderId}/items/${itemId}/void`, { method: 'POST', body: { reason: text } })
   return r
 }
 async function submit() {
@@ -22,7 +23,7 @@ async function submit() {
   try {
     const order = await voidReq(props.item.id, reason.value.trim())
     emit('voided', order)
-    props.mesera.toast.show({ title: `Anulado: ${props.item.qty} ${props.item.name}` })
+    mesera.toast.show({ title: `Anulado: ${props.item.qty} ${props.item.name}` })
     emit('update:item', null)
   } catch {
     // el toast del error ya salió

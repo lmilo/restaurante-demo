@@ -1,38 +1,29 @@
 <script setup lang="ts">
 /**
  * Detalle de una mesa u orden para llevar (LAYOUT.md §Recogido): lo que está en cocina con
- * "Recogido" por plato, "Recoger todo" con Deshacer, fuertes en espera, ya recogidos, pedidos
+ * "Recoger" por plato, "Recoger todo" con Deshacer, fuertes en espera, ya recogidos, pedidos
  * guardados sin conexión, y las acciones de la mesa (cuenta, mover, unir, anular plato).
  */
 import type { OrderItemView, OrderView } from '~~/shared/types/api'
 import type { OutboxCommand } from '~/composables/mesera/useOutbox'
-import type { MeseraState } from '~/composables/mesera/useMesera'
+import type { Target } from '~/composables/mesera/useMeseraNavigation'
+import { useMeseraContext } from '~/composables/mesera/useMesera'
 import { useResolved } from '~/composables/mesera/useResolved'
 
-export interface Target {
-  tableId: string | null
-  orderId: string
-  /** La orden ya existe en el servidor */
-  exists: boolean
-  channel: 'mesa' | 'llevar'
-  label: string
-}
+const props = defineProps<{ target: Target; queued: OutboxCommand[] }>()
+const emit = defineEmits<{ back: []; take: [opts: { replace?: string }] }>()
 
-const props = defineProps<{ target: Target; mesera: MeseraState; queued: OutboxCommand[] }>()
-const emit = defineEmits<{ back: []; take: [opts: { guests?: number | null; replace?: string }] }>()
-
-const { api, toast } = props.mesera
+const mesera = useMeseraContext()
+const { api, toast } = mesera
 const { toApiError } = useApi()
 const order = ref<OrderView | null>(null)
 const loading = ref(props.target.exists)
 const loadError = ref(false)
 const busy = ref(false)
-const guests = ref<number | null>(2)
 const voidItem = ref<OrderItemView | null>(null)
 const moreOpen = ref(false)
 const moveOpen = ref(false)
 const mergeOpen = ref(false)
-const billOpen = ref(false)
 
 async function fetchOrder(id: string) {
   const r = await api(`/api/orders/${id}`, { toast: false })
@@ -56,16 +47,16 @@ let observer: ResizeObserver | null = null
 onMounted(() => {
   void load()
   if (bar.value) {
-    observer = new ResizeObserver(() => props.mesera.toast.setOffset((bar.value?.offsetHeight ?? 150) + 12))
+    observer = new ResizeObserver(() => toast.setOffset((bar.value?.offsetHeight ?? 150) + 12))
     observer.observe(bar.value)
   }
 })
 onBeforeUnmount(() => {
   observer?.disconnect()
-  props.mesera.toast.setOffset(16)
+  toast.setOffset(16)
 })
-watch(() => props.mesera.lastOrderEvent.value.n, () => {
-  const e = props.mesera.lastOrderEvent.value
+watch(() => mesera.lastOrderEvent.value.n, () => {
+  const e = mesera.lastOrderEvent.value
   if (e.orderId === props.target.orderId) void load()
 })
 // Cuando el pedido guardado se envía, la orden aparece en el servidor
@@ -83,8 +74,10 @@ function changeDish(i: OrderItemView) {
 }
 const qtySum = (list: OrderItemView[]) => list.reduce((a, i) => a + i.qty, 0)
 const allergyItems = computed(() => [...inKitchen.value, ...held.value, ...picked.value].filter((i) => i.allergy))
-const overdue = computed(() => props.mesera.overdue.value.find((o) => o.orderId === props.target.orderId))
-const childTables = computed(() => props.mesera.floorTables.value.filter((t) => t.parentTableId === props.target.tableId))
+const overdue = computed(() => mesera.overdue.value.find((o) => o.orderId === props.target.orderId))
+const childTables = computed(() => mesera.floorTables.value.filter((t) => t.parentTableId === props.target.tableId))
+/** Todo salió de cocina: el siguiente paso natural es la cuenta, a la vista y sin confirmación */
+const readyForBill = computed(() => !!order.value && !order.value.billRequestedAt && !inKitchen.value.length && !held.value.length && picked.value.length > 0)
 const isFree = computed(() => !props.target.exists && !order.value && !props.queued.length && !loading.value)
 const queuedItems = computed(() => props.queued.flatMap((c) => c.items.map((i) => ({ cmd: c, item: i, name: c.names[i.id] ?? 'Plato' }))))
 
@@ -137,7 +130,7 @@ function pickup(list: OrderItemView[], label: string) {
   return guard(async () => {
     const r = await pickupReq(list.map((i) => i.id))
     order.value = r.order
-    void props.mesera.loadTables()
+    void mesera.loadTables()
     const ids = r.itemIds
     toast.show({ title: `Recogido: ${label}`, action: { label: 'Deshacer', onClick: () => undo(ids) } })
   })
@@ -146,7 +139,7 @@ function undo(ids: string[]) {
   return guard(async () => {
     const r = await unpickupReq(ids)
     order.value = r.order
-    void props.mesera.loadTables()
+    void mesera.loadTables()
     toast.show({ title: 'Listo, volvió a cocina' })
   })
 }
@@ -158,29 +151,29 @@ function fire() {
   })
 }
 function requestBill() {
-  billOpen.value = false
+  moreOpen.value = false
   return guard(async () => {
     const r = await billReq()
     order.value = r
-    void props.mesera.loadTables()
-    toast.success(`Cuenta pedida: ${props.target.label}`)
+    void mesera.loadTables()
+    toast.success(`Cuenta pedida: ${title.value}. Caja ya la ve.`)
   })
 }
 function unmerge() {
   moreOpen.value = false
   return guard(async () => {
     await unmergeReq()
-    void props.mesera.loadTables()
+    void mesera.loadTables()
     toast.success('Mesas separadas')
   })
 }
 function onVoided(o: OrderView) {
   order.value = o
-  void props.mesera.loadTables()
+  void mesera.loadTables()
 }
 function onMoved() {
   emit('back')
-  void props.mesera.loadTables()
+  void mesera.loadTables()
 }
 const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${order.value ? ` #L-${order.value.number}` : ''}` : `Mesa ${props.target.label}`))
 </script>
@@ -209,13 +202,7 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
       </p>
       <UiAllergyBlock v-for="i in allergyItems" :key="`al-${i.id}`" :note="i.allergy?.note" :item="i.name" :seat="i.seat" />
 
-      <!-- Mesa libre: abrir -->
-      <section v-if="isFree" class="flex flex-col gap-4 rounded-card border border-line bg-surface p-4">
-        <p class="text-[17px] font-bold">La mesa está libre. Ábrela para tomar el pedido.</p>
-        <UiField v-if="target.channel === 'mesa'" label="Comensales" hint="Opcional. Ayuda a repartir los puestos.">
-          <UiNumberInput v-model="guests" :min="1" :max="30" />
-        </UiField>
-      </section>
+      <UiEmptyState v-if="isFree" icon="armchair" :title="target.channel === 'mesa' ? 'La mesa está libre.' : 'Pedido nuevo.'" description="Toca «Tomar pedido»: la mesa se abre al enviar el primer plato." />
 
       <section v-if="queued.length" class="flex flex-col gap-2" aria-labelledby="queued-title">
         <h3 id="queued-title" class="caps flex items-center gap-2 text-sm font-extrabold text-warning-fg">
@@ -242,8 +229,8 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
               <p v-if="detail(i)" class="text-sm text-ink-muted">{{ detail(i) }}</p>
               <UiStatusBadge v-if="i.allergy" status="allergy" size="sm" class="mt-1" />
             </div>
-            <UiButton variant="success-outline" icon="check" class="w-28 shrink-0" :disabled="busy" @click="pickup([i], `${i.qty} ${i.name}`)">Recogido</UiButton>
-            <UiIconButton icon="ban" :label="`Anular ${i.name}`" variant="danger" @click="voidItem = i" />
+            <UiButton variant="success-outline" icon="hand-platter" class="w-28 shrink-0" :disabled="busy" :aria-label="`Recoger ${i.qty} ${i.name}`" data-demo="pickup-item" @click="pickup([i], `${i.qty} ${i.name}`)">Recoger</UiButton>
+            <UiIconButton icon="circle-x" :label="`Anular ${i.name}`" variant="danger" @click="voidItem = i" />
           </li>
         </ul>
       </section>
@@ -257,7 +244,7 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
               <p v-if="detail(i)" class="text-sm text-ink-muted">{{ detail(i) }}</p>
             </div>
             <UiStatusBadge status="held" size="sm" />
-            <UiIconButton icon="ban" :label="`Anular ${i.name}`" variant="danger" @click="voidItem = i" />
+            <UiIconButton icon="circle-x" :label="`Anular ${i.name}`" variant="danger" @click="voidItem = i" />
           </li>
         </ul>
       </section>
@@ -295,14 +282,13 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
     <!-- Barra de acciones: zona del pulgar -->
     <div ref="bar" class="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-3 backdrop-blur">
       <div class="mx-auto flex max-w-[560px] flex-col gap-2 pb-3">
-        <UiButton v-if="inKitchen.length" variant="success" size="lg" block icon="check-check" :disabled="busy" @click="pickup(inKitchen, `${qtySum(inKitchen)} ${qtySum(inKitchen) === 1 ? 'plato' : 'platos'}`)">
+        <UiButton v-if="inKitchen.length" variant="success" size="lg" block icon="check-check" :disabled="busy" data-demo="pickup-all" @click="pickup(inKitchen, `${qtySum(inKitchen)} ${qtySum(inKitchen) === 1 ? 'plato' : 'platos'}`)">
           Recoger todo ({{ qtySum(inKitchen) }} {{ qtySum(inKitchen) === 1 ? 'plato' : 'platos' }})
         </UiButton>
         <UiButton v-if="held.length" variant="secondary" size="lg" block icon="flame" :disabled="busy" @click="fire">Pedir fuertes ({{ qtySum(held) }})</UiButton>
+        <UiButton v-if="readyForBill" variant="secondary" size="lg" block icon="receipt-text" :disabled="busy" data-demo="request-bill" @click="requestBill">Pedir la cuenta</UiButton>
         <div class="flex gap-2">
-          <UiButton class="flex-1" size="lg" :icon="isFree ? 'armchair' : 'notebook-pen'" @click="emit('take', { guests: isFree ? guests : undefined })">
-            {{ isFree ? (target.channel === 'mesa' ? 'Abrir mesa' : 'Abrir pedido') : 'Tomar pedido' }}
-          </UiButton>
+          <UiButton class="flex-1" size="lg" icon="notebook-pen" data-demo="take-order" @click="emit('take', {})">Tomar pedido</UiButton>
           <UiButton v-if="order" variant="secondary" size="lg" icon="ellipsis" aria-label="Más acciones" @click="moreOpen = true">Más</UiButton>
         </div>
       </div>
@@ -310,7 +296,7 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
 
     <UiSheet v-model:open="moreOpen" :title="title" description="Acciones de la cuenta">
       <div class="flex flex-col gap-2 pb-2">
-        <UiButton variant="secondary" size="lg" block icon="receipt-text" :disabled="!!order?.billRequestedAt" @click="moreOpen = false; billOpen = true">
+        <UiButton variant="secondary" size="lg" block icon="receipt-text" :disabled="!!order?.billRequestedAt || busy" @click="requestBill">
           {{ order?.billRequestedAt ? 'Cuenta ya pedida' : 'Pedir la cuenta' }}
         </UiButton>
         <template v-if="target.channel === 'mesa'">
@@ -321,16 +307,8 @@ const title = computed(() => (props.target.channel === 'llevar' ? `Para llevar${
       </div>
     </UiSheet>
 
-    <UiDialog v-model:open="billOpen" :title="`¿Pedir la cuenta de ${title}?`" description="Caja la verá de inmediato. Podrás seguir agregando platos.">
-      <template #footer="{ close }">
-        <div class="flex gap-2">
-          <UiButton variant="secondary" class="flex-1" @click="close">Todavía no</UiButton>
-          <UiButton class="flex-1" icon="receipt-text" @click="requestBill">Pedir la cuenta</UiButton>
-        </div>
-      </template>
-    </UiDialog>
 
-    <MeseraMoveMergeSheet v-if="order && target.tableId" v-model:move="moveOpen" v-model:merge="mergeOpen" :table-id="target.tableId" :table-label="target.label" :mesera="mesera" @done="onMoved" />
-    <MeseraVoidSheet :item="voidItem" :order-id="target.orderId" :mesera="mesera" @update:item="voidItem = $event" @voided="onVoided" />
+    <MeseraMoveMergeSheet v-if="order && target.tableId" v-model:move="moveOpen" v-model:merge="mergeOpen" :table-id="target.tableId" :table-label="target.label" @done="onMoved" />
+    <MeseraVoidSheet :item="voidItem" :order-id="target.orderId" @update:item="voidItem = $event" @voided="onVoided" />
   </div>
 </template>

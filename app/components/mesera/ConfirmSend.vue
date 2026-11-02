@@ -12,8 +12,12 @@ const props = defineProps<{
   lines: CartLine[]
   total: number
   sending: boolean
+  /** Mesa nueva: comensales opcionales (la orden se abre con este envío) */
+  askGuests?: boolean
+  maxGuests?: number
 }>()
 const note = defineModel<string>('note', { default: '' })
+const guests = defineModel<number | null>('guests', { default: null })
 const emit = defineEmits<{ back: []; send: []; qty: [id: string, qty: number]; remove: [id: string] }>()
 
 const NOTE_CHIPS = ['Cliente con afán', 'Cumpleaños', 'Todo junto']
@@ -67,6 +71,10 @@ function lineDetail(l: CartLine) {
           </li>
         </ul>
 
+        <UiField v-if="askGuests" label="Comensales" hint="Opcional. Ayuda a repartir los puestos y a medir el ticket promedio.">
+          <UiNumberInput v-model="guests" :min="1" :max="Math.max(30, maxGuests ?? 0)" />
+        </UiField>
+
         <section class="flex flex-col gap-2" aria-labelledby="note-title">
           <h2 id="note-title" class="text-[17px] font-extrabold">Nota para toda la orden</h2>
           <div class="flex flex-wrap gap-2">
@@ -80,8 +88,8 @@ function lineDetail(l: CartLine) {
 
     <div class="pb-safe border-t border-line bg-surface px-4 pt-3">
       <div class="mx-auto flex max-w-[560px] gap-3 pb-4">
-        <UiButton variant="secondary" size="lg" class="basis-1/3" :disabled="sending" @click="emit('back')">Revisar</UiButton>
-        <UiButton size="lg" class="basis-2/3" icon="send" :loading="sending" loading-text="Enviando…" :disabled="!lines.length" @click="emit('send')">Enviar a cocina</UiButton>
+        <UiButton variant="secondary" size="lg" class="shrink-0 px-4" :disabled="sending" @click="emit('back')">Seguir pidiendo</UiButton>
+        <UiButton size="lg" class="min-w-0 flex-1" icon="send" data-demo="send-order" :loading="sending" loading-text="Enviando…" :disabled="!lines.length" @click="emit('send')">Enviar a cocina</UiButton>
       </div>
     </div>
   </div>

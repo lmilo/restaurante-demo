@@ -39,9 +39,7 @@ const rows = computed<Row[]>(() =>
   )
 )
 
-function fold(text: string) {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-}
+const fold = foldText
 
 const visible = computed(() => {
   const q = fold(query.value.trim())

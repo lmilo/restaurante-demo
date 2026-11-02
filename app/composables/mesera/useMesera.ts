@@ -1,8 +1,10 @@
 /**
  * Estado compartido de la app de mesera: mesas, carta, para llevar y "sin recoger", todo vivo por
- * un solo stream (`waiter` + `menu`). Se llama una vez, en la página.
+ * un solo stream (`waiter` + `menu`). Se crea una vez en la página y se comparte con
+ * `provideMesera()` / `useMeseraContext()` (mismo patrón que caja), sin pasarlo por props.
  * Mesas y carta se guardan en localStorage: si el servidor no responde, la app sigue con lo último.
  */
+import type { InjectionKey } from 'vue'
 import type { DomainEvent } from '~~/shared/types'
 import type { MenuProduct, MenuResponse, OpenOrderSummary, PendingPickupsResponse, TableView, TablesResponse } from '~~/shared/types/api'
 
@@ -70,7 +72,13 @@ export function useMesera(onReadyExtra?: () => void) {
     pendingPickups.value = p
   }
 
-  async function refreshAll() {
+  // El `ready` del stream y el montaje piden lo mismo casi a la vez: una sola carga en vuelo
+  let inflight: Promise<void> | null = null
+  function refreshAll() {
+    inflight ??= doRefresh().finally(() => (inflight = null))
+    return inflight
+  }
+  async function doRefresh() {
     try {
       await Promise.all([loadTables(), loadMenu(), loadPending()])
       loadFailed.value = false
@@ -88,26 +96,31 @@ export function useMesera(onReadyExtra?: () => void) {
   }
 
   const debounce = new Map<string, ReturnType<typeof setTimeout>>()
+  onScopeDispose(() => debounce.forEach(clearTimeout))
   function later(key: string, fn: () => Promise<void>, ms = 250) {
     clearTimeout(debounce.get(key))
     debounce.set(key, setTimeout(() => void fn().catch(() => {}), ms))
   }
 
-  function applyAvailability(products: Record<string, unknown>[]) {
+  type AvailabilityPatch = Pick<MenuProduct, 'id'> & Partial<Pick<MenuProduct, 'available' | 'unavailableReason' | 'portionsLeft'>>
+  function applyAvailability(products: AvailabilityPatch[]) {
     if (!menu.value) return
-    const byId = new Map(products.map((p) => [p.id as string, p]))
+    const byId = new Map(products.map((p) => [p.id, p]))
     menu.value = {
       ...menu.value,
       categories: menu.value.categories.map((c) => ({
         ...c,
-        products: c.products.map((p) => (byId.has(p.id) ? ({ ...p, ...byId.get(p.id) } as MenuProduct) : p))
+        products: c.products.map((p) => {
+          const patch = byId.get(p.id)
+          return patch ? { ...p, ...patch } : p
+        })
       }))
     }
   }
 
   function onEvent(e: DomainEvent) {
     if (e.type === 'product.availability_changed') {
-      applyAvailability((e.payload.products as Record<string, unknown>[]) ?? [])
+      applyAvailability((e.payload.products as AvailabilityPatch[] | undefined) ?? [])
       return
     }
     if (e.type === 'menu.updated') return later('menu', loadMenu, 500)
@@ -171,3 +184,13 @@ export function useMesera(onReadyExtra?: () => void) {
 }
 
 export type MeseraState = ReturnType<typeof useMesera>
+
+const MESERA_KEY: InjectionKey<MeseraState> = Symbol('mesera')
+export function provideMesera(state: MeseraState) {
+  provide(MESERA_KEY, state)
+}
+export function useMeseraContext(): MeseraState {
+  const state = inject(MESERA_KEY, null)
+  if (!state) throw new Error('useMeseraContext() fuera de la página de mesera')
+  return state
+}

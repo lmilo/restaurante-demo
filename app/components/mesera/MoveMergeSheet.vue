@@ -1,19 +1,20 @@
 <script setup lang="ts">
 /** Mover la orden a una mesa libre, o unir otras mesas ocupadas a esta. */
-import type { MeseraState } from '~/composables/mesera/useMesera'
+import { useMeseraContext } from '~/composables/mesera/useMesera'
 
-const props = defineProps<{ tableId: string; tableLabel: string; mesera: MeseraState }>()
+const props = defineProps<{ tableId: string; tableLabel: string }>()
+const mesera = useMeseraContext()
 const moveOpen = defineModel<boolean>('move', { default: false })
 const mergeOpen = defineModel<boolean>('merge', { default: false })
 const emit = defineEmits<{ done: [] }>()
 
-const { api, toast } = props.mesera
+const { api, toast } = mesera
 const busy = ref(false)
 const selected = ref<string[]>([])
 watch(mergeOpen, () => (selected.value = []))
 
-const free = computed(() => props.mesera.floorTables.value.filter((t) => t.id !== props.tableId && t.state === 'libre' && !t.parentTableId))
-const occupied = computed(() => props.mesera.floorTables.value.filter((t) => t.id !== props.tableId && t.state !== 'libre' && !t.parentTableId))
+const free = computed(() => mesera.floorTables.value.filter((t) => t.id !== props.tableId && t.state === 'libre' && !t.parentTableId))
+const occupied = computed(() => mesera.floorTables.value.filter((t) => t.id !== props.tableId && t.state !== 'libre' && !t.parentTableId))
 
 async function moveReq(toTableId: string) {
   const r = await api(`/api/tables/${props.tableId}/move`, { method: 'POST', body: { toTableId } })
@@ -41,7 +42,7 @@ async function merge() {
     await mergeReq(selected.value)
     mergeOpen.value = false
     toast.success(`Mesas unidas a la ${props.tableLabel}`)
-    void props.mesera.loadTables()
+    void mesera.loadTables()
   } catch {} finally {
     busy.value = false
   }

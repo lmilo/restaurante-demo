@@ -42,7 +42,7 @@ const view = computed(() => {
     const count = done ? `${done}\u00a0de\u00a0${all}` : `${all}\u00a0${all === 1 ? 'plato' : 'platos'}`
     return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: `${mins}${count}` }
   }
-  if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: guests.value ? `Ocupada · ${guests.value} pers.` : 'Ocupada', sub: '' }
+  if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: 'Ocupada', sub: guests.value ? `${guests.value} pers.` : '' }
   return { key: 'free', bg: 'bg-table-free', border: 'border border-line-strong', icon: '', text: 'Libre', sub: '' }
 })
 </script>
