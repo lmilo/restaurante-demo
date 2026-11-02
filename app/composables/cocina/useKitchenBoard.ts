@@ -37,11 +37,11 @@ export function slugify(s: string) {
     .replace(/(^-|-$)/g, '')
 }
 
-/** Estación pedida por ruta o query: id, nombre o slug; sin dato, la primera (Cocina) */
-export function pickStation(stations: KitchenStation[], wanted: string | null | undefined) {
+/** Estación pedida por ruta o query: id, nombre o slug; sin dato, la de más tickets activos (empate: la de menor orden) */
+export function pickStation(stations: KitchenStation[], wanted: string | null | undefined, counts: Record<string, number> = {}) {
   if (!stations.length) return null
   const sorted = [...stations].sort((a, b) => a.sort - b.sort)
-  if (!wanted) return sorted[0]!
+  if (!wanted) return sorted.reduce((best, s) => ((counts[s.id] ?? 0) > (counts[best.id] ?? 0) ? s : best), sorted[0]!)
   const w = slugify(wanted)
   return sorted.find((s) => s.id === wanted || slugify(s.name) === w) ?? sorted[0]!
 }
@@ -50,7 +50,20 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
   const { api } = useApi()
 
   const stations = ref<KitchenStation[]>([])
-  const station = computed(() => pickStation(stations.value, toValue(wanted)))
+  /** Tickets activos por estación: elige la TV sin parámetro y avisa de lo que hay en las otras */
+  const counts = ref<Record<string, number>>({})
+  const autoId = ref<string | null>(null)
+  const auto = computed(() => !toValue(wanted))
+  const station = computed(() => {
+    if (auto.value && autoId.value) return stations.value.find((s) => s.id === autoId.value) ?? pickStation(stations.value, null, counts.value)
+    return pickStation(stations.value, toValue(wanted), counts.value)
+  })
+  const others = computed(() =>
+    [...stations.value]
+      .sort((a, b) => a.sort - b.sort)
+      .filter((s) => s.id !== station.value?.id && (counts.value[s.id] ?? 0) > 0)
+      .map((s) => ({ id: s.id, name: s.name, count: counts.value[s.id]! }))
+  )
   const tickets = shallowRef<KitchenTicket[]>([])
   const thresholds = ref<{ warnMin: number; lateMin: number }>({ warnMin: 8, lateMin: 15 })
   const allDay = shallowRef<AllDayResponse['items']>([])
@@ -91,6 +104,25 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     const r = await api('/api/menu', { toast: false })
     return r
   }
+  async function refreshCounts() {
+    const list = stations.value
+    const next: Record<string, number> = {}
+    await Promise.all(
+      list.map(async (st) => {
+        try {
+          next[st.id] = (await fetchTickets(st.id)).tickets.length
+        } catch {
+          next[st.id] = counts.value[st.id] ?? 0
+        }
+      })
+    )
+    counts.value = next
+    // Sin parámetro: la TV nunca queda en una estación vacía si otra tiene trabajo
+    if (!auto.value) return
+    const cur = station.value
+    if (!cur || !next[cur.id]) autoId.value = pickStation(list, null, next)?.id ?? null
+  }
+
   function buildExtras() {
     const map = new Map<string, TicketExtra>()
     for (const t of tickets.value) map.set(ticketKey(t), { waiter: t.waiterName, picked: t.pickedItems })
@@ -139,7 +171,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
         staff.value = new Map((await fetchStaff()).users.map((u: StaffMember) => [u.id, u.name]))
       } catch {}
     }
-    await Promise.all([refreshTickets(), refreshMenu()])
+    await Promise.all([refreshTickets(), refreshMenu(), refreshCounts()])
   }
 
   // Un lote de eventos = una sola lectura (varios eventos llegan juntos en el replay)
@@ -152,7 +184,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     flushTimer = null
     if (!p) return
     const jobs: Promise<unknown>[] = []
-    if (p.tickets) jobs.push(refreshTickets())
+    if (p.tickets) jobs.push(refreshTickets(), refreshCounts())
     if (p.menu) {
       jobs.push(
         refreshMenu(true).then((fresh) => {
@@ -176,7 +208,12 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     if (!flushTimer) flushTimer = setTimeout(flush, DEBOUNCE_MS)
   }
 
-  const channels = computed(() => (station.value ? ([`kitchen:${station.value.id}`, 'menu'] as const) : []))
+  // Sin parámetro se escuchan todas las estaciones: así se entera cuando otra recibe pedidos
+  const channels = computed(() => {
+    if (!station.value) return []
+    const own = auto.value ? stations.value.map((s) => `kitchen:${s.id}` as const) : ([`kitchen:${station.value.id}`] as const)
+    return [...own, 'menu'] as const
+  })
   const stream = useStream(() => [...channels.value], {
     persistKey: 'cocina',
     immediate: false,
@@ -187,6 +224,7 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
   onMounted(async () => {
     try {
       stations.value = await fetchStations()
+      await refreshCounts()
     } catch {}
     if (station.value) stream.connect()
   })
@@ -202,14 +240,20 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     }
   )
 
+  // Con una estación fija no se escuchan las demás: el aviso de "hay pedidos en otra estación" se refresca solo
+  let countsTimer: ReturnType<typeof setInterval> | undefined
+  onMounted(() => {
+    countsTimer = setInterval(() => void refreshCounts(), 20_000)
+  })
   onBeforeUnmount(() => {
+    if (countsTimer) clearInterval(countsTimer)
     if (flushTimer) clearTimeout(flushTimer)
     if (noticeTimer) clearTimeout(noticeTimer)
   })
 
   const platesCount = computed(() => tickets.value.reduce((n, t) => n + t.items.reduce((m, i) => m + i.qty, 0), 0))
 
-  return { stations, station, tickets, thresholds, allDay, availability, extras, loaded, notice, stream, platesCount }
+  return { stations, station, others, counts, tickets, thresholds, allDay, availability, extras, loaded, notice, stream, platesCount }
 }
 
 /** Clave estable de un ticket: un lote puede tocar varias estaciones */

@@ -11,15 +11,17 @@ const props = defineProps<{ station?: string | null }>()
 
 const session = useSession()
 const board = useKitchenBoard(() => props.station)
-const { station, tickets, thresholds, allDay, availability, extras, loaded, notice, stream, platesCount } = board
+const { station, others, tickets, thresholds, allDay, availability, extras, loaded, notice, stream, platesCount } = board
 
 // Los umbrales de settings llegan con los tickets; la hora de pared usa la zona del negocio
 const clock = useClock(() => session.settings.value?.timezone ?? 'America/Bogota')
 
 const area = ref<HTMLElement | null>(null)
 const keys = computed(() => tickets.value.map(ticketKey))
-const fit = useTicketFit(area, keys)
-const { level, visible, slots, spans, dense, limit, measuring } = fit
+// Un ticket con ALERGIA no espera en la cola mientras haya forma de mostrarlo (useTicketFit)
+const allergyKeys = computed(() => new Set(tickets.value.filter((t) => t.items.some((i) => i.allergy)).map(ticketKey)))
+const fit = useTicketFit(area, keys, (k) => allergyKeys.value.has(k))
+const { level, queuedKeys, slots, spans, dense, limit, measuring } = fit
 
 // Posición de cada ticket: lo que aún no tiene lugar (o está en cola) se pinta oculto para poder medirlo
 // Un ticket que recién obtiene lugar no viaja desde la esquina: su primer posicionamiento va sin transición
@@ -51,7 +53,7 @@ watch(
   { flush: 'post' }
 )
 
-const queued = computed(() => tickets.value.slice(Number.isFinite(visible.value) ? visible.value : tickets.value.length))
+const queued = computed(() => tickets.value.filter((t) => queuedKeys.value.has(ticketKey(t))))
 const title = computed(() => station.value?.name ?? 'Cocina')
 
 useHead({ title: () => title.value })
@@ -69,6 +71,10 @@ onMounted(() => void session.loadMe().catch(() => {}))
         <p class="text-kds-meta font-semibold text-ink-muted">
           <span class="tabular">{{ tickets.length }}</span> {{ tickets.length === 1 ? 'ticket' : 'tickets' }}
           · <span class="tabular">{{ platesCount }}</span> {{ platesCount === 1 ? 'plato' : 'platos' }}
+        </p>
+        <p v-if="others.length" class="min-w-0 truncate text-kds-meta font-semibold text-ink-muted" aria-label="Pedidos en otras estaciones">
+          <Icon name="lucide:arrow-right-left" class="mr-1 inline size-5 align-[-2px]" aria-hidden="true" />
+          <template v-for="(o, n) in others" :key="o.id">{{ n ? ' · ' : '' }}{{ o.name }} <span class="tabular font-extrabold text-ink">{{ o.count }}</span></template>
         </p>
         <time class="ml-auto font-mono text-kds-head font-bold leading-none">{{ clock }}</time>
       </header>
@@ -92,7 +98,12 @@ onMounted(() => void session.loadMe().catch(() => {}))
         </TransitionGroup>
 
         <div v-if="loaded && !tickets.length" class="absolute inset-0 grid place-items-center">
-          <UiEmptyState icon="chef-hat" title="Sin pedidos pendientes." size="kds" />
+          <UiEmptyState
+            icon="chef-hat"
+            :title="`Sin pedidos pendientes en ${title}.`"
+            :description="others.length ? `Hay pedidos en ${others.map((o) => `${o.name} (${o.count})`).join(', ')}.` : undefined"
+            size="kds"
+          />
         </div>
       </div>
 

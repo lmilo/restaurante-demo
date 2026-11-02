@@ -12,8 +12,11 @@ import type { Ref } from 'vue'
  * platos que siguen, por nombre. Nada desaparece en silencio.
  *
  * Si no caben todos: compacta en pasos sin bajar la letra (nivel 0 → 1 → 2) y lo que aún no cabe
- * pasa a la cola; la cola siempre es el final de la fila (orden estricto). El tanteo ocurre en
- * microtareas, antes de pintar: no se ve.
+ * pasa a la cola; la cola es el final de la fila (orden estricto) con una excepción: un ticket
+ * prioritario (con ALERGIA) nunca espera en la cola si hay forma de mostrarlo. Primero se prueba en
+ * los huecos que quedan tras el corte; si no cabe, cede su lugar el ticket normal más reciente (uno a
+ * uno) y, solo si ni solo cabe, se ensancha (más columnas = más bajo).
+ * El tanteo ocurre en microtareas, antes de pintar: no se ve.
  */
 export interface Slot {
   x: number
@@ -23,7 +26,7 @@ export interface Slot {
   clipped: boolean
 }
 
-export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>, minColumn = 290, gap = 18) {
+export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>, isPriority: (key: string) => boolean = () => false, minColumn = 290, gap = 18) {
   const level = ref<0 | 1 | 2>(0)
   const columns = ref(4)
   const colWidth = ref(minColumn)
@@ -33,7 +36,8 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
   const spans = shallowRef(new Map<string, number>())
   /** Tickets que ni en todas las columnas caben: modificadores a la letra del plato, sin versalitas */
   const dense = shallowRef(new Set<string>())
-  const visible = ref(Number.POSITIVE_INFINITY)
+  /** Tickets que quedan en la cola (no están en `slots`) */
+  const queuedKeys = shallowRef(new Set<string>())
   /** Mientras mide, nadie se recorta: la altura medida tiene que ser la natural */
   const measuring = ref(false)
 
@@ -58,15 +62,26 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
     return map
   }
 
-  function place() {
+  function place(evicted: Set<string> = new Set()) {
     const max = limit.value + 1
     const h = heights()
     const colH = Array.from({ length: columns.value }, () => 0)
     const next = new Map<string, Slot>()
     const grow = new Map<string, number>()
     const densify = new Set<string>()
-    let cut = keys.value.length
-    for (const [i, key] of keys.value.entries()) {
+    const queued = new Set<string>()
+    let stopped = false
+    for (const key of keys.value) {
+      if (evicted.has(key)) {
+        stopped = true
+        queued.add(key)
+        continue
+      }
+      // Tras el primer corte solo se intenta colocar lo prioritario, en los huecos que queden
+      if (stopped && !isPriority(key)) {
+        queued.add(key)
+        continue
+      }
       const height = h.get(key) ?? 0
       const span = Math.min(spans.value.get(key) ?? 1, columns.value)
       // Más alto que la pantalla: pide más columnas (el contenido total se reparte entre ellas)
@@ -86,13 +101,14 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
       const tooTall = height > max
       if (tooTall && span >= columns.value && !dense.value.has(key)) densify.add(key)
       if (y + height > max && !(y === 0 && tooTall)) {
-        cut = i
-        break
+        stopped = true
+        queued.add(key)
+        continue
       }
       next.set(key, { x: col * (colWidth.value + gap), y, span, dense: dense.value.has(key), clipped: tooTall && span >= columns.value && dense.value.has(key) })
       for (let c = col; c < col + span; c++) colH[c] = y + height + gap
     }
-    return { next, cut, grow, densify }
+    return { next, queued, grow, densify }
   }
 
   async function fit() {
@@ -106,7 +122,7 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
       do {
         again = false
         measureColumns()
-        visible.value = Number.POSITIVE_INFINITY
+        queuedKeys.value = new Set()
         let result = place()
         for (const lv of [0, 1, 2] as const) {
           level.value = lv
@@ -122,12 +138,29 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
             dense.value = new Set([...dense.value, ...result.densify])
           }
           // Compacta también si hay un ticket recortado, no solo si hay cola
-          if (result.cut === keys.value.length && ![...result.next.values()].some((s) => s.clipped)) break
+          if (!result.queued.size && ![...result.next.values()].some((s) => s.clipped)) break
+        }
+        // Un ticket con alergia en la cola: cede el lugar el ticket normal más reciente, uno a uno, hasta que entre.
+        // Si ni solo cabe, se ensancha (más columnas = más bajo) y se vuelve a medir.
+        const evicted = new Set<string>()
+        const stuck = () => [...result.queued].some((k) => isPriority(k) && !evicted.has(k))
+        while (stuck()) {
+          const victim = [...keys.value].reverse().find((k) => result.next.has(k) && !isPriority(k))
+          if (!victim) break
+          evicted.add(victim)
+          result = place(evicted)
+        }
+        for (let round = 0; stuck() && round < columns.value; round++) {
+          const wide = [...result.queued].filter((k) => isPriority(k) && (spans.value.get(k) ?? 1) < columns.value)
+          if (!wide.length) break
+          spans.value = new Map([...spans.value, ...wide.map((k) => [k, (spans.value.get(k) ?? 1) + 1] as const)])
+          await nextTick()
+          result = place(evicted)
         }
         spans.value = new Map([...result.next].map(([k, s]) => [k, s.span]))
         dense.value = new Set([...result.next].filter(([, s]) => s.dense).map(([k]) => k))
         slots.value = result.next
-        visible.value = result.cut
+        queuedKeys.value = result.queued
         await nextTick()
       } while (again)
     } finally {
@@ -166,5 +199,5 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
   })
   watch(() => keys.value.join(), schedule, { flush: 'post' })
 
-  return { level, columns, colWidth, limit, slots, spans, dense, visible, measuring, widthOf, fit, schedule }
+  return { level, columns, colWidth, limit, slots, spans, dense, queuedKeys, measuring, widthOf, fit, schedule }
 }

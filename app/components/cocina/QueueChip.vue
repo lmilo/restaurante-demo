@@ -15,6 +15,7 @@ const CLS = {
   warn: 'bg-kds-attn stripe text-[var(--kds-attn-on)]',
   late: 'bg-kds-late stripe text-[var(--kds-late-on)]'
 } as const
+const allergy = computed(() => props.ticket.items.some((i) => i.allergy))
 const table = computed(() => (props.ticket.channel === 'llevar' ? `L-${String(props.ticket.orderNumber).slice(-2)}` : `M${props.ticket.tableLabel ?? '?'}`))
 </script>
 
@@ -22,6 +23,9 @@ const table = computed(() => (props.ticket.channel === 'llevar' ? `L-${String(pr
   <span :class="['inline-flex shrink-0 items-center gap-1.5 rounded-xs px-2.5 py-1 text-kds-meta font-extrabold leading-none', CLS[urgency]]">
     <Icon :name="`lucide:${ICON[urgency]}`" class="size-5" aria-hidden="true" />
     {{ table }}
+    <span v-if="allergy" class="caps inline-flex items-center gap-1 rounded-xs bg-[var(--kds-allergy-bg)] px-1.5 py-0.5 text-[var(--kds-allergy-on)]">
+      <Icon name="lucide:shield-alert" class="size-5" aria-hidden="true" />Alergia
+    </span>
     <span data-timer class="font-mono font-bold">{{ label }}</span>
   </span>
 </template>

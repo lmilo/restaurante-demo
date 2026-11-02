@@ -97,14 +97,15 @@ function mods(i: KitchenTicketItem) {
     <span class="pointer-events-none absolute inset-0 z-10 rounded-sm" :style="{ boxShadow: state.ring || 'inset 0 0 0 1px var(--line)' }" aria-hidden="true" />
     <header :class="['relative flex flex-col', state.head, level === 0 ? 'gap-0.5 px-3.5 py-2' : 'px-3 py-1']">
       <span v-if="urgency === 'late'" class="kds-pulse pointer-events-none absolute inset-0 bg-white" aria-hidden="true" />
-      <div class="relative flex items-center gap-2.5">
+      <!-- Con poco ancho (nivel 1-2) "Nuevo" baja a su propia línea en vez de empujar el cronómetro -->
+      <div class="relative flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <Icon :name="`lucide:${state.icon}`" class="size-7 shrink-0 [&_*]:stroke-[2.5]" aria-hidden="true" />
-        <span class="whitespace-nowrap text-kds-head font-extrabold leading-none">{{ table }}</span>
+        <span class="shrink-0 whitespace-nowrap text-kds-head font-extrabold leading-none">{{ table }}</span>
+        <span role="timer" data-timer class="ml-auto shrink-0 font-mono text-kds-head font-extrabold leading-none">{{ label }}</span>
         <span
           v-if="isNew && level > 0"
           class="caps rounded-xs bg-[var(--kds-new-bg)] px-2 py-1 text-[17px] leading-none text-[var(--kds-new-on)]"
         >Nuevo</span>
-        <span role="timer" data-timer class="ml-auto font-mono text-kds-head font-extrabold leading-none">{{ label }}</span>
       </div>
       <div v-if="level === 0" class="relative flex items-center gap-2.5 text-kds-meta leading-tight">
         <span class="caps whitespace-nowrap">{{ ticket.allHeld ? 'En espera' : state.word }}</span>
