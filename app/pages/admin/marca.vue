@@ -26,7 +26,7 @@ watch(() => settings.data.value, fill, { immediate: true })
 const validHex = (v: string) => HEX.test(v)
 const issues = computed(() => brandIssues({ primary: form.primary, secondary: form.secondary }))
 const suggestion = computed(() => ({
-  primary: issues.value.includes('primary') ? darkenUntil(form.primary, '#FFFDF8') : null,
+  primary: issues.value.includes('primary') ? darkenUntil(form.primary, '#FFFBF4') : null,
   secondary: issues.value.includes('secondary') ? darkenUntil(form.secondary, '#FFFFFF') : null
 }))
 const saved = computed(() => settings.data.value?.settings.brand)
@@ -43,7 +43,7 @@ const pv = computed(() => ({
   secondary: validHex(form.secondary) ? form.secondary : '#1F4E8C',
   accent: validHex(form.accent) ? form.accent : '#F2B233',
   onSecondary: validHex(form.secondary) ? onColor(form.secondary) : '#FFFFFF',
-  onAccent: validHex(form.accent) ? onColor(form.accent) : '#2B1D14'
+  onAccent: validHex(form.accent) ? onColor(form.accent) : '#1C1F20'
 }))
 
 async function save() {
@@ -101,9 +101,9 @@ async function save() {
         <div class="flex flex-col gap-5" aria-live="polite">
           <div>
             <p class="mb-2 text-sm font-bold text-ink-muted">Tarjeta de la carta</p>
-            <div class="rounded-card border p-4" style="background: #FFFDF8; border-color: #E4D8C3; color: #2B1D14">
-              <div class="flex items-center gap-2 text-sm font-bold" style="color: #2B1D14"><span class="size-3 rounded-pill" :style="{ background: pv.accent }" aria-hidden="true" />{{ form.name || 'Tu restaurante' }}</div>
-              <p class="mt-2 text-xl font-extrabold">Tacos al pastor</p>
+            <div class="rounded-card border p-4" style="background: #FFFBF4; border-color: #E5D4B6; color: #1C1F20">
+              <div class="flex items-center gap-2 text-sm font-bold" style="color: #1C1F20"><span class="size-3 rounded-pill" :style="{ background: pv.accent }" aria-hidden="true" />{{ form.name || 'Tu restaurante' }}</div>
+              <p class="mt-2 text-xl font-extrabold">Comal Azul</p>
               <p class="text-sm" style="color: #57514A">Tortilla de maíz, piña y cilantro.</p>
               <p class="mt-2 text-xl font-extrabold" :style="{ color: pv.primary }">$ 21.000</p>
             </div>
@@ -116,12 +116,12 @@ async function save() {
             <p class="mb-2 text-sm font-bold text-ink-muted">Ticket</p>
             <div class="rounded-control border border-dashed border-line-strong p-3 text-sm">
               <p class="font-extrabold" :style="{ color: pv.primary }">{{ form.name || 'Tu restaurante' }}</p>
-              <p class="tabular">1 × Tacos al pastor <span class="float-right font-bold">$ 21.000</span></p>
+              <p class="tabular">1 × Comal Azul <span class="float-right font-bold">$ 24.000</span></p>
               <p class="mt-1 inline-block rounded-pill px-2 py-0.5 text-xs font-bold" :style="{ background: pv.accent, color: pv.onAccent }">Mesa 7</p>
             </div>
           </div>
           <ul class="grid gap-1 text-sm text-ink-muted" aria-label="Contraste de colores">
-            <li class="flex items-center gap-2"><Icon :name="issues.includes('primary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('primary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Principal sobre crema: {{ issues.includes('primary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
+            <li class="flex items-center gap-2"><Icon :name="issues.includes('primary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('primary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Principal sobre arena: {{ issues.includes('primary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
             <li class="flex items-center gap-2"><Icon :name="issues.includes('secondary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('secondary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Secundario sobre blanco: {{ issues.includes('secondary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
           </ul>
         </div>

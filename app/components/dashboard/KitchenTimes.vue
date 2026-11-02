@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Tiempo "enviado → recogido" por plato, con los umbrales de atención y tarde de los ajustes
- * marcados como líneas finas. El color de la barra sube de talavera a ámbar a rojo, y además
+ * marcados como líneas finas. El color de la barra sube de acción a ámbar a rojo, y además
  * cada fila dice "Atención" o "Tarde" con icono (el estado nunca va solo en color).
  */
 import type { DashboardToday } from '~~/shared/types/api'

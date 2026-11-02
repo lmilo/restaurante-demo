@@ -3,7 +3,7 @@ export function foldText(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 }
 
-/** Identificador estable a partir de un nombre ("Gringa al pastor" → "gringa-al-pastor") */
+/** Identificador estable a partir de un nombre ("Mojito tropical" → "mojito-tropical") */
 export function slugText(text: string): string {
   return foldText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }

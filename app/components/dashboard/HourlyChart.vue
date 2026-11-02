@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ventas por hora: columnas de hoy (talavera) junto al promedio de los N días anteriores (piedra).
+ * Ventas por hora: columnas de hoy (acción) junto al promedio de los N días anteriores (gris).
  * Columnas finas con extremo superior redondeado, rejilla de 1 px, valor solo en la hora pico y el
  * resto en tooltip (hover o foco) y en la tabla alternativa de la tarjeta.
  */

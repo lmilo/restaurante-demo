@@ -3,7 +3,7 @@
  *
  *   const toast = useToast()
  *   toast.success('Pedido enviado')
- *   toast.show({ title: 'Recogido: 2 Birria', variant: 'neutral', duration: 6000,
+ *   toast.show({ title: 'Recogido: 2 Comal Azul', variant: 'neutral', duration: 6000,
  *                action: { label: 'Deshacer', onClick: undo } })
  *
  * Reglas de BRAND.md: dicen qué pasó y qué hacer, sin "¡Ups!". 4–6 s; con "Deshacer", 6 s.

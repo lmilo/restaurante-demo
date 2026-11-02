@@ -126,7 +126,7 @@ export async function pickupTicket(ctx: TenantCtx, batchId: string, stationId?: 
   return { batchId, orderId: picked[0]!.orderId, itemIds: picked.map((i) => i.id) }
 }
 
-/** All-day: total vivo por plato y combinación de modificadores ("6 pastor, 2 con harina") */
+/** All-day: total vivo por plato y combinación de modificadores ("6 Budweiser, 2 en michelada") */
 export async function allDay(ctx: TenantCtx, stationId?: string) {
   const conds = [eq(orderItems.status, 'sent')]
   if (stationId) conds.push(eq(orderItems.stationId, stationId))

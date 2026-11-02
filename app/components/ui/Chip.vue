@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * Chip seleccionable (aria-pressed). Dos usos:
- * - `variant="note"` (por defecto): notas rápidas de la mesera, 44 px. Activo = talavera + check.
+ * - `variant="note"` (por defecto): notas rápidas de la mesera, 44 px. Activo = hawai oscuro + check.
  *   `tone="danger"` para los chips de la caja de alergia (activo = rojo sólido).
  *   `count` > 1 muestra "2 · Sin cebolla" cuando la nota aplica a parte de la cantidad.
- * - `variant="category"`: chips de categoría (carta 40 px, mesera 44 px). Activo = barro + crema.
+ * - `variant="category"`: chips de categoría (carta 40 px, mesera 44 px). Activo = tinta + arena.
  *
  *   <UiChip v-model:pressed="sinCebolla">Sin cebolla</UiChip>
  *   <UiChip variant="category" :pressed="active === c.id" @click="go(c.id)">{{ c.name }}</UiChip>

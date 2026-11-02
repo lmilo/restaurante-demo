@@ -126,7 +126,7 @@ describe('admin: modificadores', () => {
   it('descuento que deja la línea en negativo → 400 al configurar', async () => {
     const g = await t.as('admin', (ctx) => createModifierGroup(ctx, { name: 'Promo', minSelect: 0, maxSelect: 1, modifiers: [{ name: 'Mitad', priceDelta: -4000 }] }))
     await t.as('admin', (ctx) => updateProduct(ctx, t.product('JUG-LIM'), { modifierGroupIds: [g.id] }))
-    // Jamaica vale 8.000: -9.000 la deja en negativo
+    // La limonada vale 8.000: -9.000 la deja en negativo
     await expect(t.as('admin', (ctx) => createModifier(ctx, { groupId: g.id, name: 'Regalo', priceDelta: -9000 }))).rejects.toMatchObject({ code: 'negative_price' })
     await expect(t.as('admin', (ctx) => updateModifier(ctx, g.modifiers[0]!.id, { priceDelta: -9000 }))).rejects.toMatchObject({ code: 'negative_price' })
     await expect(t.as('admin', (ctx) => updateProduct(ctx, t.product('JUG-LIM'), { price: 3000 }))).rejects.toMatchObject({ code: 'negative_price' })

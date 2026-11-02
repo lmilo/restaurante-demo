@@ -3,7 +3,7 @@
  * Tarjeta de gráfico con vista alternativa en tabla (la tabla es la versión accesible de cada
  * gráfico: mismos números, sin depender del color ni del hover).
  *
- *   <DashboardChartCard title="Más vendidos" :head="['Plato', 'Uds.']" :rows="[['Tacos', '9']]">…gráfico…</DashboardChartCard>
+ *   <DashboardChartCard title="Más vendidos" :head="['Producto', 'Uds.']" :rows="[['Budweiser', '9']]">…gráfico…</DashboardChartCard>
  */
 const props = defineProps<{ title: string; subtitle?: string; head: string[]; rows: Array<Array<string | number>>; busy?: boolean }>()
 const asTable = ref(false)
