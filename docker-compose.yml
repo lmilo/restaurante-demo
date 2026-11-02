@@ -11,7 +11,8 @@ services:
       POSTGRES_PASSWORD: restaurante_dev
       POSTGRES_DB: restaurante
     ports:
-      - '5442:5432'
+      # Solo loopback: Docker se salta ufw y la demo se presenta en wifis ajenas
+      - '127.0.0.1:5442:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
       # Crea el rol restringido de la app y la base de tests (solo en volumen nuevo)

@@ -7,7 +7,7 @@
 ## 0. Convenciones
 
 - **Base**: `http://localhost:3210`. Todo es JSON (`content-type: application/json`) salvo los streams SSE.
-- **Sesión**: cookie sellada `nuxt-session` (la pone `POST /api/auth/login`, dura 12 h). En el navegador basta con `credentials: 'include'` (o `$fetch`/`useFetch` de Nuxt, que la mandan solos en el mismo origen).
+- **Sesión**: cookie sellada `nuxt-session` (la pone `POST /api/auth/login`, dura 12 h). En el navegador basta con `credentials: 'include'` (o `$fetch`/`useFetch` de Nuxt, que la mandan solos en el mismo origen). Cada petición autenticada comprueba en la base que el usuario siga activo, con el mismo rol y la misma versión de sesión: si el admin lo desactiva o le cambia rol o PIN, la siguiente petición responde `401 session_revoked` y borra la cookie (trátalo como `unauthenticated`: al login).
 - **Roles**: `admin`, `cajero`, `mesero`, `cocina`. En cada endpoint, «Rol» lista quién puede llamarlo; «staff» significa cualquier usuario autenticado.
 - **Dinero**: enteros en COP, **con INC incluido** (el precio de carta ya trae el 8 %). Nunca hay decimales.
 - **IDs**: UUID. Los IDs nuevos son UUIDv7. Puedes generar el `id` de una orden o de un ítem en el cliente (para la cola offline); si ya existe, el servidor lo trata como reintento.
@@ -24,7 +24,7 @@
 }
 ```
 
-`data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400). Los códigos de dominio se listan en cada endpoint.
+`data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `session_revoked` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400). Los códigos de dominio se listan en cada endpoint.
 
 ## 1. Tiempo real (SSE)
 
@@ -87,11 +87,17 @@ Replay por HTTP (para la cola offline o para depurar). Filtra por los canales qu
 { "events": [ { "seq": 23, "type": "order.sent", … } ], "lastSeq": 31, "hasMore": false }
 ```
 
-`lastSeq` es el último seq revisado (aunque no te interesara); úsalo como siguiente `after`. Si `hasMore` es `true`, pide otra página.
+`lastSeq` es el último seq revisado (aunque no te interesara); úsalo como siguiente `after`. Si `hasMore` es `true`, pide otra página. El filtro por canal corre en SQL.
 
 ### `GET /api/public/stream/:qrToken` · Público
 
-Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente.
+Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente. Diferencias por ser público:
+
+- Los eventos salen **proyectados**: `actorId: null`, `orderId: null`, `channels: ["menu"]` y en `payload` solo `products`, `entity` e `id`.
+- El replay por `Last-Event-ID` solo cubre los últimos 200 eventos; si el cliente viene de más atrás arranca en vivo (el `ready` trae el `lastSeq` actual): recarga la carta y sigue.
+- Cupo de conexiones por instancia: 20 por IP y tenant, 300 por tenant. Pasado el cupo: `429 too_many_streams` (`data.retryAfterSeconds`).
+
+`GET /api/stream` también tiene cupo: 12 streams abiertos por usuario (`429 too_many_streams`).
 
 ### Catálogo de eventos
 
@@ -134,13 +140,15 @@ Nombres y roles para el teclado de PIN.
 
 ### `POST /api/auth/login` · Público
 
-Body: `{ "pin": "3333", "userId"?: uuid, "tenant"?: "demo" }`. Sin `userId` busca el PIN entre los usuarios activos (los PIN son únicos por tenant). Sin `tenant` usa `DEFAULT_TENANT_SLUG`.
+Body: `{ "pin": "3333", "userId": uuid, "tenant"?: "demo" }`. **`userId` es obligatorio** (desde 2026-11): el PIN se compara solo contra la persona elegida en el teclado, nunca se busca entre todos. Sin `userId`: `400 validation_error`. Los PIN ya no tienen que ser únicos. Sin `tenant` usa `DEFAULT_TENANT_SLUG`.
 
 ```json
 { "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" } }
 ```
 
-Errores: `401 invalid_pin` (`data.attemptsLeft`: intentos antes del bloqueo; 0 = acaba de bloquearse), `429 too_many_attempts` (5 fallos seguidos bloquean 1 min; `data.retryAfterSeconds`), `404 tenant_not_found`.
+Errores: `401 invalid_pin` (`data.attemptsLeft`: intentos antes del bloqueo; 0 = acaba de bloquearse), `429 too_many_attempts` (`data.retryAfterSeconds`), `404 tenant_not_found`. Un `userId` inexistente o inactivo responde igual que un PIN errado.
+
+Freno (persistido en Postgres, compartido entre instancias): por usuario, 5 fallos y luego cada fallo bloquea 1, 2, 4… minutos (tope 60; el contador caduca a las 24 h sin fallos); por IP, 30 fallos con la misma escalera (caduca en 1 h). Un acierto limpia ambos. La IP es la del socket; detrás de un proxy se configura `NUXT_TRUSTED_PROXY_HOPS` (1 en Render) y se toma esa posición desde el final de `X-Forwarded-For`, nunca el primer valor.
 
 ### `GET /api/public/brand[?tenant=demo]` · Público
 
@@ -378,7 +386,7 @@ Envía a cocina los borradores. Body (todo opcional):
 ```
 
 - `items`: agrega y envía en una sola operación (ideal para la cola offline: un comando, una clave).
-- `itemIds`: envía solo esos borradores (por defecto, todos).
+- `itemIds`: envía solo esos borradores (por defecto, todos). Si llegan `items`, se envían solo los recién agregados más los `itemIds` explícitos: los borradores de otro dispositivo no salen con la cola offline.
 - `holdCourses`: los ítems de esos cursos salen retenidos (`held=true`).
 
 Al enviar, cada ítem se valida contra la disponibilidad **en ese momento**: si el producto está agotado o no alcanzan las porciones, queda `rejected_sold_out`. Las porciones se descuentan aquí (no al pagar), con bloqueo de fila: nunca hay sobreventa.
@@ -402,7 +410,11 @@ Body: `{ "course": 2 }`. Libera los ítems retenidos de ese curso. Respuesta: `{
 
 ### `POST /api/orders/:id/items/:itemId/void` · Rol: mesero, admin, cajero
 
-Body: `{ "reason": "cliente cambió de opinión" }` (3–200). Anula sin borrar. Si el ítem estaba `sent` (aún sin recoger) devuelve la porción al contador. Devuelve OrderView. Errores: `409 item_already_void`, `item_paid`. Evento `item.voided`.
+Body: `{ "reason": "cliente cambió de opinión", "approval"?: { "userId": uuid, "pin": "2222" } }` (motivo 3–200). Anula sin borrar. Si el ítem estaba `sent` (aún sin recoger) devuelve la porción al contador. Devuelve OrderView. Evento `item.voided` (`payload.approvedBy`: quién aprobó, o `null`).
+
+- **Lo ya servido (`picked_up`)**: admin y cajero lo anulan directo; la mesera necesita `approval` con el PIN de un admin o cajero. Sin aprobación: `403 void_requires_approval` (`data.approverRoles`). Flujo sugerido: intentar sin `approval`; ante ese código, pedir en la misma hoja «PIN de caja o admin» (elegir la persona de `GET /api/auth/staff` con rol admin/cajero) y reintentar. PIN errado: `403 approval_invalid` (`data.attemptsLeft`; **403, no 401**: no saca a la mesera de su sesión); el PIN del aprobador pasa por el mismo freno del login (`429 too_many_attempts`).
+- Con abonos, el total no puede quedar por debajo de lo pagado: `409 void_below_paid` (`data.paid`, `data.totalAfter`).
+- Otros errores: `409 item_already_void`, `item_paid`.
 
 ### `POST /api/orders/:id/pickup` · Rol: mesero, admin, cajero
 
@@ -418,7 +430,7 @@ Sin body. La mesa pasa a `pidio_cuenta`. Devuelve OrderView. Evento `order.bill_
 
 ### `POST /api/orders/:id/void` · Rol: admin, cajero
 
-Body: `{ "reason": "…" }`. Anula la orden entera (solo si no tiene pagos). Devuelve OrderView. Error `409 order_has_payments`. Evento `order.voided`.
+Body: `{ "reason": "…" }`. Anula la orden entera (solo si no tiene pagos) y devuelve al contador las porciones de lo enviado sin recoger (emite `product.availability_changed`). Devuelve OrderView. Error `409 order_has_payments`. Evento `order.voided`.
 
 ### `GET /api/orders/:id/bill` · Rol: staff
 
@@ -601,6 +613,8 @@ Propina: solo si `settings.tipsEnabled` (si no, `400 tips_disabled`). La suma de
 
 Cuando el saldo llega a 0: la orden pasa a `closed`, las mesas unidas se separan y se emite el documento POS (`fiscalDocument`). Lo enviado y aún no recogido conserva su estado (no se falsea el tiempo de cocina) y sale de la pantalla de cocina porque la orden ya no está abierta. Errores: `409 no_open_session`, `order_not_open`, `order_has_drafts`, `nothing_to_charge`, `equal_parts_done`; `400 no_tenders`, `invalid_amount`, `amount_mismatch` (`data.due, sum`), `insufficient_cash` (`data.needed`), `invalid_parts`, `invalid_items`, `invalid_tip`. Eventos `payment.created` y, al cerrar, `order.closed`.
 
+Si el cobro **cierra** la orden, antes de registrar el pago se valida que el documento POS se pueda emitir: `409 fiscal_resolution_expired` (`data.validTo`), `fiscal_resolution_not_valid_yet` (`data.validFrom`) o `fiscal_range_exhausted`. Así un rechazo fiscal no deja un pago hecho en el datáfono sin documento. Los abonos que no cierran pasan. Al cruzar el 80 % del rango se emite una vez `fiscal.range_low` (`cashier`, `dashboard`). El CUDE simulado usa el desfase de `settings.timezone`. El proveedor simulado emite dentro de la transacción del cobro; un proveedor remoto real debe ir con outbox (documento `pending` + emisión fuera de la transacción con reintentos por `number`): pendiente.
+
 ## 8. Documento POS (simulado)
 
 ### `GET /api/fiscal/documents/:id` · Rol: cajero, admin
@@ -762,30 +776,35 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 }
 ```
 
-`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone?, payments?: { brebKey?: string (3–60) | null, brebQrUrl?: url | ruta del sitio | null } }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
+`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url https | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone?: zona IANA ("America/Bogota"; otra cosa: 400), payments?: { brebKey?: string (3–60) | null, brebQrUrl?: url | ruta del sitio | null } }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
 
-Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
+Errores de admin: `409 label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
 
 Notas rápidas: `global` aplica a toda la carta, `category` a los productos de una categoría y `product` a uno solo. El alcance decide la referencia: al cambiar `scope`, la referencia que no corresponde se pone en `null`.
 
 ## 11. Demo y salud
 
-### `POST /api/demo/reset` · Rol: admin (solo con `DEMO_MODE=true` y en el tenant de demo)
+`NUXT_DEMO_MODE` se lee en **runtime** (por defecto `false`); en `nuxt dev` un `.env` viejo con `DEMO_MODE=true` también lo enciende. Sin él, todo lo de esta sección responde `404 demo_disabled`.
 
-Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy abierto). Tarda ~3 s. Los IDs y los `qrToken` de la demo son estables entre reinicios. Respuesta: `{ "ok": true, "tenantId": "…", "orders": 1240, "fiscalDocuments": 1240, "ms": 3074 }`. Emite `demo.reset` a todos los canales. Sin `DEMO_MODE`: `404 demo_disabled`.
+### `POST /api/demo/reset` · Rol: admin (solo con `NUXT_DEMO_MODE=true` y en el tenant de demo)
 
-### Sesión por marco del modo presentación (`/demo`) · solo con `DEMO_MODE=true`
+Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy abierto). Tarda ~3 s. Los IDs y los `qrToken` de la demo son estables entre reinicios. **Revoca los tokens de marco anteriores** y devuelve los nuevos. Respuesta: `{ "ok": true, "tenantId": "…", "orders": 1240, "fiscalDocuments": 1240, "ms": 3074, "frames": { …como /api/demo/frames }, "table": { … } }`. Emite `demo.reset` a todos los canales.
+
+> **Cambio para `/demo` (frontend):** tras `reset`, los iframes deben recargar con `frames` de esta respuesta (o volver a pedir `POST /api/demo/frames`). Con el token viejo responden `401 invalid_demo_frame`.
+
+### Sesión por marco del modo presentación (`/demo`) · solo con `NUXT_DEMO_MODE=true`
 
 Los iframes de `/demo` comparten la cookie del navegador: si cada uno iniciara sesión, la última pisaría a las demás. Por eso cada marco lleva un **token firmado de su rol**:
 
-- Se manda en `?demoFrame=<token>` (carga del documento y SSE, porque `EventSource` no admite cabeceras) o en la cabecera `x-demo-frame` (fetch). El plugin `app/plugins/demo-frame.ts` lo agrega solo a todo `$fetch`, al stream y a cada navegación del marco.
-- `server/middleware/demo-frame.ts` lo verifica (HMAC-SHA256 con una clave derivada de `NUXT_SESSION_PASSWORD`, vence en 12 h) y lo pone como la sesión **de esa petición**, sin escribir la cookie. Token inválido o vencido: `401 invalid_demo_frame`. Desde un marco, `POST /api/auth/login` y `/logout` responden `403 demo_frame_session` (escribirían la cookie del presentador).
-- Sin `DEMO_MODE=true` el middleware ni mira la query ni la cabecera: fuera de la demo no existe.
+- **Mecanismo preferido: cabecera `x-demo-frame`** en todo `fetch`/`$fetch` (incluidas las escrituras).
+- **`?demoFrame=<token>` solo vale en `GET`/`HEAD`**: carga del documento del iframe y `EventSource` (que no admite cabeceras). Una escritura con el token solo en la query responde `401 demo_frame_header_required`. Las respuestas a peticiones con token llevan `Referrer-Policy: no-referrer` y `Cache-Control: no-store`. Recomendado para el frontend: tras la primera carga, guardar el token en `sessionStorage` del marco y no reescribirlo en cada navegación (`router.beforeEach`); la query queda solo para el documento inicial y el SSE.
+- `server/middleware/demo-frame.ts` lo verifica (HMAC-SHA256 con una clave derivada de `NUXT_SESSION_PASSWORD`) y lo pone como la sesión **de esa petición**, sin escribir la cookie. **Vence en 2 h** y lleva la versión de sesión del usuario y la época de demo: desactivar al usuario, cambiarle rol o PIN, o reiniciar la demo lo revoca. Token inválido, vencido o revocado: `401 invalid_demo_frame` (`/demo` debe pedir tokens nuevos). Desde un marco, `POST /api/auth/login` y `/logout` responden `403 demo_frame_session` (escribirían la cookie del presentador).
+- Sin `NUXT_DEMO_MODE=true` el middleware ni mira la query ni la cabecera: fuera de la demo no existe.
 - Los permisos no cambian: el token de cocina sigue siendo solo lectura.
 
-### `POST /api/demo/frames` · Rol: admin (solo con `DEMO_MODE=true`)
+### `POST /api/demo/frames` · Rol: admin (solo con `NUXT_DEMO_MODE=true` y en el tenant de demo)
 
-Tokens para los marcos: mesera (primer mesero activo), cocina, caja (primer cajero) y admin (quien llama), más la mesa del guion.
+Tokens para los marcos: mesera (primer mesero activo), cocina, caja (primer cajero) y admin (quien llama), más la mesa del guion. Vencen a las 2 h: si la presentación dura más, pide tokens nuevos (o reinicia, que también los devuelve).
 
 ```json
 {
@@ -797,7 +816,7 @@ Tokens para los marcos: mesera (primer mesero activo), cocina, caja (primer caje
 }
 ```
 
-### `POST /api/demo/script/:step` · Rol: admin (solo con `DEMO_MODE=true` y en el tenant de demo)
+### `POST /api/demo/script/:step` · Rol: admin (solo con `NUXT_DEMO_MODE=true` y en el tenant de demo)
 
 Ejecuta un paso del guion de `/demo` («Hacerlo por mí» y «Automático») **con el usuario del rol que lo haría** (la mesera firma el pedido y la recogida; el cajero, el cobro). Idempotente: un paso ya hecho responde `skipped: true`.
 
@@ -813,7 +832,13 @@ Ejecuta un paso del guion de `/demo` («Hacerlo por mí» y «Automático») **c
 
 Respuesta: `{ "step": "cobro", "orderId": "…", "fiscalDocumentId": "…" }`. Error `400 demo_step_order` si se pide un paso antes del pedido.
 
-### `GET /api/health` · Público → `{ "ok": true, "sseSubscribers": 3, "demoMode": true }`
+### `GET /api/health` · Público → `{ "ok": true, "sseSubscribers": 3 }`
+
+Ya no publica `demoMode` (configuración interna).
+
+### Cabeceras de seguridad
+
+Todas las respuestas: `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` (sin cámara, micrófono, geolocalización ni pagos). En producción además `Strict-Transport-Security` y una CSP: `default-src 'self'`, scripts y estilos del mismo origen (`'unsafe-inline'` por el `window.__NUXT__` en línea), imágenes `self data: blob: https:`, `connect-src 'self'`, `frame-src 'self'` y `frame-ancestors 'self'` (los iframes de `/demo` son del mismo origen). Un recurso de otro origen (CDN de fuentes, iconos por API, imágenes `http:`) queda bloqueado en producción.
 
 ## 12. Notas para las UIs
 

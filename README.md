@@ -50,7 +50,7 @@ pnpm dev                 # http://localhost:3210
 
 - **Enfocar un rol**: `1` mesera, `2` cocina, `3` cliente, `4` caja, `5` dashboard (ocupa el 70 % de la pantalla); `Esc` vuelve a los tres marcos. También desde «Pantalla completa». Las pestañas de abajo cambian el marco central (Cocina, Caja, Dashboard, Admin).
 - **Reiniciar**: botón «Reiniciar demo» (confirma y restaura los datos en ~3 s; los marcos se recargan solos). Desde la terminal: `pnpm db:seed`.
-- Cada marco usa la sesión de su rol (mesera Camila, cocina Ramiro, caja Julián) sin cerrar la tuya: ver `docs/API.md` §11. Esto solo existe con `DEMO_MODE=true`.
+- Cada marco usa la sesión de su rol (mesera Camila, cocina Ramiro, caja Julián) sin cerrar la tuya: ver `docs/API.md` §11. Esto solo existe con `NUXT_DEMO_MODE=true` (runtime; `setup-env.mjs` lo enciende en local).
 - Para mostrar un rol suelto en otro dispositivo, entra a `/login` con su PIN (tabla de abajo).
 
 ## Puertos
@@ -82,7 +82,7 @@ Para apagar: `Ctrl+C` en `pnpm dev` y `docker compose stop`.
 
 ## Usuarios de demostración
 
-Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…"}`.
+Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…", "userId": "…"}` (el `userId` sale de `GET /api/auth/staff`).
 
 | Usuario | Rol | PIN |
 |---|---|---|
@@ -92,7 +92,7 @@ Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…"}`.
 | Sofía | mesero | `4444` |
 | Ramiro (cocina) | cocina | `5555` |
 
-La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
+La sesión dura 12 h (un turno) y se revoca al desactivar al usuario o cambiarle rol o PIN. Cinco PIN errados bloquean a esa persona 1 minuto, y cada fallo siguiente dobla el bloqueo (tope 60 min); el freno vive en Postgres.
 
 ## Datos sembrados
 
@@ -107,7 +107,7 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 - 30 días de historial (~1.250 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
 - Los IDs y los tokens QR de la demo son estables: la carta de la mesa 1 queda siempre en la misma URL (la lista sale de `GET /api/tables`, campo `qrToken`; la página es `/carta/<qrToken>`).
 
-`POST /api/demo/reset` (admin, con `DEMO_MODE=true`) restaura todo en ~3 s.
+`POST /api/demo/reset` (admin, con `NUXT_DEMO_MODE=true`) restaura todo en ~3 s.
 
 ## Scripts
 
@@ -122,6 +122,9 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 | `pnpm db:setup` | `db:migrate` + `db:seed` |
 | `pnpm thumbs` | Genera las miniaturas de `public/menu/` (sharp) |
 | `pnpm smoke` | Smoke test del flujo completo contra el servidor en marcha (`BASE=http://localhost:3210`, requiere `jq`) |
+| `pnpm audit:prod` | `pnpm audit --prod --audit-level=high` (lo corre CI) |
+
+CI (`.github/workflows/ci.yml`): instala con lockfile congelado, levanta Postgres 16, corre `typecheck`, todos los tests (unitarios e integración con RLS real) y la auditoría de dependencias de producción.
 
 ## Arquitectura
 
@@ -143,8 +146,16 @@ tests/         RLS, porciones concurrentes, idempotencia, caja, recogida y notas
 - **Porciones**: se descuentan al enviar a cocina, con `SELECT … FOR UPDATE` de los productos en orden de id; un ítem sin disponibilidad queda `rejected_sold_out`.
 - **Estados del ítem**: `draft → sent → picked_up` (más `void` y `rejected_sold_out`). El rol `cocina` solo lee; un test recorre los handlers y falla si alguna escritura admite a `cocina`.
 - **Recordatorio**: un intervalo de 1 min (plugin `realtime`) emite `pickup.overdue` una vez por ítem enviado que pasa `kitchenThresholds.lateMin` sin recoger; `GET /api/pickups/pending` da la lista.
-- **Dinero** en enteros COP, precios con INC incluido, snapshots de nombre, precio e impuesto por línea. Nada se borra: se anula con motivo.
+- **Dinero** en enteros COP, precios con INC incluido, snapshots de nombre, precio e impuesto por línea. Nada se borra: se anula con motivo. `payments`, `payment_allocations`, `fiscal_documents`, `cash_movements` y `order_events` son de solo inserción para el rol de la app (migración 0005: sin `UPDATE`/`DELETE`, salvo marcar el reverso de un pago); el reinicio de demo los borra con la función `app_reset_append_only()`, que solo actúa sobre el tenant `demo`. `CHECK` en BD para montos y cantidades.
+- **Seguridad**: login por `userId` + PIN con freno persistente por usuario e IP (`login_throttle`, backoff exponencial); sesión revocable (`users.session_version` comprobada en cada petición); cabeceras de seguridad en todas las respuestas y CSP en producción (`nuxt.config.ts`); stream público del QR con replay acotado, cupo de conexiones y eventos sin actor.
 
 ## Variables de entorno
 
 Ver [`.env.example`](.env.example). `DATABASE_URL_LISTEN` es opcional: en producción con pooler (Neon), apúntala a la conexión directa porque LISTEN no funciona detrás de pgBouncer en modo transacción.
+
+Producción (Render + Neon, mismo patrón de `gestion-glosas`):
+
+- `NUXT_DEMO_MODE`: se lee en **runtime**; déjala en `false` salvo en el servicio de la demo comercial. Un build hecho con `DEMO_MODE=true` ya no la activa.
+- `NUXT_TRUSTED_PROXY_HOPS=1` en Render (un proxy delante): el freno de login toma la IP real del final de `X-Forwarded-For`. Con `0` se usa la IP del socket.
+- `pnpm db:migrate` corre con el rol dueño (`DATABASE_URL_OWNER`) en el paso de despliegue, nunca a mano. En Neon, la migración 0001 crea `restaurante_app` como `NOLOGIN`: dale `LOGIN` y una clave desde el panel de Neon o un paso de despliegue revisado (`ALTER ROLE restaurante_app LOGIN PASSWORD …`) y usa ese rol en `DATABASE_URL`.
+- Postgres local escucha solo en `127.0.0.1:5442`. Si tu contenedor se creó antes de ese cambio, recréalo (`docker compose up -d --force-recreate postgres`; el volumen se conserva).
