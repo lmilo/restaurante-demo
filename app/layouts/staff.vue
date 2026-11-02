@@ -32,7 +32,8 @@ useHead({ title: pageTitle })
           <UiBrandLogo class="h-7 md:h-8" />
         </NuxtLink>
         <span v-if="pageTitle" class="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
-        <h1 v-if="pageTitle" class="hidden truncate text-lg font-extrabold sm:block">{{ pageTitle }}</h1>
+        <h1 v-if="pageTitle" class="sr-only truncate text-lg font-extrabold sm:not-sr-only">{{ pageTitle }}</h1>
+        <SharedSurfaceNav v-if="!inDemoFrame" />
         <div class="ml-auto flex items-center gap-2 md:gap-3">
           <slot name="actions" />
           <!-- Envuelto: el inline-flex propio del indicador pisaba el `hidden` heredado y salía en celular -->
