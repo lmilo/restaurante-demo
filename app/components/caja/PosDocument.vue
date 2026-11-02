@@ -4,7 +4,7 @@
  * Al imprimir se oculta toda la app y solo sale una copia del recibo colgada de <body>
  * (el diálogo está en un portal con transform, que rompería el posicionamiento de impresión).
  */
-import type { PosDocumentView } from '~/composables/caja/types'
+import type { FiscalDocument as PosDocumentView } from '~~/shared/types/api'
 import { useCashierState } from '~/composables/caja/useCashier'
 
 const props = defineProps<{ documentId: string | null; change?: number; heading?: string }>()

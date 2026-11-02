@@ -21,6 +21,8 @@ export interface TenantSettings {
   /** Minutos desde el envío: amarillo desde warnMin, rojo y recordatorio a la mesera desde lateMin */
   kitchenThresholds: { warnMin: number; lateMin: number }
   timezone: string
+  /** Cobro por Bre-B: la llave del negocio (y opcional la imagen del QR que entrega el banco) */
+  payments: { brebKey: string | null; brebQrUrl: string | null }
 }
 
 export interface FiscalConfig {
@@ -49,4 +51,42 @@ export interface DomainEvent {
   payload: Record<string, unknown>
   actorId: string | null
   at: string
+}
+
+/**
+ * Documento equivalente POS listo para imprimir (`document` de GET /api/fiscal/documents/:id).
+ * Lo arma el proveedor fiscal; el simulado sigue los arts. 19 y 20 de la Res. DIAN 165/2023.
+ */
+export interface PosDocumentPayload {
+  simulated: boolean
+  warning: string
+  denomination: string
+  seller: { name: string; nit: string; taxRegime: string }
+  authorization: { resolution: string; prefix: string; rangeFrom: number; rangeTo: number; validFrom: string; validTo: string }
+  number: string
+  consecutive: number
+  generatedAt: { date: string; time: string }
+  issuedAt: { date: string; time: string }
+  buyer: { idType: string; id: string; name: string }
+  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null }
+  lines: {
+    code: string
+    description: string
+    qty: number
+    unit: string
+    unitPrice: number
+    total: number
+    tax: { code: string; label: string; rateBps: number; amount: number }
+  }[]
+  taxes: { code: string; label: string; rateBps: number; base: number; amount: number }[]
+  subtotal: number
+  taxTotal: number
+  total: number
+  tip: { amount: number; note: string } | null
+  totalWithTip: number
+  payments: { method: PaymentMethod; amount: number; tipAmount: number; reference: string | null }[]
+  software: { name: string; maker: string; makerNit: string }
+  cude: { value: string; algorithm: string; simulated: boolean }
+  qrUrl: string
+  environment: string
 }

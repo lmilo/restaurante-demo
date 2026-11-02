@@ -10,7 +10,7 @@ export interface Category { id: string; name: string; sort: number; defaultStati
 export interface AdminProduct {
   id: string; categoryId: string; name: string; description: string | null; allergens: string[]; price: number
   taxCode: 'INC8' | 'IVA19' | 'EXCL'; stationId: string | null; imageUrl: string | null; sort: number; sku: string | null
-  isAvailable: boolean; portionsLeft: number | null; modifierGroupIds: string[]
+  isAvailable: boolean; portionsLeft: number | null; isDaily: boolean; modifierGroupIds: string[]
 }
 export interface Modifier { id: string; groupId: string; name: string; priceDelta: number; sort: number; active: boolean }
 export interface ModifierGroup { id: string; name: string; minSelect: number; maxSelect: number; sort: number; active: boolean; modifiers: Modifier[] }

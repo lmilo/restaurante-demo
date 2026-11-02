@@ -77,12 +77,10 @@ const base = computed(() => (mode.value === 'full' ? totals.value.subtotal : bas
 const inc = computed(() => due.value - base.value)
 const toPay = computed(() => due.value + (tip.value ?? 0))
 
-const breb = computed(() => {
-  // La llave Bre-B aún no viaja en settings (ver reporte): se lee si el backend la agrega.
-  const s = session.settings.value as Record<string, unknown> | null
-  const key = typeof s?.brebKey === 'string' ? s.brebKey : null
-  return { key }
-})
+const breb = computed(() => ({
+  key: session.settings.value?.payments?.brebKey ?? null,
+  qrUrl: session.settings.value?.payments?.brebQrUrl ?? null
+}))
 
 const blocker = computed(() => {
   if (mode.value === 'seat' && seat.value === undefined) return 'Elige un puesto'

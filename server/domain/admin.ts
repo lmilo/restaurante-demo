@@ -376,6 +376,7 @@ export interface SettingsPatch {
   tipsEnabled?: boolean
   kitchenThresholds?: Partial<TenantSettings['kitchenThresholds']>
   timezone?: string
+  payments?: Partial<TenantSettings['payments']>
 }
 
 export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
@@ -385,7 +386,8 @@ export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
     brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
     tipsEnabled: patch.tipsEnabled ?? s.tipsEnabled,
     kitchenThresholds: { ...s.kitchenThresholds, ...pick(patch.kitchenThresholds ?? {}) },
-    timezone: patch.timezone ?? s.timezone
+    timezone: patch.timezone ?? s.timezone,
+    payments: { ...s.payments, ...pick(patch.payments ?? {}) }
   }
   if (next.kitchenThresholds.warnMin >= next.kitchenThresholds.lateMin) {
     throw badRequest('invalid_thresholds', 'warnMin debe ser menor que lateMin')

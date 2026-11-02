@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { PosDocumentPayload } from '../../shared/types'
 import type { FiscalIssueInput, FiscalIssueResult, FiscalProvider } from './provider'
 import { localDateKey } from '../domain/time'
 
@@ -53,7 +54,7 @@ export function buildSimulatedPos(input: FiscalIssueInput): FiscalIssueResult {
   const cude = createHash('sha384').update(cudeSource).digest('hex')
   const qrUrl = `https://catalogo-vpfe-hab.dian.gov.co/document/searchqr?documentkey=${cude}`
 
-  const payload = {
+  const payload: PosDocumentPayload = {
     simulated: true,
     warning: 'DOCUMENTO SIMULADO: no fue transmitido ni validado por la DIAN. Sin validez fiscal.',
     denomination: 'Documento equivalente electrónico tiquete de máquina registradora con sistema P.O.S.',

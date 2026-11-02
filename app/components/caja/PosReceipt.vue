@@ -3,7 +3,7 @@
  * Documento equivalente electrónico POS (SIMULADO), a 80 mm de ancho. Campos de los arts. 19-20 de la
  * Res. DIAN 165/2023. Colores fijos (papel térmico: negro sobre blanco), sin tokens: no cambia con el tema.
  */
-import type { PosDocumentView } from '~/composables/caja/types'
+import type { FiscalDocument as PosDocumentView } from '~~/shared/types/api'
 import { METHOD_LABEL } from '~/composables/caja/payment'
 import type { PaymentMethod } from '~~/shared/types'
 

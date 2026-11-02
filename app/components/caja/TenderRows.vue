@@ -7,7 +7,7 @@ import { selectOnFocus } from '~/composables/caja/payment'
 import type { PaymentMethod } from '~~/shared/types'
 import { METHOD_ICON, METHOD_LABEL, REFERENCE_MIN, type TenderRow } from '~/composables/caja/payment'
 
-const props = defineProps<{ due: number; tip: number; gap: number; change: number; breb: { key: string | null } }>()
+const props = defineProps<{ due: number; tip: number; gap: number; change: number; breb: { key: string | null; qrUrl: string | null } }>()
 const rows = defineModel<TenderRow[]>({ required: true })
 
 const methods = Object.keys(METHOD_LABEL) as PaymentMethod[]
@@ -88,10 +88,12 @@ const hasBreb = computed(() => rows.value.some((r) => r.method === 'breb'))
     </ul>
 
     <div v-if="hasBreb" class="mt-3 flex items-center gap-4 rounded-card border border-dashed border-line-strong p-3">
-      <span class="flex size-20 shrink-0 items-center justify-center rounded-control bg-surface-2 text-ink-muted" aria-hidden="true"><Icon name="lucide:qr-code" class="size-10" /></span>
+      <img v-if="breb.qrUrl" :src="breb.qrUrl" alt="QR Bre-B del negocio" width="80" height="80" class="size-20 shrink-0 rounded-control border border-line bg-white object-contain p-1" >
+      <span v-else class="flex size-20 shrink-0 items-center justify-center rounded-control bg-surface-2 text-ink-muted" aria-hidden="true"><Icon name="lucide:qr-code" class="size-10" /></span>
       <div class="min-w-0 text-[15px]">
         <p class="font-bold">Llave Bre-B del negocio</p>
-        <p v-if="breb.key" class="font-mono text-lg font-bold" data-money>{{ breb.key }}</p>
+        <p v-if="breb.key" class="font-mono text-xl font-bold break-all" data-money>{{ breb.key }}</p>
+        <p v-if="breb.key" class="text-sm text-ink-muted">Díctala al cliente y confirma el pago con su comprobante.</p>
         <p v-else class="text-ink-muted">Aún no hay llave registrada. Pide al administrador que la agregue; mientras tanto, confirma el pago con el comprobante del cliente.</p>
       </div>
     </div>

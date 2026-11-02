@@ -161,10 +161,13 @@ Marca del tenant para pintar el login antes de tener sesión (y para `useTenantB
     "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } },
     "tipsEnabled": true,
     "kitchenThresholds": { "warnMin": 8, "lateMin": 15 },
-    "timezone": "America/Bogota"
+    "timezone": "America/Bogota",
+    "payments": { "brebKey": "@comalazul", "brebQrUrl": null }
   }
 }
 ```
+
+`settings.payments`: llave Bre-B del negocio y, opcional, la imagen del QR que da el banco. Caja la muestra cuando el cliente paga por Bre-B (solo se registra el pago; no hay conexión con el banco). Se edita en admin › Ajustes.
 
 `nuxt-auth-utils` también expone `GET /api/_auth/session` y el composable `useUserSession()` (`loggedIn`, `user`, `fetch`, `clear`).
 
@@ -637,9 +640,13 @@ Datos completos para imprimir. Campos de los arts. 19–20 de la Res. DIAN 165/2
 }
 ```
 
-Las horas de `generatedAt`/`issuedAt` están en hora local del tenant. `unitPrice` incluye modificadores. El QR se genera en la UI a partir de `qrUrl`.
+Las horas de `generatedAt`/`issuedAt` están en hora local del tenant. `unitPrice` incluye modificadores. El QR se genera en la UI a partir de `qrUrl` (`qrSvg()` de `app/composables/useQr.ts`, el mismo generador de la hoja de QR de admin).
 
-### `GET /api/fiscal/documents[?limit=20]` · Rol: cajero, admin
+`document` está tipado: `PosDocumentPayload` en `shared/types` (la UI lo recibe como `FiscalDocument['document']`, sin tipos a mano). Un proveedor fiscal real debe devolver esta misma forma.
+
+### `GET /api/fiscal/documents[?limit=20][&sessionId=uuid]` · Rol: cajero, admin
+
+Del más nuevo al más viejo. Con `sessionId`, solo los documentos de órdenes con algún pago (no anulado) en ese turno de caja: es lo que lista caja en «Documentos del turno».
 
 ```json
 [ { "id": "…", "orderId": "…", "number": "DEMO1242", "status": "simulado", "total": 71000, "issuedAt": "…" } ]
@@ -751,11 +758,11 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 {
   "name": "Restaurante Demo S.A.S.", "nit": "901999999-1", "taxRegime": "responsable_inc", "fiscalProvider": "simulated",
   "fiscalConfig": { "prefix": "DEMO", "resolutionNumber": "18760000000000 (ficticia)", "rangeFrom": 1, "rangeTo": 500000, "validFrom": "2026-01-01", "validTo": "2027-12-31", "softwareName": "Restaurante Demo POS", "softwareMaker": "Software de demostración", "softwareMakerNit": "900000000-0" },
-  "settings": { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 8, "lateMin": 15 }, "timezone": "America/Bogota" }
+  "settings": { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 8, "lateMin": 15 }, "timezone": "America/Bogota", "payments": { "brebKey": "@comalazul", "brebQrUrl": null } }
 }
 ```
 
-`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone? }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
+`PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone?, payments?: { brebKey?: string (3–60) | null, brebQrUrl?: url | ruta del sitio | null } }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
 
 Errores de admin: `409 pin_taken`, `label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
 

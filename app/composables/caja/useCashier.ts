@@ -1,5 +1,4 @@
 import type { BillResponse, CashSessionResponse, OpenOrderSummary, OrderView } from '~~/shared/types/api'
-import type { PosDocumentView } from './types'
 
 export type SessionSummary = NonNullable<CashSessionResponse['session']>
 export type DocumentRow = { id: string; orderId: string; number: string; status: string; total: number | null; issuedAt: string }
@@ -36,7 +35,8 @@ export function createCashier() {
     return r
   }
   async function fetchDocuments() {
-    const r = await api('/api/fiscal/documents', { query: { limit: 100 }, toast: false })
+    const sessionId = session.value?.id
+    const r = await api('/api/fiscal/documents', { query: { limit: 100, ...(sessionId ? { sessionId } : {}) }, toast: false })
     return r
   }
 
@@ -86,14 +86,12 @@ export function createCashier() {
     }
   }
 
-  /** Documentos del turno abierto (la API los lista por fecha; el turno los acota) */
-  const shiftDocuments = computed(() => {
-    const from = session.value ? Date.parse(session.value.openedAt) : null
-    return from === null ? documents.value : documents.value.filter((d) => Date.parse(d.issuedAt) >= from)
-  })
+  /** Documentos del turno abierto (la API ya los filtra por `sessionId`) */
+  const shiftDocuments = computed(() => documents.value)
 
   async function refreshAll() {
-    await Promise.all([loadSession(), loadOrders(), loadDetail(true), loadDocuments()])
+    // Los documentos se filtran por el turno: primero hay que saber cuál está abierto
+    await Promise.all([loadSession().then(loadDocuments), loadOrders(), loadDetail(true)])
   }
 
   function select(id: string | null) {
@@ -131,7 +129,7 @@ export function createCashier() {
 
   async function fetchDocument(id: string) {
     const r = await api(`/api/fiscal/documents/${id}`)
-    return r as unknown as PosDocumentView
+    return r
   }
 
   return {

@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core'
-import type { TenantSettings, FiscalConfig } from '../../shared/types'
+import type { TenantSettings, FiscalConfig, PosDocumentPayload } from '../../shared/types'
 
 /**
  * Reglas del modelo (ver docs/investigacion/03 §3.1 y §3.4):
@@ -511,7 +511,7 @@ export const fiscalDocuments = pgTable(
     cudeCufe: text('cude_cufe'),
     qrUrl: text('qr_url'),
     status: text('status').notNull(),
-    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    payload: jsonb('payload').$type<PosDocumentPayload>().notNull(),
     error: text('error'),
     issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow()
   },

@@ -1,4 +1,4 @@
-import type { FiscalConfig, PaymentMethod, TaxCode } from '../../shared/types'
+import type { FiscalConfig, OrderChannel, PaymentMethod, PosDocumentPayload, TaxCode } from '../../shared/types'
 
 /** Datos que caja entrega al proveedor fiscal; no dependen de cuál proveedor sea. */
 export interface FiscalIssueInput {
@@ -8,7 +8,7 @@ export interface FiscalIssueInput {
   timezone: string
   seller: { name: string; nit: string; taxRegime: string }
   config: FiscalConfig
-  order: { id: string; number: number; channel: string; tableLabel: string | null }
+  order: { id: string; number: number; channel: OrderChannel; tableLabel: string | null }
   lines: {
     code: string
     description: string
@@ -30,7 +30,7 @@ export interface FiscalIssueResult {
   qrUrl: string | null
   status: string
   /** Representación completa para imprimir */
-  payload: Record<string, unknown>
+  payload: PosDocumentPayload
 }
 
 /**

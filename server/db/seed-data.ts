@@ -18,7 +18,9 @@ export const DEMO_SETTINGS: TenantSettings = {
   tipsEnabled: true,
   // A tiempo 0–7 min, atención desde 8, tarde (y recordatorio a la mesera) desde 15
   kitchenThresholds: { warnMin: 8, lateMin: 15 },
-  timezone: 'America/Bogota'
+  timezone: 'America/Bogota',
+  // Llave ficticia: en la demo los pagos solo se registran
+  payments: { brebKey: '@comalazul', brebQrUrl: null }
 }
 
 export const DEMO_TENANT = {

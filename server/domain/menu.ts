@@ -18,10 +18,15 @@ import { thumbUrl } from '../../shared/utils/image'
 
 type ProductRow = typeof products.$inferSelect
 
+/** Ajustes con los valores por defecto de campos que se agregaron después (tenants viejos no los traen) */
+export function withSettingsDefaults(s: TenantSettings): TenantSettings {
+  return { ...s, payments: { ...{ brebKey: null, brebQrUrl: null }, ...s.payments } }
+}
+
 export async function loadTenant(ctx: TenantCtx) {
   const [tenant] = await ctx.tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId))
   if (!tenant) throw notFound('Tenant')
-  return tenant
+  return { ...tenant, settings: withSettingsDefaults(tenant.settings) }
 }
 
 export async function loadSettings(ctx: TenantCtx): Promise<TenantSettings> {
