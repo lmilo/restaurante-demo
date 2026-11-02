@@ -72,8 +72,8 @@ async function save() {
         <UiSkeleton v-if="settings.loading.value" :lines="6" />
         <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="save">
           <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-          <UiField label="Nombre del restaurante" required :error="errors.name"><UiInput v-model="form.name" autocomplete="off" /></UiField>
-          <UiField label="Logo" hint="URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre." :error="errors.logoUrl"><UiInput v-model="form.logoUrl" placeholder="/brand/logo.svg" /></UiField>
+          <UiField label="Nombre del restaurante" required :error="errors.name"><UiInput v-model="form.name" maxlength="80" autocomplete="off" /></UiField>
+          <UiField label="Logo" hint="URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre." :error="errors.logoUrl"><UiInput v-model="form.logoUrl" maxlength="500" placeholder="/brand/logo.svg" /></UiField>
           <fieldset class="flex flex-col gap-4">
             <legend class="sr-only">Colores</legend>
             <div v-for="c in [{ k: 'primary', label: 'Color principal', hint: 'Precios y títulos de la carta' }, { k: 'secondary', label: 'Color secundario', hint: 'Botones y acciones del equipo' }, { k: 'accent', label: 'Color de acento', hint: 'Detalles decorativos' }] as const" :key="c.k">

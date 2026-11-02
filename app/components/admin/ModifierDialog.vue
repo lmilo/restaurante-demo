@@ -19,10 +19,9 @@ watch(open, (v) => {
 
 async function save() {
   clear()
-  if (!form.name.trim()) {
-    errors.name = 'Escribe el nombre de la opción.'
-    return
-  }
+  if (!form.name.trim()) errors.name = 'Escribe el nombre de la opción.'
+  else if (form.name.trim().length > 60) errors.name = 'Máximo 60 caracteres.'
+  if (errors.name) return
   saving.value = true
   try {
     const body = { name: form.name.trim(), priceDelta: form.priceDelta }
@@ -43,7 +42,7 @@ async function save() {
   <UiDialog v-model:open="open" :title="modifier ? 'Editar opción' : 'Nueva opción'" :description="`Grupo: ${groupName}`">
     <form id="modifier-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" autocomplete="off" /></UiField>
       <UiField label="Recargo (COP)" hint="0 = sin costo extra"><UiNumberInput v-model="form.priceDelta" :min="0" :step="500" money /></UiField>
       <UiSwitch v-if="modifier" v-model="form.active" label="Opción activa" />
     </form>

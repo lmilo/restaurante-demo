@@ -75,10 +75,10 @@ async function save() {
           <h3 class="text-lg font-extrabold">Cobro por Bre-B</h3>
           <p class="text-sm text-ink-muted">Caja muestra la llave al cliente cuando elige Bre-B. En la demo el pago solo se registra; no se conecta con el banco.</p>
           <UiField label="Llave Bre-B" hint="Celular, correo, documento o llave con @ que te dio el banco" :error="errors.brebKey">
-            <UiInput v-model="form.brebKey" placeholder="@turestaurante" :invalid="!!errors.brebKey" />
+            <UiInput v-model="form.brebKey" maxlength="60" placeholder="@turestaurante" :invalid="!!errors.brebKey" />
           </UiField>
           <UiField label="Imagen del QR (opcional)" hint="URL o ruta del sitio del QR que entrega el banco" :error="errors.brebQrUrl">
-            <UiInput v-model="form.brebQrUrl" placeholder="/brand/breb.png" :invalid="!!errors.brebQrUrl" />
+            <UiInput v-model="form.brebQrUrl" maxlength="500" placeholder="/brand/breb.png" :invalid="!!errors.brebQrUrl" />
           </UiField>
         </section>
         <div class="border-t border-line pt-4">

@@ -92,7 +92,7 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
   <UiSheet v-model:open="open" side="right" :title="product ? 'Editar plato' : 'Nuevo plato'" :description="product ? product.name : 'Completa lo básico; lo demás puedes ajustarlo después.'">
     <form id="product-form" class="flex flex-col gap-4 pb-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="90" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="80" autocomplete="off" /></UiField>
       <UiField label="Categoría" required :error="errors.categoryId">
         <UiSelect v-model="form.categoryId" placeholder="Elige una categoría" :options="categories.filter((c) => c.active || c.id === form.categoryId).map((c) => ({ value: c.id, label: c.name }))" />
       </UiField>
@@ -106,12 +106,12 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
       <UiField label="Descripción" hint="Se ve en la carta del cliente" :error="errors.description"><UiTextarea v-model="form.description" :rows="3" :maxlength="300" /></UiField>
       <UiField label="Alérgenos" hint="Separados por coma. Ej.: lácteos, gluten"><UiInput v-model="form.allergens" /></UiField>
       <UiField label="Foto" hint="URL completa o ruta del sitio (/menu/flan.jpg). Sin foto se muestra el isotipo." :error="errors.imageUrl">
-        <UiInput v-model="form.imageUrl" placeholder="/menu/flan.jpg" />
+        <UiInput v-model="form.imageUrl" maxlength="500" placeholder="/menu/flan.jpg" />
       </UiField>
       <img v-if="form.imageUrl && !errors.imageUrl" :src="form.imageUrl" alt="Vista previa de la foto" class="h-32 w-full rounded-card border border-line object-cover" >
       <div class="grid grid-cols-2 gap-3">
         <UiField label="Orden en la categoría"><UiNumberInput v-model="form.sort" :min="0" /></UiField>
-        <UiField label="Código interno (SKU)"><UiInput v-model="form.sku" /></UiField>
+        <UiField label="Código interno (SKU)"><UiInput v-model="form.sku" maxlength="30" /></UiField>
       </div>
       <div class="flex flex-col gap-2 rounded-card border border-line p-3">
         <UiSwitch v-model="form.isDaily" label="Plato del día" />

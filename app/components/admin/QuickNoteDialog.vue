@@ -7,7 +7,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [] }>()
 const { send, toApiError } = useAdmin()
 const toast = useToast()
-const { errors, general, clear, fromServer } = useFormErrors()
+const { errors, general, clear, fromServer } = useFormErrors('text')
 const saving = ref(false)
 const form = reactive({ text: '', scope: 'global' as QuickNote['scope'], categoryId: '', productId: '', active: true })
 
@@ -50,7 +50,7 @@ async function save() {
   <UiDialog v-model:open="open" :title="note ? 'Editar nota rápida' : 'Nueva nota rápida'">
     <form id="note-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Texto" required :error="errors.text"><UiInput v-model="form.text" maxlength="70" autocomplete="off" /></UiField>
+      <UiField label="Texto" required :error="errors.text"><UiInput v-model="form.text" maxlength="60" autocomplete="off" /></UiField>
       <UiField label="Dónde aparece">
         <UiSelect v-model="form.scope" :options="[{ value: 'global', label: 'En toda la carta' }, { value: 'category', label: 'En una categoría' }, { value: 'product', label: 'En un plato' }]" />
       </UiField>

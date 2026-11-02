@@ -20,6 +20,8 @@ watch(open, (v) => {
 async function save() {
   clear()
   if (!form.name.trim()) errors.name = 'Escribe el nombre del grupo.'
+  else if (form.name.trim().length > 60) errors.name = 'Máximo 60 caracteres.'
+  if (form.firstModifier.trim().length > 60) errors.firstModifier = 'Máximo 60 caracteres.'
   if (form.maxSelect < 1) errors.maxSelect = 'El máximo debe ser al menos 1.'
   if (form.minSelect > form.maxSelect) errors.minSelect = 'El mínimo no puede ser mayor que el máximo.'
   if (Object.keys(errors).length) return
@@ -43,12 +45,12 @@ async function save() {
   <UiDialog v-model:open="open" :title="group ? 'Editar grupo' : 'Nuevo grupo de modificadores'" description="Mínimo 0 = opcional. Mínimo 1 o más = la mesera debe elegir.">
     <form id="group-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" placeholder="Ej.: Término de la carne" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" placeholder="Ej.: Término de la carne" autocomplete="off" /></UiField>
       <div class="grid grid-cols-2 gap-3">
         <UiField label="Mínimo a elegir" :error="errors.minSelect"><UiNumberInput v-model="form.minSelect" :min="0" :max="10" /></UiField>
         <UiField label="Máximo a elegir" :error="errors.maxSelect"><UiNumberInput v-model="form.maxSelect" :min="1" :max="10" /></UiField>
       </div>
-      <UiField v-if="!group" label="Primera opción (opcional)" hint="Luego agregas el resto desde la tarjeta del grupo"><UiInput v-model="form.firstModifier" /></UiField>
+      <UiField v-if="!group" label="Primera opción (opcional)" hint="Luego agregas el resto desde la tarjeta del grupo" :error="errors.firstModifier"><UiInput v-model="form.firstModifier" maxlength="60" /></UiField>
       <UiSwitch v-if="group" v-model="form.active" label="Grupo activo" />
     </form>
     <template #footer="{ close }">

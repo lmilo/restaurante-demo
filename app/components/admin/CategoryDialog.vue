@@ -20,10 +20,9 @@ watch(open, (v) => {
 
 async function save() {
   clear()
-  if (!form.name.trim()) {
-    errors.name = 'Escribe el nombre de la categoría.'
-    return
-  }
+  if (!form.name.trim()) errors.name = 'Escribe el nombre de la categoría.'
+  else if (form.name.trim().length > 60) errors.name = 'Máximo 60 caracteres.'
+  if (errors.name) return
   saving.value = true
   try {
     const body = { name: form.name.trim(), defaultStationId: form.defaultStationId || null }
@@ -44,7 +43,7 @@ async function save() {
   <UiDialog v-model:open="open" :title="category ? 'Editar categoría' : 'Nueva categoría'">
     <form id="category-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" autocomplete="off" /></UiField>
       <UiField label="Estación por defecto" hint="Los platos nuevos de esta categoría salen por aquí">
         <UiSelect v-model="form.defaultStationId" :options="[{ value: '', label: 'Sin estación' }, ...stations.map((s) => ({ value: s.id, label: s.name }))]" />
       </UiField>

@@ -33,6 +33,7 @@ onBeforeUnmount(() => hide && clearTimeout(hide))
 async function save() {
   clear()
   if (!form.name.trim()) errors.name = 'Escribe el nombre.'
+  else if (form.name.trim().length > 60) errors.name = 'Máximo 60 caracteres.'
   if (!props.user && !/^\d{4}$/.test(form.pin)) errors.pin = 'El PIN debe tener exactamente 4 dígitos.'
   if (props.user && form.pin && !/^\d{4}$/.test(form.pin)) errors.pin = 'El PIN nuevo debe tener exactamente 4 dígitos.'
   if (Object.keys(errors).length) return
@@ -57,7 +58,7 @@ async function save() {
   <UiDialog v-model:open="open" :title="user ? `Editar a ${user.name}` : 'Nuevo usuario'">
     <form id="user-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" autocomplete="off" /></UiField>
       <UiField label="Rol"><UiSelect v-model="form.role" :options="ROLES" /></UiField>
       <UiField :label="user ? 'PIN nuevo (opcional)' : 'PIN de 4 dígitos'" :required="!user" :hint="user ? 'Déjalo vacío para conservar el actual. Por seguridad, el PIN guardado no se puede ver.' : 'Cuatro dígitos. Cambiarlo cierra la sesión abierta de esa persona.'" :error="errors.pin">
         <div class="flex gap-2">

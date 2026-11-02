@@ -39,6 +39,8 @@ function close() {
           <DialogClose as-child><UiIconButton icon="x" label="Cerrar" class="-mr-2 -mt-1" /></DialogClose>
         </div>
         <DialogDescription v-if="description" class="mt-2 text-ink-muted">{{ description }}</DialogDescription>
+        <!-- Sin texto de apoyo, el lector de pantalla igual recibe una descripción (reka-ui avisa si falta) -->
+        <DialogDescription v-else class="sr-only">{{ title }}</DialogDescription>
         <div v-if="$slots.default" class="mt-4"><slot :close="close" /></div>
         <div v-if="$slots.footer" class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <slot name="footer" :close="close" />

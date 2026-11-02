@@ -7,7 +7,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ saved: [] }>()
 const { send, toApiError } = useAdmin()
 const toast = useToast()
-const { errors, general, clear, fromServer } = useFormErrors()
+const { errors, general, clear, fromServer } = useFormErrors('label')
 const saving = ref(false)
 const form = reactive({ label: '', seats: 4, shape: 'square' })
 
@@ -46,7 +46,7 @@ async function save() {
   <UiDialog v-model:open="open" :title="table ? `Editar mesa ${table.label}` : 'Nueva mesa'">
     <form id="table-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
-      <UiField label="Nombre" required :error="errors.label"><UiInput v-model="form.label" autocomplete="off" /></UiField>
+      <UiField label="Nombre" required :error="errors.label"><UiInput v-model="form.label" maxlength="20" autocomplete="off" /></UiField>
       <div class="grid grid-cols-2 gap-3">
         <UiField label="Puestos" :error="errors.seats"><UiNumberInput v-model="form.seats" :min="1" :max="30" /></UiField>
         <UiField label="Forma"><UiSelect v-model="form.shape" :options="[{ value: 'square', label: 'Cuadrada' }, { value: 'round', label: 'Redonda' }, { value: 'rect', label: 'Rectangular' }]" /></UiField>
