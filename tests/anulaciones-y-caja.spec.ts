@@ -105,7 +105,7 @@ describe('turno de caja bajo concurrencia', () => {
     await t.as('cajero', (ctx) => openSession(ctx, 50_000))
     const results = await Promise.allSettled([
       t.as('cajero', (ctx) => closeSession(ctx, { countedCash: 50_000 })),
-      t.as('admin', (ctx) => closeSession(ctx, { countedCash: 1 }))
+      t.as('admin', (ctx) => closeSession(ctx, { countedCash: 1, notes: 'Arqueo con faltante' }))
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
     const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult
