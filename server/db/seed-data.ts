@@ -253,8 +253,7 @@ export const DEMO_PHOTOS: Record<string, string> = {
   'Cubetazo del partido': '/fotos/comal/cubetazo-partido.webp',
   Empanaditas: '/fotos/comal/empanaditas.webp',
   'Malteada de café con vodka': '/fotos/comal/malteada-cafe.webp',
-  'Soda saborizada': '/fotos/comal/soda.webp',
-  'Aguardiente Antioqueño': '/fotos/comal/aguardiente.webp'
+  'Soda saborizada': '/fotos/comal/soda.webp'
 }
 
 /** Solo las fotos que de verdad están en public/ (dev, tests y build de producción) */

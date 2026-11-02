@@ -52,7 +52,7 @@ async function save() {
 </script>
 
 <template>
-  <AdminShell title="Ajustes" description="Propina, cobro por Bre-B y tiempos de la pantalla de cocina.">
+  <AdminShell title="Ajustes" description="Propina, cobro por Bre-B y tiempos de las pantallas de barra y cocina.">
     <UiBanner v-if="settings.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar los ajustes." description="Toca para reintentar." @click="settings.load" />
     <UiCard v-else class="max-w-[640px]">
       <UiSkeleton v-if="settings.loading.value" :lines="6" />
@@ -64,8 +64,8 @@ async function save() {
           <p class="text-sm text-ink-muted">Caja muestra las opciones 10 %, otro valor y sin propina. Ninguna viene elegida.</p>
         </section>
         <section class="flex flex-col gap-3">
-          <h3 class="text-lg font-extrabold">Tiempos de cocina</h3>
-          <p class="text-sm text-ink-muted">Cuentan desde que se envía el plato. Con el primer umbral el ticket pasa a atención (ámbar); con el segundo, a tarde (rojo).</p>
+          <h3 class="text-lg font-extrabold">Tiempos de barra y cocina</h3>
+          <p class="text-sm text-ink-muted">Cuentan desde que se envía el pedido. Con el primer umbral el ticket pasa a atención (ámbar); con el segundo, a tarde (rojo).</p>
           <div class="grid grid-cols-2 gap-3">
             <UiField label="Atención desde (min)" :error="errors.warnMin"><UiNumberInput v-model="form.warnMin" :min="1" :max="120" /></UiField>
             <UiField label="Tarde desde (min)" :error="errors.lateMin"><UiNumberInput v-model="form.lateMin" :min="2" :max="240" /></UiField>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { COMP_REASON_LABEL, type CompReason } from '~~/shared/types'
 import { useDashboard } from '~/composables/dashboard/useDashboard'
 
 definePageMeta({ layout: false, roles: PAGE_ROLES.dashboard, title: 'Hoy' })
@@ -15,7 +16,14 @@ stream.on('*', () => liveRef.value?.refreshSoon())
 const METHOD_LABEL: Record<string, string> = {
   efectivo: 'Efectivo', datafono: 'Datáfono', nequi: 'Nequi', daviplata: 'Daviplata', breb: 'Bre-B', transferencia: 'Transferencia'
 }
-const CHANNEL_LABEL: Record<string, string> = { mesa: 'En mesa', llevar: 'Para llevar', qr: 'Pedido por QR' }
+const CHANNEL_LABEL: Record<string, string> = { mesa: 'En mesa', barra: 'Cuentas en barra', llevar: 'Para llevar', qr: 'Pedido por QR' }
+const compsSub = computed(() => {
+  const c = today.value?.comps
+  if (!c) return undefined
+  if (!c.count) return 'Ninguna todavía · a precio de carta'
+  const top = c.byReason[0]
+  return `${c.count} ${c.count === 1 ? 'producto' : 'productos'} en ${c.orders} ${c.orders === 1 ? 'cuenta' : 'cuentas'} · a precio de carta${top ? ` · más: ${COMP_REASON_LABEL[top.reason as CompReason] ?? top.reason}` : ''}`
+})
 
 const stations = ref<Record<string, string>>({})
 async function loadStations() {
@@ -87,11 +95,12 @@ const noSalesYet = computed(() => !loading.value && today.value && today.value.o
 
       <UiBanner v-if="failed" tone="warning" icon="wifi-off" title="No pudimos actualizar las cifras." description="Mostramos las últimas que llegaron. Reintenta en unos segundos." @click="refresh" />
 
-      <section aria-label="Cifras de hoy" class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Cifras de hoy" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <DashboardKpi label="Ventas" icon="banknote" :loading="loading" :value="money(today?.sales)" :pct="compare?.deltaPct.salesVsAvgUntilNow" :against="`${rangeLabel} a esta hora`" />
         <DashboardKpi label="Órdenes" icon="receipt" :loading="loading" :value="number(today?.orders ?? 0)" :sub="today ? `${today.live.openOrders} abiertas ahora · ${today.live.occupiedTables} mesas ocupadas` : undefined" />
         <DashboardKpi label="Ticket promedio" icon="calculator" :loading="loading" :value="money(today?.avgTicket)" :pct="compare?.deltaPct.avgTicket" :against="rangeLabel" />
         <DashboardKpi label="Propinas (total)" icon="hand-coins" :loading="loading" :value="money(today?.tipsTotal)" :sub="compare ? `Promedio diario de ${range} días: ${money(compare.average.tips)}` : undefined" />
+        <DashboardKpi label="Cortesías de hoy" icon="gift" :loading="loading" :value="money(today?.comps.value ?? 0)" :sub="compsSub" data-demo="kpi-comps" />
       </section>
 
       <UiBanner v-if="noSalesYet" tone="info" icon="chart-no-axes-column" title="Hoy todavía no hay ventas." description="Las cifras aparecen cuando caja cierre la primera orden." compact />
@@ -110,9 +119,9 @@ const noSalesYet = computed(() => !loading.value && today.value && today.value.o
           </DashboardChartCard>
         </div>
         <div class="xl:col-span-4">
-          <DashboardChartCard title="Más vendidos" subtitle="Por unidades, hoy" :head="['Plato', 'Uds.', 'Ventas']" :rows="topItems.map((i) => [i.label, i.value, i.sub!])" :busy="refreshing">
+          <DashboardChartCard title="Más vendidos" subtitle="Por unidades, hoy" :head="['Producto', 'Uds.', 'Ventas']" :rows="topItems.map((i) => [i.label, i.value, i.sub!])" :busy="refreshing">
             <UiSkeleton v-if="loading" :lines="6" />
-            <DashboardBarList v-else stacked :items="topItems" empty-title="Sin ventas todavía." empty-text="Aquí verás los platos que más salen." />
+            <DashboardBarList v-else stacked :items="topItems" empty-title="Sin ventas todavía." empty-text="Aquí verás lo que más sale." />
           </DashboardChartCard>
         </div>
         <div class="xl:col-span-6">
@@ -122,7 +131,7 @@ const noSalesYet = computed(() => !loading.value && today.value && today.value.o
           </DashboardChartCard>
         </div>
         <div class="xl:col-span-6">
-          <DashboardChartCard title="Tiempos de cocina" subtitle="Enviado a cocina hasta recogido en el pase" :head="['Plato', 'Platos', 'Promedio (min)']" :rows="(today?.kitchen.sentToPickupMinutes.byProduct ?? []).map((p) => [p.name, p.items, p.averageMinutes.toLocaleString('es-CO', { minimumFractionDigits: 1 })])" :busy="refreshing">
+          <DashboardChartCard title="Tiempos de barra y cocina" subtitle="Enviado hasta recogido en el pase" :head="['Producto', 'Uds.', 'Promedio (min)']" :rows="(today?.kitchen.sentToPickupMinutes.byProduct ?? []).map((p) => [p.name, p.items, p.averageMinutes.toLocaleString('es-CO', { minimumFractionDigits: 1 })])" :busy="refreshing">
             <UiSkeleton v-if="loading || !today" :lines="6" />
             <DashboardKitchenTimes v-else :kitchen="today.kitchen" :stations="stations" />
           </DashboardChartCard>

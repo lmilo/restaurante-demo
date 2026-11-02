@@ -30,3 +30,13 @@ export function initialsOf(name: string, max = 2): string {
     .join('')
     .toUpperCase()
 }
+
+/**
+ * Cómo se nombra una cuenta en la UI del personal: «Mesa 4», «Barra · Juan» o «Para llevar #L-12».
+ * `label` es el número de mesa o el nombre de la cuenta en barra.
+ */
+export function accountLabel(channel: string, label?: string | null, number?: number | null): string {
+  if (channel === 'mesa') return `Mesa ${label ?? ''}`.trim()
+  if (channel === 'barra') return label ? `Barra · ${label}` : 'Barra'
+  return number ? `Para llevar #L-${number}` : 'Para llevar'
+}

@@ -7,7 +7,7 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ flush: []; retry: [id: string]; discard: [id: string] }>()
 
 const total = (c: OutboxCommand) => c.items.reduce((a, i) => a + i.qty, 0)
-const names = (c: OutboxCommand) => c.items.map((i) => `${i.qty} ${c.names[i.id] ?? 'plato'}`).join(', ')
+const names = (c: OutboxCommand) => c.items.map((i) => `${i.qty} ${c.names[i.id] ?? 'producto'}`).join(', ')
 </script>
 
 <template>
@@ -16,7 +16,7 @@ const names = (c: OutboxCommand) => c.items.map((i) => `${i.qty} ${c.names[i.id]
     <ul v-else class="flex flex-col gap-3 pb-2" role="list">
       <li v-for="c in commands" :key="c.id" :class="['flex flex-col gap-2 rounded-card border-2 p-3', c.status === 'failed' ? 'border-danger bg-danger-bg/40' : 'border-dashed border-warning bg-warning-bg/40']">
         <div class="flex items-start justify-between gap-2">
-          <p class="text-[17px] font-extrabold">{{ c.channel === 'llevar' ? 'Para llevar' : `Mesa ${c.label}` }} · {{ total(c) }} {{ total(c) === 1 ? 'plato' : 'platos' }}</p>
+          <p class="text-[17px] font-extrabold">{{ accountLabel(c.channel, c.label) }} · {{ total(c) }} {{ total(c) === 1 ? 'producto' : 'productos' }}</p>
           <UiStatusBadge v-if="c.status === 'failed'" status="danger" label="No se pudo enviar" />
           <UiStatusBadge v-else status="warning" icon="clock" label="Por enviar" />
         </div>

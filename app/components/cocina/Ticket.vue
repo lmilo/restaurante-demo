@@ -41,9 +41,15 @@ const STATE = {
 } as const
 const state = computed(() => STATE[urgency.value])
 
-// Para llevar: "L-56" con las dos últimas cifras del número de orden (cabe en una columna de TV)
-const table = computed(() => (props.ticket.channel === 'llevar' ? `L-${String(props.ticket.orderNumber).slice(-2)}` : `M${props.ticket.tableLabel ?? '?'}`))
-const tableSpoken = computed(() => (props.ticket.channel === 'llevar' ? `Para llevar ${props.ticket.orderNumber}` : `Mesa ${props.ticket.tableLabel}`))
+// Para llevar: "L-56" con las dos últimas cifras del número de orden (cabe en una columna de TV).
+// Cuenta en barra: el nombre del cliente (se corta si no cabe; el cronómetro no se mueve)
+const table = computed(() => {
+  const t = props.ticket
+  if (t.channel === 'llevar') return `L-${String(t.orderNumber).slice(-2)}`
+  if (t.channel === 'barra') return t.tabName ?? 'Barra'
+  return `M${t.tableLabel ?? '?'}`
+})
+const tableSpoken = computed(() => accountLabel(props.ticket.channel, props.ticket.channel === 'barra' ? props.ticket.tabName : props.ticket.tableLabel, props.ticket.orderNumber))
 
 const active = computed(() => props.ticket.items.filter((i) => !i.held))
 const held = computed(() => props.ticket.items.filter((i) => i.held))
@@ -98,9 +104,9 @@ function mods(i: KitchenTicketItem) {
     <header :class="['relative flex flex-col', state.head, level === 0 ? 'gap-0.5 px-3.5 py-2' : 'px-3 py-1']">
       <span v-if="urgency === 'late'" class="kds-pulse pointer-events-none absolute inset-0 bg-white" aria-hidden="true" />
       <!-- Con poco ancho (nivel 1-2) "Nuevo" baja a su propia línea en vez de empujar el cronómetro -->
-      <div class="relative flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div :class="['relative flex items-center gap-x-2.5 gap-y-1', ticket.channel === 'barra' ? 'flex-nowrap' : 'flex-wrap']">
         <Icon :name="`lucide:${state.icon}`" class="size-7 shrink-0 [&_*]:stroke-[2.5]" aria-hidden="true" />
-        <span class="shrink-0 whitespace-nowrap text-kds-head font-extrabold leading-none">{{ table }}</span>
+        <span :class="['whitespace-nowrap text-kds-head font-extrabold leading-none', ticket.channel === 'barra' ? 'min-w-0 truncate' : 'shrink-0']">{{ table }}</span>
         <span role="timer" data-timer class="ml-auto shrink-0 font-mono text-kds-head font-extrabold leading-none">{{ label }}</span>
         <span
           v-if="isNew && level > 0"
@@ -187,7 +193,7 @@ function mods(i: KitchenTicketItem) {
     >
       <Icon name="lucide:arrow-down" class="mt-0.5 size-7 shrink-0" aria-hidden="true" />
       <p class="min-w-0 text-kds-meta font-extrabold leading-tight">
-        <span class="caps">+{{ hidden.length }} {{ hidden.length === 1 ? 'plato' : 'platos' }} más, salen al recoger:</span>
+        <span class="caps">+{{ hidden.length }} {{ hidden.length === 1 ? 'producto' : 'productos' }} más, salen al recoger:</span>
         {{ hidden.map((h) => h.label).join(' · ') }}
       </p>
     </div>

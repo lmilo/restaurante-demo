@@ -22,7 +22,7 @@ export interface ScriptContext {
 }
 
 export interface ScriptStep {
-  key: 'pedido' | 'alergia' | 'agotado' | 'qr' | 'recoger-parcial' | 'recoger-todo' | 'cobro' | 'documento' | 'dashboard'
+  key: 'pedido' | 'barra' | 'cortesia' | 'agotado' | 'qr' | 'recoger-parcial' | 'recoger-todo' | 'cuenta' | 'cobro' | 'documento' | 'dashboard'
   title: string
   /** Marco que se resalta */
   frame: FrameId
@@ -38,64 +38,85 @@ export interface ScriptStep {
   afterRun?: (c: ScriptContext) => Nudge[]
 }
 
+const toTable = (c: ScriptContext): Nudge => ({ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` })
+
 export const SCRIPT: ScriptStep[] = [
   {
     key: 'pedido',
-    title: 'La mesera abre la mesa 4 y pide con una alergia',
+    title: 'La mesera abre la mesa 4: cócteles, cervezas y algo de picar',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'Toca Mesa 4: se abre la carta. Agrega 2 tacos al pastor «Sin cebolla», tacos de birria con alergia al maní y un guacamole. Envía a cocina.',
+    instruction: 'Toca Mesa 4. Pide 2 Comal Azul «Poco dulce», una margarita escarchada con sal, 2 Budweiser en michelada y empanaditas con alergia al maní. Envía.',
     action: true,
-    afterRun: (c) => [{ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` }]
+    afterRun: (c) => [toTable(c)]
   },
   {
-    key: 'alergia',
-    title: 'El pedido entra a la TV con la alergia en rojo',
+    key: 'barra',
+    title: 'La barra recibe los tragos y la cocina las empanaditas',
     frame: 'cocina',
     center: 'cocina',
-    instruction: 'El ticket de la mesa 4 trae «Cliente con afán» y el bloque rojo ALERGIA · Maní. La cocina no toca nada: solo mira y cocina.',
+    instruction: 'Cada estación ve solo lo suyo: la TV de la barra los cócteles y las cervezas, la de la cocina las empanaditas con «Llegan para el partido» y el bloque rojo ALERGIA · Maní.',
     action: false
   },
   {
-    key: 'agotado',
-    title: 'La mesera marca agotada la gringa',
+    key: 'cortesia',
+    title: 'Promo del martes: la Laguna azul va de cortesía',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'En la mesera: Agotados › busca «gringa» › actívalo. La TV avisa abajo quién la agotó.',
+    instruction: 'En la mesera: Tomar pedido › Laguna azul › Cortesía › Promo del día. Llega a la barra como cualquier trago, pero en la cuenta vale $ 0 y queda quién la dio.',
+    action: true,
+    onEnter: (c) => [toTable(c)],
+    afterRun: (c) => [toTable(c)]
+  },
+  {
+    key: 'agotado',
+    title: 'Se acabó la fruta: la mesera agota el mojito tropical',
+    frame: 'mesera',
+    center: 'cocina',
+    instruction: 'En la mesera: Agotados › busca «mojito tropical» › actívalo. La TV avisa abajo quién lo agotó.',
     action: true
   },
   {
     key: 'qr',
-    title: 'La carta QR la marca agotada al instante',
+    title: 'La carta QR lo marca agotado al instante',
     frame: 'cliente',
     center: 'cocina',
-    instruction: 'En el celular del cliente la gringa queda gris con «Agotado hoy», sin recargar. No se oculta: así nadie cree que la carta falla.',
+    instruction: 'En el celular del cliente el mojito tropical queda gris con «Agotado hoy», sin recargar. No se oculta: así nadie cree que la carta falla.',
     action: false,
-    onEnter: () => [{ frame: 'cliente', type: 'demo:find', target: 'product-gringa-al-pastor', text: 'Gringa al pastor' }]
+    onEnter: () => [{ frame: 'cliente', type: 'demo:find', target: 'product-mojito-tropical', text: 'Mojito tropical' }]
   },
   {
     key: 'recoger-parcial',
-    title: 'La mesera recoge los tacos al pastor y el ticket se encoge',
+    title: 'La mesera recoge los Comal Azul y el ticket se encoge',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'En la mesera: Mesa 4 › Recoger en Tacos al pastor. En la TV el ticket muestra lo que ya salió y lo que falta.',
+    instruction: 'En la mesera: Mesa 4 › Recoger en los 2 Comal Azul. En la TV de la barra el ticket muestra lo que ya salió y lo que falta.',
     action: true,
-    onEnter: (c) => [{ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` }]
+    onEnter: (c) => [toTable(c)]
   },
   {
     key: 'recoger-todo',
-    title: 'Recoge el resto y el ticket sale de la TV',
+    title: 'Recoge el resto y los tickets salen de las TV',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'En la mesera: Recoger todo. El ticket desaparece de la TV y el tiempo de cocina queda medido de enviado a recogido.',
+    instruction: 'En la mesera: Recoger todo. Los tickets desaparecen y el tiempo de barra y cocina queda medido de enviado a recogido.',
     action: true
   },
   {
+    key: 'cuenta',
+    title: 'La mesa pide la cuenta',
+    frame: 'mesera',
+    center: 'caja',
+    instruction: 'En la mesera: Pedir la cuenta. La caja la ve de primera, con la cortesía en $ 0 y aparte.',
+    action: true,
+    afterRun: (c) => [{ frame: 'caja', type: 'demo:click', target: `order-table-${c.tableLabel}`, text: `Mesa ${c.tableLabel}` }]
+  },
+  {
     key: 'cobro',
-    title: 'Caja cobra dividido y con propina',
+    title: 'Caja cobra en partes iguales y con propina',
     frame: 'caja',
     center: 'caja',
-    instruction: 'En caja: Mesa 4 › Partes iguales, 2. Una parte en efectivo con propina del 10 % y la otra por Nequi.',
+    instruction: 'En caja: Mesa 4 › Iguales, 2. Una parte en efectivo con propina del 10 % y la otra por Nequi. La cortesía no suma INC ni entra en las partes.',
     action: true,
     onEnter: (c) => [{ frame: 'caja', type: 'demo:click', target: `order-table-${c.tableLabel}`, text: `Mesa ${c.tableLabel}` }],
     // La mesa queda libre en el mapa de la mesera
@@ -103,10 +124,10 @@ export const SCRIPT: ScriptStep[] = [
   },
   {
     key: 'documento',
-    title: 'Sale el documento POS simulado',
+    title: 'Sale el documento POS simulado, con la cortesía',
     frame: 'caja',
     center: 'caja',
-    instruction: 'En caja: Documentos › el último. INC 8 % discriminado, consecutivo, CUDE y QR. Es simulado: no se transmite a la DIAN.',
+    instruction: 'En caja: Documentos › el último. INC 8 % discriminado, la Laguna azul como cortesía en $ 0, consecutivo, CUDE y QR. Es simulado: no se transmite a la DIAN.',
     action: true,
     afterRun: (c) => [
       { frame: 'caja', type: 'demo:click', target: 'tab-documentos', text: 'Documentos' },
@@ -115,17 +136,17 @@ export const SCRIPT: ScriptStep[] = [
   },
   {
     key: 'dashboard',
-    title: 'El dashboard del dueño sube en vivo',
+    title: 'El dueño lo ve en vivo, cortesías incluidas',
     frame: 'dashboard',
     center: 'dashboard',
-    instruction: 'Ventas, ticket promedio, medios de pago y el tiempo de cocina de la mesa 4, sin recargar.',
+    instruction: 'Ventas, ticket promedio, medios de pago, tiempos de barra y cocina, y cuánto se regaló hoy en cortesías a precio de carta, sin recargar.',
     action: false
   }
 ]
 
 export const FRAME_LABEL: Record<FrameId, string> = {
   mesera: 'Mesera',
-  cocina: 'Cocina · TV',
+  cocina: 'Barra · TV',
   cliente: 'Cliente · QR',
   caja: 'Caja',
   dashboard: 'Dashboard',
@@ -134,7 +155,7 @@ export const FRAME_LABEL: Record<FrameId, string> = {
 
 export const FRAME_WHERE: Record<FrameId, string> = {
   mesera: 'Celular de la mesera',
-  cocina: 'TV de la cocina',
+  cocina: 'TV de la barra',
   cliente: 'Celular del cliente',
   caja: 'Caja',
   dashboard: 'Dashboard del dueño',

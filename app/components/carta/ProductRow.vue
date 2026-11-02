@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Fila de plato de la carta: texto a la izquierda, foto 104×104 a la derecha. El agotado se queda
+ * Fila de producto de la carta: texto a la izquierda, foto 104×104 a la derecha (o el placeholder de
+ * marca si no hay foto o no carga: nunca una imagen rota). El agotado se queda
  * en su lugar (foto en gris con trama, precio tachado, "Agotado hoy"); "Quedan N" junto al precio.
  * Toda la fila abre el detalle (no hay botón de pedir: la mesera registra el pedido).
  */
@@ -26,10 +27,10 @@ const failed = ref(false)
     @click="$emit('open', product)"
   >
     <div class="min-w-0 flex-1">
-      <p :class="['font-display text-lg leading-tight', sold && 'text-ink-muted']">{{ product.name }}</p>
+      <p :class="['text-lg font-extrabold leading-tight', sold && 'text-ink-muted']">{{ product.name }}</p>
       <p v-if="product.description" class="mt-1 line-clamp-2 text-sm leading-snug text-ink-muted">{{ product.description }}</p>
       <div class="mt-2 flex flex-wrap items-center gap-2">
-        <UiMoney :value="product.price" display :strike="sold" :class="['text-lg', sold ? 'text-ink-muted' : 'text-brand']" />
+        <UiMoney :value="product.price" display :strike="sold" :class="['text-2xl leading-none tracking-wide', sold ? 'text-ink-muted' : 'text-brand']" />
         <UiStatusBadge v-if="sold" status="soldout" size="sm" />
         <UiStatusBadge v-else-if="product.portionsLeft !== null" status="portions" :count="product.portionsLeft" size="sm" />
         <UiStatusBadge v-if="product.isDaily" status="info" label="Del día" icon="chef-hat" size="sm" />
@@ -52,9 +53,18 @@ const failed = ref(false)
       />
       <span v-if="sold" class="stripe absolute inset-0" aria-hidden="true" />
     </div>
-    <div v-else class="relative flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-control bg-surface-2">
-      <img src="/brand/isotipo.svg" alt="" class="size-10 opacity-20" width="40" height="40" />
+    <div v-else class="carta-placeholder relative flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-control">
+      <img src="/brand/isotipo.svg" alt="" class="size-12 opacity-60 grayscale-[.3]" width="48" height="48" />
       <span v-if="sold" class="stripe absolute inset-0" aria-hidden="true" />
     </div>
   </button>
 </template>
+
+<style scoped>
+/* Sin foto: la guirnalda de la marca en tono suave, con el isotipo encima */
+.carta-placeholder {
+  background-color: var(--selva-50);
+  background-image: radial-gradient(circle at 50% 50%, color-mix(in oklch, var(--pola-500), transparent 55%) 0 2.5px, transparent 3px);
+  background-size: 16px 16px;
+}
+</style>

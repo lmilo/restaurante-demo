@@ -44,7 +44,7 @@ async function save() {
     <form id="category-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
       <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" autocomplete="off" /></UiField>
-      <UiField label="Estación por defecto" hint="Los platos nuevos de esta categoría salen por aquí">
+      <UiField label="Estación por defecto" hint="Los productos nuevos de esta categoría salen por aquí">
         <UiSelect v-model="form.defaultStationId" :options="[{ value: '', label: 'Sin estación' }, ...stations.map((s) => ({ value: s.id, label: s.name }))]" />
       </UiField>
     </form>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Panel «En vivo» del dashboard (solo admin): pestañas Cocina y Salón. Se refresca con el stream del
+ * Panel «En vivo» del dashboard (solo admin): pestañas Barra y cocina, y Salón. Se refresca con el stream del
  * dashboard y los minutos corren con el reloj compartido. Los datos salen de useLive().
  */
 import type { DashboardToday } from '~~/shared/types/api'
@@ -14,7 +14,7 @@ defineExpose({ refresh: live.refresh, refreshSoon: live.refreshSoon })
 onMounted(() => void live.refresh())
 
 const items = computed(() => [
-  { value: 'cocina', label: 'Cocina', icon: 'chef-hat', count: live.kitchenOpen.value },
+  { value: 'cocina', label: 'Barra y cocina', icon: 'martini', count: live.kitchenOpen.value },
   { value: 'salon', label: 'Salón', icon: 'armchair', count: live.floorAlerts.value }
 ])
 const byProduct = computed(() => props.today?.kitchen.sentToPickupMinutes.byProduct)
@@ -22,7 +22,7 @@ const overall = computed(() => props.today?.kitchen.sentToPickupMinutes.average 
 </script>
 
 <template>
-  <UiCard title="En vivo" subtitle="Lo que pasa ahora en cocina y en el salón" as="section" aria-label="En vivo">
+  <UiCard title="En vivo" subtitle="Lo que pasa ahora en barra, cocina y salón" as="section" aria-label="En vivo">
     <UiBanner v-if="live.failed.value" tone="warning" icon="wifi-off" title="No pudimos actualizar el panel." description="Mostramos lo último que llegó. Toca para reintentar." compact class="mb-3" @click="live.refresh" />
     <UiTabs v-model="tab" label="Vista en vivo" :items="items">
       <template #cocina>

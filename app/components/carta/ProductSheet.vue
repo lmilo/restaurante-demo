@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Detalle del plato: foto grande, descripción completa, alérgenos y opciones informativas. Sin pedir. */
+/** Detalle del producto: foto grande, descripción completa, alérgenos y opciones informativas. Sin pedir. */
 import type { PublicMenuResponse } from '~~/shared/types/api'
 import { allergenIcon } from '~/composables/carta/allergenIcon'
 
@@ -14,18 +14,20 @@ watch(
   (p) => p && (shown.value = p)
 )
 const sold = computed(() => shown.value && !shown.value.available)
+// Una foto que no carga (clon sin las fotos del local) no deja un hueco roto: se oculta
+const failed = ref<string | null>(null)
 const closeLabel = 'Cerrar'
 </script>
 
 <template>
   <UiSheet v-model:open="open" :title="shown?.name ?? ''" :description="sold ? 'Agotado hoy' : undefined">
     <div v-if="shown" class="flex flex-col gap-4">
-      <div v-if="shown.imageUrl" class="relative aspect-[16/10] w-full overflow-hidden rounded-card bg-surface-2">
-        <img :src="shown.imageUrl" alt="" width="780" height="488" decoding="async" :class="['size-full object-cover', sold && 'opacity-80 grayscale-[.55]']" />
+      <div v-if="shown.imageUrl && failed !== shown.imageUrl" class="relative aspect-[16/10] w-full overflow-hidden rounded-card bg-surface-2">
+        <img :src="shown.imageUrl" alt="" width="780" height="488" decoding="async" :class="['size-full object-cover', sold && 'opacity-80 grayscale-[.55]']" @error="failed = shown.imageUrl" />
         <span v-if="sold" class="stripe absolute inset-0" aria-hidden="true" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <UiMoney :value="shown.price" display :strike="!!sold" :class="['text-2xl', sold ? 'text-ink-muted' : 'text-brand']" />
+        <UiMoney :value="shown.price" display :strike="!!sold" :class="['text-3xl leading-none tracking-wide', sold ? 'text-ink-muted' : 'text-brand']" />
         <UiStatusBadge v-if="sold" status="soldout" />
         <UiStatusBadge v-else-if="shown.portionsLeft !== null" status="portions" :count="shown.portionsLeft" />
         <UiStatusBadge v-if="shown.isDaily" status="info" label="Del día" icon="chef-hat" />

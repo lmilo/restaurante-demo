@@ -2,6 +2,7 @@
  * Pedido en construcción (borrador local) por mesa u orden. Vive en el navegador hasta que la mesera
  * pulsa "Enviar a cocina"; se guarda en sessionStorage para sobrevivir a una recarga.
  */
+import type { CompReason } from '~~/shared/types'
 import type { MenuProduct as ApiProduct } from '~~/shared/types/api'
 
 /** Plato de la carta de staff (la respuesta es una unión con la pública, que no trae quickNotes) */
@@ -21,6 +22,8 @@ export interface CartLine {
   quickNotes: { id: string; text: string }[]
   notes: string
   allergyNote: string
+  /** Cortesía desde el pedido: se prepara igual y se cobra $ 0 */
+  comp?: { reason: CompReason; note: string } | null
 }
 
 const STORAGE_KEY = 'mesera:cart'
@@ -51,7 +54,7 @@ export function lineUnitPrice(l: CartLine) {
   return l.basePrice + l.modifiers.reduce((a, m) => a + m.priceDelta, 0)
 }
 export function lineTotal(l: CartLine) {
-  return lineUnitPrice(l) * l.qty
+  return l.comp ? 0 : lineUnitPrice(l) * l.qty
 }
 
 export function newLine(product: MenuProduct, seat: number | null): CartLine {
@@ -75,7 +78,7 @@ function sameSimple(a: CartLine, b: CartLine) {
   return (
     a.productId === b.productId && a.seat === b.seat && a.course === b.course &&
     !a.modifiers.length && !b.modifiers.length && !a.quickNotes.length && !b.quickNotes.length &&
-    !a.notes && !b.notes && !a.allergyNote && !b.allergyNote
+    !a.notes && !b.notes && !a.allergyNote && !b.allergyNote && !a.comp && !b.comp
   )
 }
 

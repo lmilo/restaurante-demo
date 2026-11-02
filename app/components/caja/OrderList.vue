@@ -1,19 +1,19 @@
 <script setup lang="ts">
-/** Cuentas abiertas (mesas y para llevar): "pidió cuenta" primero, en vivo por el stream */
+/** Cuentas abiertas (mesas, barra y para llevar): "pidió cuenta" primero, en vivo por el stream */
 import { useCashierState } from '~/composables/caja/useCashier'
 
 const cashier = useCashierState()
 const kitchenLabel: Record<string, string> = {
-  sin_items: 'Sin platos',
+  sin_items: 'Sin productos',
   borrador: 'Borrador',
   con_borrador: 'Con borrador',
-  en_cocina: 'En cocina',
+  en_cocina: 'Preparando',
   recogido: 'Recogido'
 }
 const payLabel: Record<string, string> = { sin_cargos: '', pendiente: '', parcial: 'Pago parcial', pagada: 'Pagada' }
 
 function title(o: (typeof cashier.orders.value)[number]) {
-  return o.channel === 'mesa' ? `Mesa ${o.tableLabel}` : 'Para llevar'
+  return accountLabel(o.channel, o.channel === 'barra' ? o.tabName : o.tableLabel)
 }
 </script>
 
@@ -31,7 +31,7 @@ function title(o: (typeof cashier.orders.value)[number]) {
       <UiBanner tone="danger" icon="wifi-off" title="No pudimos cargar las cuentas" description="Revisa la conexión e intenta de nuevo." />
       <UiButton class="mt-3" variant="secondary" icon="refresh-cw" block @click="cashier.loadOrders()">Reintentar</UiButton>
     </div>
-    <UiEmptyState v-else-if="!cashier.sortedOrders.value.length" icon="receipt" title="Sin cuentas por cobrar." description="Cuando la mesera pida la cuenta o abra un pedido para llevar, aparece aquí." />
+    <UiEmptyState v-else-if="!cashier.sortedOrders.value.length" icon="receipt" title="Sin cuentas por cobrar." description="Cuando la mesera pida la cuenta o abra una cuenta en barra o para llevar, aparece aquí." />
     <ul v-else class="max-h-[46dvh] divide-y divide-line overflow-y-auto lg:max-h-[calc(100dvh-26rem)] lg:min-h-48">
       <li v-for="o in cashier.sortedOrders.value" :key="o.id">
         <button
@@ -39,12 +39,12 @@ function title(o: (typeof cashier.orders.value)[number]) {
           class="flex w-full min-h-[76px] items-stretch gap-3 px-4 py-3 text-left transition-colors duration-(--dur-fast) hover:bg-surface-2 focus-visible:outline-none focus-visible:shadow-[inset_var(--focus-ring)]"
           :class="cashier.selectedId.value === o.id && 'bg-surface-2 shadow-[inset_4px_0_0_var(--action)]'"
           :aria-current="cashier.selectedId.value === o.id ? 'true' : undefined"
-          :data-demo="o.channel === 'mesa' ? `order-table-${o.tableLabel}` : `order-${o.number}`"
+          :data-demo="o.channel === 'mesa' ? `order-table-${o.tableLabel}` : o.channel === 'barra' ? `order-tab-${slugText(o.tabName ?? '')}` : `order-${o.number}`"
           @click="cashier.select(o.id)"
         >
           <span class="flex min-w-0 flex-1 flex-col justify-center gap-1">
             <span class="flex items-center gap-2">
-              <Icon :name="o.channel === 'mesa' ? 'lucide:armchair' : 'lucide:shopping-bag'" class="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
+              <Icon :name="o.channel === 'mesa' ? 'lucide:armchair' : o.channel === 'barra' ? 'lucide:martini' : 'lucide:shopping-bag'" class="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
               <span class="truncate text-[17px] font-extrabold">{{ title(o) }}</span>
               <span class="text-sm text-ink-muted" data-money>#{{ o.number }}</span>
             </span>

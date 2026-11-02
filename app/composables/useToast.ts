@@ -2,7 +2,7 @@
  * Avisos efímeros (toasts) y su cola global. Los pinta <UiToaster> (montado una vez en app.vue).
  *
  *   const toast = useToast()
- *   toast.success('Enviado a cocina')
+ *   toast.success('Pedido enviado')
  *   toast.show({ title: 'Recogido: 2 Birria', variant: 'neutral', duration: 6000,
  *                action: { label: 'Deshacer', onClick: undo } })
  *

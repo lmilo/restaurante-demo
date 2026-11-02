@@ -31,8 +31,8 @@ export function createCashier() {
     if (!orderId) return
     reopened.value = new Set([...reopened.value, orderId])
     const o = orders.value.find((x) => x.id === orderId)
-    const who = o ? (o.tableLabel ? `Mesa ${o.tableLabel}` : `Para llevar #${o.number}`) : 'Una cuenta'
-    toast.warning(`${who} se reabrió: la mesera agregó platos.`, { description: 'Revisa el total; la mesera volverá a pedir la cuenta.' })
+    const who = o ? accountLabel(o.channel, o.channel === 'barra' ? o.tabName : o.tableLabel, o.number) : 'Una cuenta'
+    toast.warning(`${who} se reabrió: la mesera agregó productos.`, { description: 'Revisa el total; la mesera volverá a pedir la cuenta.' })
   }
 
   async function fetchSession() {
@@ -118,7 +118,7 @@ export function createCashier() {
     await Promise.all([loadSession().then(loadDocuments), loadOrders(), loadDetail(true)])
     // Cobrada o anulada desde otro equipo: no se queda en pantalla con un saldo que ya no existe
     if (selectedId.value && order.value && order.value.status !== 'open') {
-      toast.info(`${order.value.tableLabel ? `Mesa ${order.value.tableLabel}` : 'La cuenta'} ya quedó ${order.value.status === 'closed' ? 'cobrada' : 'anulada'}.`)
+      toast.info(`${accountLabel(order.value.channel, order.value.channel === 'barra' ? order.value.tabName : order.value.tableLabel, order.value.number)} ya quedó ${order.value.status === 'closed' ? 'cobrada' : 'anulada'}.`)
       await select(null)
     }
   }

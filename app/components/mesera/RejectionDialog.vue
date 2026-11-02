@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Aviso de plato agotado cuando el servidor rechaza un envío (rejected_sold_out). */
+/** Aviso de producto agotado cuando el servidor rechaza un envío (rejected_sold_out). */
 import type { Rejection } from '~/composables/mesera/useOutbox'
 
 const props = defineProps<{ rejection: Rejection | null }>()
@@ -22,8 +22,8 @@ function shortLine(i: (typeof short.value)[number]) {
   return `${i.name}: ${asked}${left === 1 ? 'queda 1' : `quedan ${left}`}`
 }
 const title = computed(() => {
-  if (short.value.length && short.value.length === props.rejection?.items.length) return many.value ? 'Faltan porciones de varios platos' : 'No alcanzan las porciones'
-  return many.value ? 'Se agotaron varios platos' : 'Se agotó un plato'
+  if (short.value.length && short.value.length === props.rejection?.items.length) return many.value ? 'Faltan porciones de varios productos' : 'No alcanzan las porciones'
+  return many.value ? 'Se agotaron varios productos' : 'Se agotó un producto'
 })
 </script>
 
@@ -31,7 +31,7 @@ const title = computed(() => {
   <UiDialog
     v-model:open="open"
     :title="title"
-    :description="rejection ? `${rejection.label === 'Para llevar' ? 'Para llevar' : 'Mesa ' + rejection.label}: ${names} no ${many ? 'salieron' : 'salió'} a cocina. Lo demás del pedido sí.` : ''"
+    :description="rejection ? `${accountLabel(rejection.channel ?? 'mesa', rejection.label)}: ${names} no ${many ? 'salieron' : 'salió'}. Lo demás del pedido sí.` : ''"
   >
     <ul v-if="short.length" class="mt-3 flex flex-col gap-1 rounded-control bg-warning-bg px-3 py-2 text-[15px] font-bold text-warning-fg" role="list">
       <li v-for="i in short" :key="i.itemId">{{ shortLine(i) }}</li>
@@ -39,7 +39,7 @@ const title = computed(() => {
     <template #footer="{ close }">
       <div class="flex gap-2">
         <UiButton variant="secondary" class="flex-1" @click="close">Entendido</UiButton>
-        <UiButton class="flex-1" icon="replace" @click="rejection && emit('change', rejection)">Cambiar plato</UiButton>
+        <UiButton class="flex-1" icon="replace" @click="rejection && emit('change', rejection)">Cambiar producto</UiButton>
       </div>
     </template>
   </UiDialog>

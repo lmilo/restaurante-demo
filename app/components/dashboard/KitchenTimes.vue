@@ -25,10 +25,10 @@ const avg = computed(() => props.kitchen.sentToPickupMinutes.average)
     <div class="mb-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
       <p class="text-sm text-ink-muted">Promedio general</p>
       <p class="tabular text-2xl font-extrabold">{{ avg == null ? '—' : `${fmt(avg)} min` }}</p>
-      <p class="text-sm text-ink-muted">{{ kitchen.sentToPickupMinutes.items }} platos recogidos hoy</p>
+      <p class="text-sm text-ink-muted">{{ kitchen.sentToPickupMinutes.items }} productos recogidos hoy</p>
     </div>
 
-    <UiEmptyState v-if="!items.length" icon="timer" title="Hoy todavía no se ha recogido ningún plato." description="Los tiempos aparecen cuando las meseras recogen en el pase." />
+    <UiEmptyState v-if="!items.length" icon="timer" title="Hoy todavía no se ha recogido nada." description="Los tiempos aparecen cuando las meseras recogen en el pase." />
     <template v-else>
       <div class="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_10rem] gap-x-4 text-xs font-semibold text-ink-muted" aria-hidden="true">
         <span />
@@ -38,11 +38,11 @@ const avg = computed(() => props.kitchen.sentToPickupMinutes.average)
         </div>
         <span />
       </div>
-      <ul class="max-h-[340px] overflow-y-auto" tabindex="0" aria-label="Tiempo de cocina por plato">
+      <ul class="max-h-[340px] overflow-y-auto" tabindex="0" aria-label="Tiempo de preparación por producto">
         <li v-for="p in items" :key="p.productId" class="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_10rem] items-center gap-x-4 border-b border-line py-2 last:border-0">
           <div class="min-w-0">
             <p class="truncate text-[15px] font-semibold" :title="p.name">{{ p.name }}</p>
-            <p class="text-sm text-ink-muted">{{ p.items }} {{ p.items === 1 ? 'plato' : 'platos' }}</p>
+            <p class="text-sm text-ink-muted">{{ p.items }} {{ p.items === 1 ? 'producto' : 'productos' }}</p>
           </div>
           <div class="relative h-6" aria-hidden="true">
             <span class="absolute inset-y-0 w-px bg-line-strong" :style="{ left: pos(t.warnMin) }" />

@@ -45,11 +45,11 @@ const TAX = [
 function validate() {
   clear()
   const n = form.name.trim()
-  if (!n) errors.name = 'Escribe el nombre del plato.'
+  if (!n) errors.name = 'Escribe el nombre del producto.'
   else if (n.length > 80) errors.name = 'Máximo 80 caracteres.'
   if (!form.categoryId) errors.categoryId = 'Elige una categoría.'
   if (!Number.isInteger(form.price) || form.price < 1) errors.price = 'El precio debe ser mayor que $ 0.'
-  if (form.imageUrl && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.imageUrl.trim())) errors.imageUrl = 'Usa una URL completa o una ruta como /menu/flan.jpg.'
+  if (form.imageUrl && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.imageUrl.trim())) errors.imageUrl = 'Usa una URL completa o una ruta como /fotos/comal/margarita.webp.'
   return Object.keys(errors).length === 0
 }
 
@@ -76,7 +76,7 @@ async function save() {
     const err = toApiError(e)
     if (err.code === 'station_required') {
       errors.stationId = 'Esta categoría no tiene estación: elige una.'
-      general.value = 'Falta la estación de cocina.'
+      general.value = 'Falta la estación (barra o cocina).'
     } else fromServer(err)
   } finally {
     saving.value = false
@@ -89,7 +89,7 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
 </script>
 
 <template>
-  <UiSheet v-model:open="open" side="right" :title="product ? 'Editar plato' : 'Nuevo plato'" :description="product ? product.name : 'Completa lo básico; lo demás puedes ajustarlo después.'">
+  <UiSheet v-model:open="open" side="right" :title="product ? 'Editar producto' : 'Nuevo producto'" :description="product ? product.name : 'Completa lo básico; lo demás puedes ajustarlo después.'">
     <form id="product-form" class="flex flex-col gap-4 pb-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
       <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="80" autocomplete="off" /></UiField>
@@ -105,8 +105,8 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
       </div>
       <UiField label="Descripción" hint="Se ve en la carta del cliente" :error="errors.description"><UiTextarea v-model="form.description" :rows="3" :maxlength="300" /></UiField>
       <UiField label="Alérgenos" hint="Separados por coma. Ej.: lácteos, gluten"><UiInput v-model="form.allergens" /></UiField>
-      <UiField label="Foto" hint="URL completa o ruta del sitio (/menu/flan.jpg). Sin foto se muestra el isotipo." :error="errors.imageUrl">
-        <UiInput v-model="form.imageUrl" maxlength="500" placeholder="/menu/flan.jpg" />
+      <UiField label="Foto" hint="URL completa o ruta del sitio (/fotos/comal/margarita.webp). Sin foto se muestra el isotipo." :error="errors.imageUrl">
+        <UiInput v-model="form.imageUrl" maxlength="500" placeholder="/fotos/comal/margarita.webp" />
       </UiField>
       <img v-if="form.imageUrl && !errors.imageUrl" :src="form.imageUrl" alt="Vista previa de la foto" class="h-32 w-full rounded-card border border-line object-cover" >
       <div class="grid grid-cols-2 gap-3">

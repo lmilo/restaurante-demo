@@ -30,6 +30,7 @@ const method = (m: string) => METHOD_LABEL[m as PaymentMethod] ?? m
       <div><dt>Consecutivo</dt><dd>{{ d.consecutive }}</dd></div>
       <div><dt>Fecha</dt><dd>{{ d.issuedAt.date }} {{ d.issuedAt.time }}</dd></div>
       <div v-if="d.order.tableLabel"><dt>Mesa</dt><dd>{{ d.order.tableLabel }} · Orden {{ d.order.number }}</dd></div>
+      <div v-else-if="d.order.channel === 'barra'"><dt>Barra</dt><dd>{{ d.order.tabName }} · Orden {{ d.order.number }}</dd></div>
       <div v-else><dt>Para llevar</dt><dd>Orden {{ d.order.number }}</dd></div>
     </dl>
     <p class="pos-small">Autorización {{ d.authorization.resolution }}. Prefijo {{ d.authorization.prefix }} del {{ d.authorization.rangeFrom }} al {{ d.authorization.rangeTo }}. Vigente {{ d.authorization.validFrom }} a {{ d.authorization.validTo }}.</p>
@@ -42,7 +43,8 @@ const method = (m: string) => METHOD_LABEL[m as PaymentMethod] ?? m
         <tr v-for="(l, i) in d.lines" :key="i">
           <td>
             <span class="pos-strong">{{ l.qty }}</span> {{ l.description }}
-            <span class="pos-small pos-block">Cód. {{ l.code }} · {{ formatMoney(l.unitPrice) }} c/u · {{ l.tax.label }} {{ formatMoney(l.tax.amount) }}</span>
+            <span v-if="l.courtesy" class="pos-small pos-block">Cód. {{ l.code }} · CORTESÍA · {{ l.courtesy.reason }} · precio de carta {{ formatMoney(l.courtesy.listValue) }} · sin INC</span>
+            <span v-else class="pos-small pos-block">Cód. {{ l.code }} · {{ formatMoney(l.unitPrice) }} c/u · {{ l.tax.label }} {{ formatMoney(l.tax.amount) }}</span>
           </td>
           <td class="pos-r">{{ formatNumber(l.total) }}</td>
         </tr>
@@ -53,6 +55,7 @@ const method = (m: string) => METHOD_LABEL[m as PaymentMethod] ?? m
       <div><dt>Subtotal (base)</dt><dd>{{ formatMoney(d.subtotal) }}</dd></div>
       <div v-for="t in d.taxes" :key="t.code"><dt>{{ t.label }} sobre {{ formatMoney(t.base) }}</dt><dd>{{ formatMoney(t.amount) }}</dd></div>
       <div class="pos-total"><dt>TOTAL</dt><dd>{{ formatMoney(d.total) }}</dd></div>
+      <div v-if="d.courtesies"><dt>Cortesías ({{ d.courtesies.count }}), no cobradas</dt><dd>{{ formatMoney(d.courtesies.listValue) }}</dd></div>
       <template v-if="d.tip && d.tip.amount > 0">
         <div><dt>Propina voluntaria</dt><dd>{{ formatMoney(d.tip.amount) }}</dd></div>
         <div class="pos-strong"><dt>Total con propina</dt><dd>{{ formatMoney(d.totalWithTip) }}</dd></div>
@@ -96,7 +99,7 @@ const method = (m: string) => METHOD_LABEL[m as PaymentMethod] ?? m
 }
 .pos-receipt p { margin: 0 0 1.5mm; }
 .pos-center { text-align: center; }
-.pos-name { font-family: 'Young Serif', Georgia, serif; font-size: 16px; line-height: 1.15; margin-bottom: 1mm !important; }
+.pos-name { font-family: 'Bebas Neue', 'Arial Narrow', sans-serif; font-size: 20px; letter-spacing: 0.02em; line-height: 1.15; margin-bottom: 1mm !important; }
 .pos-strong { font-weight: 800; }
 .pos-small { font-size: 9.5px; }
 .pos-block { display: block; }

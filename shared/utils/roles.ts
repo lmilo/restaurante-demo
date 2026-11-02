@@ -10,7 +10,8 @@ export const ROLE_HOME: Record<Role, string> = {
 
 export const ROLE_LABEL: Record<Role, string> = {
   mesero: 'Mesera',
-  cocina: 'Cocina',
+  // El rol «cocina» es el de las TV de solo lectura: en un bar, la de la barra y la de la cocina
+  cocina: 'TV barra y cocina',
   cajero: 'Caja',
   admin: 'Admin'
 }

@@ -44,9 +44,9 @@ const view = computed(() => {
     const allQty = (c?.inKitchenQty ?? counts.value?.inKitchen ?? 0) + doneQty
     const parts = [
       ...(kitchenMin.value !== null ? [`${kitchenMin.value}\u00a0min`] : []),
-      doneQty ? `${doneQty}\u00a0de\u00a0${allQty}` : `${allQty}\u00a0${allQty === 1 ? 'plato' : 'platos'}`
+      doneQty ? `${doneQty}\u00a0de\u00a0${allQty}` : `${allQty}\u00a0${allQty === 1 ? 'producto' : 'productos'}`
     ]
-    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: parts.join(', '), parts }
+    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'hourglass', text: 'Preparando', sub: parts.join(', '), parts }
   }
   if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: 'Ocupada', sub: guests.value ? `${guests.value} pers.` : '' }
   return { key: 'free', bg: 'bg-table-free', border: 'border border-line-strong', icon: '', text: 'Libre', sub: '' }

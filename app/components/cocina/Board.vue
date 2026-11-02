@@ -65,12 +65,12 @@ onMounted(() => void session.loadMe().catch(() => {}))
     <section class="flex min-h-0 flex-col gap-3" aria-label="Tickets">
       <header class="flex h-14 shrink-0 items-center gap-4">
         <h1 class="caps flex items-center gap-3 text-kds-head leading-none">
-          <Icon name="lucide:chef-hat" class="size-9" aria-hidden="true" />
+          <Icon :name="/barra|bar\b/i.test(title) ? 'lucide:martini' : 'lucide:chef-hat'" class="size-9" aria-hidden="true" />
           {{ title }}
         </h1>
         <p class="text-kds-meta font-semibold text-ink-muted">
           <span class="tabular">{{ tickets.length }}</span> {{ tickets.length === 1 ? 'ticket' : 'tickets' }}
-          · <span class="tabular">{{ platesCount }}</span> {{ platesCount === 1 ? 'plato' : 'platos' }}
+          · <span class="tabular">{{ platesCount }}</span> {{ platesCount === 1 ? 'producto' : 'productos' }}
         </p>
         <p v-if="others.length" class="min-w-0 truncate text-kds-meta font-semibold text-ink-muted" aria-label="Pedidos en otras estaciones">
           <Icon name="lucide:arrow-right-left" class="mr-1 inline size-5 align-[-2px]" aria-hidden="true" />

@@ -16,7 +16,9 @@ const CLS = {
   late: 'bg-kds-late stripe text-[var(--kds-late-on)]'
 } as const
 const allergy = computed(() => props.ticket.items.some((i) => i.allergy))
-const table = computed(() => (props.ticket.channel === 'llevar' ? `L-${String(props.ticket.orderNumber).slice(-2)}` : `M${props.ticket.tableLabel ?? '?'}`))
+const table = computed(() =>
+  props.ticket.channel === 'llevar' ? `L-${String(props.ticket.orderNumber).slice(-2)}` : props.ticket.channel === 'barra' ? (props.ticket.tabName ?? 'Barra').slice(0, 10) : `M${props.ticket.tableLabel ?? '?'}`
+)
 </script>
 
 <template>

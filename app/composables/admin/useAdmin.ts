@@ -69,7 +69,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_pin: 'El PIN debe tener 4 dígitos.',
   invalid_min_max: 'El mínimo no puede ser mayor que el máximo.',
   invalid_thresholds: 'El umbral de atención debe ser menor que el de tarde.',
-  station_required: 'Elige una estación de cocina.',
+  station_required: 'Elige una estación (barra o cocina).',
   validation_error: 'Revisa los campos marcados.'
 }
 export const adminErrorText = (e: ApiError) => ADMIN_ERRORS[e.code] ?? e.message

@@ -65,7 +65,7 @@ async function merge() {
     </div>
   </UiSheet>
 
-  <UiSheet v-model:open="mergeOpen" :title="`Unir a la mesa ${tableLabel}`" description="Los platos de las mesas que elijas pasan a esta cuenta.">
+  <UiSheet v-model:open="mergeOpen" :title="`Unir a la mesa ${tableLabel}`" description="Lo pedido en las mesas que elijas pasa a esta cuenta.">
     <UiEmptyState v-if="!occupied.length" icon="armchair" title="No hay otras mesas ocupadas." />
     <div v-else class="grid grid-cols-3 gap-3 pb-2">
       <button

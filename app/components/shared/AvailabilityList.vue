@@ -120,12 +120,12 @@ function statusText(r: Row) {
 <template>
   <div class="flex flex-col gap-3">
     <div class="sticky top-0 z-10 -mx-1 flex flex-col gap-3 bg-surface px-1 pb-1">
-    <UiInput v-model="query" icon="search" placeholder="Buscar plato (2 letras)" aria-label="Buscar plato" type="search" />
+    <UiInput v-model="query" icon="search" placeholder="Buscar (2 letras)" aria-label="Buscar producto" type="search" />
     <UiTabs
       v-model="filter"
       variant="segmented"
       block
-      label="Filtrar platos"
+      label="Filtrar productos"
       :items="[{ value: 'all', label: 'Todos' }, { value: 'off', label: 'Agotados', count: offCount }]"
     />
     </div>
@@ -136,7 +136,7 @@ function statusText(r: Row) {
     <UiEmptyState
       v-else-if="!visible.length"
       icon="search"
-      :title="filter === 'off' ? 'Nada agotado por ahora.' : 'No hay platos con ese nombre.'"
+      :title="filter === 'off' ? 'Nada agotado por ahora.' : 'No hay productos con ese nombre.'"
     />
     <ul v-else class="divide-y divide-line" role="list">
       <li v-for="r in visible" :key="r.id" class="flex min-h-16 items-center gap-3 py-2">

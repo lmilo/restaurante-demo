@@ -51,7 +51,7 @@ const sortedGroups = computed(() => [...groups.items.value].sort((a, b) => a.sor
 </script>
 
 <template>
-  <AdminShell title="Modificadores y notas" description="Opciones que la mesera elige por plato (término, salsa, extras) y notas rápidas de un toque.">
+  <AdminShell title="Modificadores y notas" description="Opciones que la mesera elige por producto (hielo, michelada, tamaño) y notas rápidas de un toque.">
     <UiTabs v-model="tab" label="Modificadores o notas rápidas" :items="[{ value: 'groups', label: 'Grupos de modificadores', count: groups.items.value.length }, { value: 'notes', label: 'Notas rápidas', count: notes.items.value.length }]">
       <template #groups>
         <div class="mt-4 flex justify-end"><UiButton icon="plus" @click="editGroup(null)">Nuevo grupo</UiButton></div>

@@ -24,7 +24,7 @@ async function save() {
   if (!t) errors.text = 'Escribe la nota (ej.: sin cebolla).'
   else if (t.length > 60) errors.text = 'Máximo 60 caracteres.'
   if (form.scope === 'category' && !form.categoryId) errors.categoryId = 'Elige la categoría.'
-  if (form.scope === 'product' && !form.productId) errors.productId = 'Elige el plato.'
+  if (form.scope === 'product' && !form.productId) errors.productId = 'Elige el producto.'
   if (Object.keys(errors).length) return
   saving.value = true
   try {
@@ -58,7 +58,7 @@ async function save() {
         <UiSelect v-model="form.categoryId" placeholder="Elige una categoría" :options="categories.map((c) => ({ value: c.id, label: c.name }))" />
       </UiField>
       <UiField v-if="form.scope === 'product'" label="Plato" required :error="errors.productId">
-        <UiSelect v-model="form.productId" placeholder="Elige un plato" :options="products.map((p) => ({ value: p.id, label: p.name }))" />
+        <UiSelect v-model="form.productId" placeholder="Elige un producto" :options="products.map((p) => ({ value: p.id, label: p.name }))" />
       </UiField>
       <UiSwitch v-if="note" v-model="form.active" label="Nota activa" />
     </form>

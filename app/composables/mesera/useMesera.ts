@@ -1,5 +1,5 @@
 /**
- * Estado compartido de la app de mesera: mesas, carta, para llevar y "sin recoger", todo vivo por
+ * Estado compartido de la app de mesera: mesas, cuentas en barra, carta, para llevar y "sin recoger", todo vivo por
  * un solo stream (`waiter` + `menu`). Se crea una vez en la página y se comparte con
  * `provideMesera()` / `useMeseraContext()` (mismo patrón que caja), sin pasarlo por props.
  * Mesas y carta se guardan en localStorage: si el servidor no responde, la app sigue con lo último.
@@ -164,12 +164,14 @@ export function useMesera(onReadyExtra?: () => void) {
       .map((o) => {
         const oldest = Math.min(...o.items.map((i) => new Date(i.sentAt).getTime()))
         const minutes = Number.isFinite(oldest) ? Math.max(o.minutesWaiting, Math.floor((now.value - oldest) / 60000)) : o.minutesWaiting
-        return { ...o, minutes, label: o.channel === 'llevar' ? `Para llevar #${o.orderNumber}` : `Mesa ${o.tableLabel}` }
+        return { ...o, minutes, label: accountLabel(o.channel, o.channel === 'barra' ? o.tabName : o.tableLabel, o.orderNumber) }
       })
       .sort((a, b) => b.minutes - a.minutes)
   )
 
   const floorTables = computed<TableView[]>(() => tables.value?.tables ?? [])
+  /** Cuentas en barra abiertas (vienen en GET /api/tables) */
+  const tabs = computed(() => tables.value?.tabs ?? [])
 
   const productById = computed(() => {
     const m = new Map<string, MenuProduct>()
@@ -178,7 +180,7 @@ export function useMesera(onReadyExtra?: () => void) {
   })
 
   return {
-    api, toast, stream, tables, floorTables, menu, takeaways, pendingPickups, overdue, loading, loadFailed, fromCache,
+    api, toast, stream, tables, floorTables, tabs, menu, takeaways, pendingPickups, overdue, loading, loadFailed, fromCache,
     lastOrderEvent, productById, refreshAll, loadTables, loadMenu, loadPending
   }
 }

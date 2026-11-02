@@ -105,7 +105,7 @@ function onToggle(p: AdminProduct, on: boolean) {
 </script>
 
 <template>
-  <AdminShell title="Carta" description="Categorías y platos. Nada se borra: lo que retiras queda desactivado y puedes volver a activarlo.">
+  <AdminShell title="Carta" description="Categorías y productos. Nada se borra: lo que retiras queda desactivado y puedes volver a activarlo.">
     <UiBanner v-if="error" tone="danger" icon="circle-alert" title="No pudimos cargar la carta." description="Toca para reintentar." @click="reload" />
     <div v-else class="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
       <UiCard title="Categorías" padding="sm">
@@ -136,12 +136,12 @@ function onToggle(p: AdminProduct, on: boolean) {
 
       <UiCard padding="none">
         <div class="flex flex-wrap items-center gap-3 border-b border-line p-4">
-          <div class="min-w-56 flex-1"><UiInput v-model="query" icon="search" placeholder="Buscar plato" aria-label="Buscar plato" /></div>
+          <div class="min-w-56 flex-1"><UiInput v-model="query" icon="search" placeholder="Buscar producto" aria-label="Buscar producto" /></div>
           <UiSwitch v-model="showInactive" label="Ver desactivados" />
-          <UiButton icon="plus" @click="openProduct(null)">Nuevo plato</UiButton>
+          <UiButton icon="plus" @click="openProduct(null)">Nuevo producto</UiButton>
         </div>
         <div v-if="loading" class="p-4"><UiSkeleton :lines="6" /></div>
-        <UiEmptyState v-else-if="!rows.length" icon="book-open" :title="prods.items.value.length ? 'Ningún plato coincide.' : 'Tu carta está vacía.'" :description="prods.items.value.length ? 'Cambia el filtro o la búsqueda.' : 'Crea el primer plato para que aparezca en la carta.'" />
+        <UiEmptyState v-else-if="!rows.length" icon="book-open" :title="prods.items.value.length ? 'Ningún producto coincide.' : 'Tu carta está vacía.'" :description="prods.items.value.length ? 'Cambia el filtro o la búsqueda.' : 'Crea el primer plato para que aparezca en la carta.'" />
         <div v-else class="overflow-x-auto">
           <table class="w-full min-w-[640px] text-left text-[15px]">
             <caption class="sr-only">Platos de la carta</caption>

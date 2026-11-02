@@ -41,6 +41,7 @@ export function useOrderCommands(mesera: MeseraState, nav: MeseraNavigation, out
       channel: t.channel,
       tableId: t.tableId,
       label: t.label,
+      tabName: t.channel === 'barra' ? t.label : null,
       guests: guests.value,
       note: cart.note.value.trim() || null,
       items: lines.map((l) => ({
@@ -52,7 +53,8 @@ export function useOrderCommands(mesera: MeseraState, nav: MeseraNavigation, out
         modifierIds: l.modifiers.map((m) => m.id),
         quickNoteIds: l.quickNotes.map((q) => q.id),
         ...(l.notes ? { notes: l.notes } : {}),
-        ...(l.allergyNote ? { allergyNote: l.allergyNote } : {})
+        ...(l.allergyNote ? { allergyNote: l.allergyNote } : {}),
+        ...(l.comp ? { comp: { reason: l.comp.reason, note: l.comp.note || null } } : {})
       })),
       holdCourses: lines.some((l) => l.course === 2) ? [2] : [],
       names,
@@ -83,7 +85,7 @@ export function useOrderCommands(mesera: MeseraState, nav: MeseraNavigation, out
         // Si algo se agotó, el diálogo de rechazo explica qué hacer; no se celebra el envío.
         // Sin conexión no hay toast: el aviso «Por enviar» del mapa ya lo dice
         resolved.commit(t.orderId)
-        toast.success('Enviado a cocina')
+        toast.success('Pedido enviado')
       }
       nav.backToMap()
     } finally {
@@ -97,7 +99,8 @@ export function useOrderCommands(mesera: MeseraState, nav: MeseraNavigation, out
     const name = r.items[0]?.name ?? undefined
     if (t) nav.setTableTarget(t)
     else {
-      nav.target.value = { tableId: null, orderId: r.orderId, exists: true, channel: 'llevar', label: 'Para llevar' }
+      const channel = r.channel === 'barra' ? 'barra' : 'llevar'
+      nav.target.value = { tableId: null, orderId: r.orderId, exists: true, channel, label: channel === 'barra' ? r.label : 'Para llevar' }
       nav.seat.value = ''
     }
     take({ replace: name })

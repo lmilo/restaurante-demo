@@ -5,7 +5,7 @@ export const SURFACES = [
   { to: '/dashboard', label: 'Hoy', icon: 'chart-column', roles: PAGE_ROLES.dashboard },
   { to: '/caja', label: 'Caja', icon: 'hand-coins', roles: PAGE_ROLES.caja },
   { to: '/mesera', label: 'Mesera', icon: 'notebook-pen', roles: PAGE_ROLES.mesera },
-  { to: '/cocina', label: 'Cocina', icon: 'chef-hat', roles: PAGE_ROLES.cocina },
+  { to: '/cocina', label: 'TV', icon: 'tv', roles: PAGE_ROLES.cocina },
   { to: '/admin', label: 'Admin', icon: 'settings', roles: PAGE_ROLES.admin },
   { to: '/demo', label: 'Demo', icon: 'presentation', roles: PAGE_ROLES.demo }
 ] as const

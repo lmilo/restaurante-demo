@@ -19,7 +19,11 @@ export default defineEventHandler(async (event) => {
         tips: menu.tenant.tipsEnabled
           ? 'La propina es voluntaria y se entrega a quienes te atienden. Puedes aceptarla, modificarla o rechazarla. Para quejas: Superintendencia de Industria y Comercio.'
           : null,
-        prices: 'Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido.'
+        prices: 'Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido.',
+        // Ley 124 de 1994: va donde se ofrezcan bebidas embriagantes
+        alcohol: 'Prohíbese el expendio de bebidas embriagantes a menores de edad. El exceso de alcohol es perjudicial para la salud.',
+        // En la demo comercial los precios no son del local: son sugeridos de mercado
+        samplePrices: useRuntimeConfig(event).demoMode ? 'Precios de ejemplo para esta demostración: la carta real la confirma el local.' : null
       }
     }
   })

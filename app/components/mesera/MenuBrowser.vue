@@ -55,14 +55,14 @@ function tapAdd(p: MenuProduct) {
 
 <template>
   <div class="flex flex-col gap-3">
-    <UiInput v-model="query" icon="search" type="search" placeholder="Buscar plato (2 letras)" aria-label="Buscar plato" autocomplete="off" />
+    <UiInput v-model="query" icon="search" type="search" placeholder="Buscar (2 letras)" aria-label="Buscar producto" autocomplete="off" />
     <div v-show="!searching" class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Categorías">
       <UiChip variant="category" :pressed="category === 'all'" @click="category = 'all'">Todo</UiChip>
       <UiChip v-for="c in menu?.categories ?? []" :key="c.id" variant="category" :pressed="category === c.id" @click="category = c.id">{{ c.name }}</UiChip>
     </div>
 
     <div v-if="!menu" class="flex flex-col gap-2"><UiSkeleton v-for="n in 6" :key="n" class="h-14" /></div>
-    <UiEmptyState v-else-if="!rows.length" icon="search" title="No hay platos con ese nombre." description="Prueba con otras letras o cambia de categoría." />
+    <UiEmptyState v-else-if="!rows.length" icon="search" title="No hay productos con ese nombre." description="Prueba con otras letras o cambia de categoría." />
     <ul v-else class="divide-y divide-line" role="list">
       <li
         v-for="{ p } in rows"

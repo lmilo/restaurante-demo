@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Pestaña Cocina: una tarjeta por estación con sus cifras y los tickets más viejos. */
+/** Pestaña Barra y cocina: una tarjeta por estación con sus cifras y los tickets más viejos. */
 import type { LiveStation } from '~/composables/dashboard/useLive'
 
 defineProps<{
@@ -20,11 +20,11 @@ const fmt = (n: number) => n.toLocaleString('es-CO', { minimumFractionDigits: 1,
       <UiSkeleton class="block h-56 w-full" />
       <UiSkeleton class="block h-56 w-full" />
     </div>
-    <UiEmptyState v-else-if="!stations.length" icon="chef-hat" title="Aún no hay estaciones de cocina." description="Créalas en Admin y aquí verás su trabajo." />
+    <UiEmptyState v-else-if="!stations.length" icon="chef-hat" title="Aún no hay estaciones." description="Créalas en Admin y aquí verás su trabajo." />
     <div v-else class="grid gap-4 lg:grid-cols-2">
       <section v-for="s in stations" :key="s.id" class="flex flex-col rounded-card border border-line bg-bg p-4" :aria-label="`Estación ${s.name}`">
         <header class="flex items-center justify-between gap-3">
-          <h3 class="flex items-center gap-2 text-lg font-extrabold"><Icon name="lucide:chef-hat" class="size-5 text-ink-muted" aria-hidden="true" />{{ s.name }}</h3>
+          <h3 class="flex items-center gap-2 text-lg font-extrabold"><Icon :name="/barra|bar\b/i.test(s.name) ? 'lucide:martini' : 'lucide:chef-hat'" class="size-5 text-ink-muted" aria-hidden="true" />{{ s.name }}</h3>
           <UiButton size="sm" variant="secondary" icon="tv" :to="`/cocina/${s.slug}`">Ver TV</UiButton>
         </header>
 
@@ -56,7 +56,7 @@ const fmt = (n: number) => n.toLocaleString('es-CO', { minimumFractionDigits: 1,
           <li v-for="r in s.rows.slice(0, SHOWN)" :key="r.key" class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
             <span class="min-w-0 flex-1">
               <span class="block truncate font-bold">{{ r.where }}</span>
-              <span class="block truncate text-sm text-ink-muted">{{ r.waiter ?? 'Sin mesera' }} · {{ r.plates }} {{ r.plates === 1 ? 'plato' : 'platos' }}</span>
+              <span class="block truncate text-sm text-ink-muted">{{ r.waiter ?? 'Sin mesera' }} · {{ r.plates }} {{ r.plates === 1 ? 'producto' : 'productos' }}</span>
             </span>
             <UiStatusBadge v-if="r.allergy" status="allergy" label="ALERGIA" size="sm" />
             <UiStatusBadge v-if="r.held" status="held" size="sm" />

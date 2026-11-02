@@ -110,10 +110,35 @@ const billRequested = computed(() => {
     const owner = row?.parentTableId ? mesera.tables.value?.tables.find((x) => x.id === row.parentTableId) : row
     return !!owner?.order?.billRequestedAt
   }
+  if (t.channel === 'barra') return !!mesera.tabs.value.find((x) => x.order.id === t.orderId)?.order.billRequestedAt
   return !!mesera.takeaways.value.find((o) => o.id === t.orderId)?.billRequestedAt
 })
 
-const heading = computed(() => (target.value?.channel === 'llevar' ? 'Para llevar' : `Mesa ${target.value?.label ?? ''}`))
+const heading = computed(() => (target.value ? accountLabel(target.value.channel, target.value.label) : ''))
+
+// Cuenta nueva en barra: el nombre del cliente es lo único que se pide
+const tabOpen = ref(false)
+const tabName = ref('')
+const tabTaken = computed(() => {
+  const n = foldText(tabName.value.trim())
+  return !!n && mesera.tabs.value.some((t) => foldText(t.tabName) === n)
+})
+function openTabSheet() {
+  tabName.value = ''
+  tabOpen.value = true
+}
+function createTab() {
+  const n = tabName.value.trim()
+  if (!n || tabTaken.value) return
+  tabOpen.value = false
+  nav.newTab(n)
+}
+
+// «Otra ronda» desde el detalle: las bebidas del último envío quedan en el carrito y se confirma
+function anotherRound(lines: CartLine[]) {
+  for (const l of lines) cart.add(l)
+  showConfirm.value = true
+}
 useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : heading.value) })
 </script>
 
@@ -131,12 +156,15 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
         v-if="view === 'map'"
         :tables="mesera.floorTables.value"
         :takeaways="mesera.takeaways.value"
+        :tabs="mesera.tabs.value"
         :overdue="mesera.overdue.value"
         :queued-by-table="queuedByTable"
         :loading="mesera.loading.value"
         @table="nav.selectTable"
         @takeaway="nav.selectTakeaway"
         @new-takeaway="nav.newTakeaway"
+        @tab="nav.selectTab"
+        @new-tab="openTabSheet"
         @overdue="nav.openOverdue"
       />
 
@@ -147,6 +175,7 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
         :queued="queuedForTarget"
         @back="nav.backToMap"
         @take="orders.take"
+        @round="anotherRound"
       />
 
       <template v-else-if="view === 'menu' && target">
@@ -155,17 +184,17 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
           <h2 class="min-w-0 flex-1 truncate text-2xl font-extrabold">{{ heading }}</h2>
           <div v-if="target.channel === 'mesa'" class="w-36 shrink-0"><UiSelect v-model="seat" :options="seatOptions" aria-label="Puesto activo" /></div>
         </div>
-        <UiBanner v-if="replaceName" tone="info" icon="replace" :title="`Cambia ${replaceName}`" description="Elige otro plato. El agotado no salió a cocina." />
+        <UiBanner v-if="replaceName" tone="info" icon="replace" :title="`Cambia ${replaceName}`" description="Elige otro producto. El agotado no salió." />
         <MeseraMenuBrowser :menu="mesera.menu.value" :in-cart="inCart" class="pb-32" @add="quickAdd" @open="openProduct" @hold="holdProduct = $event" />
 
         <div class="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 px-4 pt-3 backdrop-blur">
           <div class="mx-auto flex max-w-[560px] flex-col gap-2 pb-3">
             <p v-if="cart.count.value" class="flex items-baseline justify-between text-[17px] font-bold">
-              <span>{{ cart.count.value }} {{ cart.count.value === 1 ? 'plato' : 'platos' }}<span v-if="cart.heldCount.value" class="font-semibold text-ink-muted"> · {{ cart.heldCount.value }} en espera</span></span>
+              <span>{{ cart.count.value }} {{ cart.count.value === 1 ? 'producto' : 'productos' }}<span v-if="cart.heldCount.value" class="font-semibold text-ink-muted"> · {{ cart.heldCount.value }} en espera</span></span>
               <UiMoney :value="cart.total.value" class="font-black" />
             </p>
             <UiButton block size="lg" icon="clipboard-check" :disabled="!cart.count.value" data-demo="review-order" @click="showConfirm = true">
-              {{ cart.count.value ? 'Revisar y enviar' : 'Agrega un plato' }}
+              {{ cart.count.value ? 'Revisar y enviar' : 'Agrega un producto' }}
             </UiButton>
           </div>
         </div>
@@ -182,7 +211,7 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
       :bill-requested="billRequested"
       :ask-guests="nav.isNew.value && target.channel === 'mesa'"
       :max-guests="maxSeats"
-      :is-takeaway="target.channel === 'llevar'"
+      :channel="target.channel"
       :lines="cart.lines.value"
       :total="cart.total.value"
       :sending="sending"
@@ -202,6 +231,17 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
         <UiButton variant="secondary" size="lg" block icon="ban" @click="toggleSoldOut(holdProduct)">{{ holdProduct.available ? 'Marcar agotado' : 'Reponer' }}</UiButton>
         <UiButton variant="secondary" size="lg" block icon="hourglass" @click="holdProduct = null; availabilityOpen = true">Cambiar porciones</UiButton>
       </div>
+    </UiSheet>
+
+    <UiSheet v-model:open="tabOpen" title="Nueva cuenta en barra" description="A nombre del cliente, sin mesa. Se abre al enviar el primer pedido.">
+      <form class="flex flex-col gap-3 pb-2" @submit.prevent="createTab">
+        <UiField label="Nombre del cliente" :error="tabTaken ? 'Ya hay una cuenta abierta con ese nombre.' : undefined" hint="Algo que lo distinga: «Juan en la barra».">
+          <UiInput v-model="tabName" maxlength="40" autocomplete="off" placeholder="Nombre o seña" data-demo="tab-name" />
+        </UiField>
+      </form>
+      <template #footer>
+        <UiButton block size="lg" icon="martini" :disabled="!tabName.trim() || tabTaken" data-demo="tab-create" @click="createTab">Abrir cuenta y pedir</UiButton>
+      </template>
     </UiSheet>
 
     <MeseraPendingSheet v-model:open="pendingOpen" :commands="outbox.commands.value" :syncing="outbox.syncing.value" @flush="outbox.flush()" @retry="outbox.retry" @discard="outbox.discard" />

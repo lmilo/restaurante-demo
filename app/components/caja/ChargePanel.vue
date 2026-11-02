@@ -3,6 +3,7 @@
  * Cobro de una cuenta: completa o dividida (por puesto, por ítem, partes iguales),
  * propina voluntaria neutral, INC discriminado y pagos mixtos.
  */
+import type { OrderItemView } from '~~/shared/types/api'
 import { useCashierState } from '~/composables/caja/useCashier'
 import {
   chargeBody, checkCharge, equalDue, equalProgress, isChargeable, pendingOf, suggestedTip, baseOf, tipAmount,
@@ -21,7 +22,36 @@ const bill = computed(() => cashier.bill.value)
 type TipInfo = { enabled: boolean; suggestedRateBps?: number; legend?: string; suggestedAmount?: number; maxTotal?: number; alreadyTipped?: number }
 const tipInfo = computed(() => (bill.value?.tips ?? { enabled: false }) as TipInfo)
 const tipsOn = computed(() => !!tipInfo.value.enabled)
-const label = computed(() => (order.value ? (order.value.channel === 'mesa' ? `Mesa ${order.value.tableLabel}` : 'Para llevar') : ''))
+const label = computed(() => (order.value ? accountLabel(order.value.channel, order.value.channel === 'barra' ? order.value.tabName : order.value.tableLabel) : ''))
+const compItem = ref<OrderItemView | null>(null)
+const comps = computed(() => totals.value.comps ?? { count: 0, value: 0 })
+/** Saldo 0 con algo cobrable: todo en cortesía o ya cubierto por abonos → se cierra sin cobro */
+const closable = computed(() => !!order.value && order.value.status === 'open' && balance.value <= 0 && items.value.length > 0 && !order.value.items.some((i) => i.status === 'draft'))
+async function closeReq(id: string) {
+  const r = await api(`/api/cashier/orders/${id}/close`, { method: 'POST', toast: false })
+  return r
+}
+async function closeZero() {
+  if (!order.value || busy.value) return
+  busy.value = true
+  const o = order.value
+  try {
+    const r = await closeReq(o.id)
+    reset()
+    cashier.select(null)
+    cashier.refreshAll()
+    emit('charged', { documentId: r.fiscalDocument.id, change: 0, total: 0, label: `${label.value} · #${o.number}` })
+  } catch (e) {
+    toast.error(toApiError(e).message)
+    cashier.refreshAll()
+  } finally {
+    busy.value = false
+  }
+}
+function onComped() {
+  void cashier.loadDetail(true)
+  void cashier.loadOrders()
+}
 
 const mode = ref<SplitMode>('full')
 const seat = ref<number | null | undefined>(undefined)
@@ -51,7 +81,7 @@ watch(progress, (p) => {
   if (p.paid > 0) mode.value = 'equal'
 }, { immediate: true })
 
-const totals = computed(() => order.value?.totals ?? { subtotal: 0, total: 0, tax: 0, paid: 0, tips: 0, balance: 0, draftTotal: 0 })
+const totals = computed(() => order.value?.totals ?? { subtotal: 0, total: 0, tax: 0, paid: 0, tips: 0, balance: 0, draftTotal: 0, comps: { count: 0, value: 0 } })
 const balance = computed(() => totals.value.balance)
 
 const seats = computed(() => bill.value?.seats ?? [])
@@ -190,9 +220,9 @@ function itemsOfSeat(s: number | null) {
       <p class="text-right"><span class="caps text-ink-muted">Saldo</span><br /><UiMoney :value="balance" class="text-2xl font-black" /></p>
     </header>
 
-    <UiBanner v-if="cashier.isReopened(order)" tone="info" icon="rotate-ccw" title="La mesera agregó platos y la cuenta se reabrió" description="Revisa el total nuevo antes de cobrar." compact />
+    <UiBanner v-if="cashier.isReopened(order)" tone="info" icon="rotate-ccw" title="La mesera agregó productos y la cuenta se reabrió" description="Revisa el total nuevo antes de cobrar." compact />
     <UiBanner v-if="!cashier.session.value" tone="danger" icon="lock" title="Sin turno abierto" description="Abre el turno para registrar cobros." compact />
-    <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay platos sin enviar a cocina" description="La mesera debe enviarlos antes de cobrar." compact />
+    <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay productos sin enviar" description="La mesera debe enviarlos antes de cobrar." compact />
 
     <UiTabs :model-value="mode" variant="segmented" label="Forma de cobro" :items="modes" block data-demo="charge-mode" @update:model-value="setMode" />
 
@@ -203,10 +233,13 @@ function itemsOfSeat(s: number | null) {
           <template v-if="mode === 'full'">
             <h3 class="caps mb-1 text-ink-muted">Detalle de la cuenta <span class="tabular">· {{ items.length }}</span></h3>
             <ul class="max-h-[min(24dvh,14rem)] divide-y divide-line overflow-y-auto overscroll-contain">
-              <li v-for="i in items" :key="i.id" class="flex justify-between gap-3 py-1.5 text-[15px]">
-                <span class="min-w-0"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
-                  <span v-if="i.modifiers.length" class="block truncate text-sm text-ink-muted">{{ i.modifiers.map((m) => m.name).join(', ') }}</span></span>
-                <UiMoney :value="i.lineTotal" />
+              <li v-for="i in items" :key="i.id" class="flex items-center justify-between gap-2 py-1 text-[15px]">
+                <span class="min-w-0 flex-1"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
+                  <span v-if="i.modifiers.length" class="block truncate text-sm text-ink-muted">{{ i.modifiers.map((m) => m.name).join(', ') }}</span>
+                  <SharedCompBadge v-if="i.comp" :reason="i.comp.reason" :by="i.comp.byName" class="mt-0.5" /></span>
+                <span v-if="i.comp" class="flex flex-col items-end leading-tight"><UiMoney :value="0" class="font-bold" /><UiMoney :value="i.comp.value" strike class="text-xs text-ink-muted" /></span>
+                <UiMoney v-else :value="i.lineTotal" />
+                <UiIconButton icon="gift" size="sm" :variant="i.comp ? 'primary' : 'ghost'" :label="i.comp ? `Cortesía: ${i.name}` : `Dar ${i.name} de cortesía`" :disabled="i.paidAmount > 0" @click="compItem = i" />
               </li>
             </ul>
           </template>
@@ -242,7 +275,7 @@ function itemsOfSeat(s: number | null) {
                   <Icon :name="picked.includes(i.id) ? 'lucide:square-check-big' : 'lucide:square'" class="size-5 shrink-0" :class="picked.includes(i.id) && 'text-action'" aria-hidden="true" />
                   <span class="min-w-0 flex-1"><span class="font-bold" data-money>{{ i.qty }}</span> {{ i.name }}
                     <span v-if="i.seat" class="ml-1 text-sm text-ink-muted">· Puesto {{ i.seat }}</span></span>
-                  <span v-if="pendingOf(i) > 0" class="font-bold"><UiMoney :value="pendingOf(i)" /></span><span v-else class="text-sm font-bold text-success-fg">Pagado</span>
+                  <span v-if="pendingOf(i) > 0" class="font-bold"><UiMoney :value="pendingOf(i)" /></span><span v-else-if="i.comp" class="text-sm font-bold text-ink-muted">Cortesía</span><span v-else class="text-sm font-bold text-success-fg">Pagado</span>
                 </button>
               </li>
             </ul>
@@ -262,6 +295,7 @@ function itemsOfSeat(s: number | null) {
 
         <UiCard padding="sm">
           <dl class="space-y-1 text-[15px]">
+            <div v-if="comps.count" class="flex justify-between gap-2"><dt class="inline-flex items-center gap-1.5 text-ink-muted"><Icon name="lucide:gift" class="size-4" aria-hidden="true" />Cortesías ({{ comps.count }}) <span class="text-xs">sin cobro ni INC</span></dt><dd class="text-ink-muted"><UiMoney :value="comps.value" strike /></dd></div>
             <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd><UiMoney :value="base" /></dd></div>
             <div v-for="t in taxRows" :key="t.key" class="flex justify-between gap-2"><dt class="text-ink-muted">{{ t.label }} <span class="text-xs">(incluido)</span></dt><dd><UiMoney :value="t.amount" /></dd></div>
             <div class="flex flex-wrap items-baseline justify-between gap-x-2 border-t border-line pt-2">
@@ -289,10 +323,14 @@ function itemsOfSeat(s: number | null) {
 
     <!-- Acción principal siempre a la vista -->
     <div class="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:-mx-0 md:rounded-card md:border">
-      <UiButton size="lg" block data-demo="charge" :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="charge">
+      <UiButton v-if="closable" size="lg" block data-demo="close-zero" :loading="busy" loading-text="Cerrando" :disabled="!cashier.session.value" icon="check-check" @click="closeZero">
+        Cerrar sin cobro · todo está pagado o en cortesía
+      </UiButton>
+      <UiButton v-else size="lg" block data-demo="charge" :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="charge">
         {{ !cashier.session.value ? 'Abre el turno para cobrar' : (blocker ?? `Cobrar ${formatMoney(toPay)}`) }}
       </UiButton>
       <p v-if="tip && !blocker" class="mt-1.5 text-center text-sm text-ink-muted">Incluye <UiMoney :value="tip" /> de propina voluntaria</p>
     </div>
+    <SharedCompSheet :item="compItem" :order-id="order.id" @update:item="compItem = $event" @done="onComped" />
   </div>
 </template>

@@ -1,12 +1,12 @@
 /**
  * Navegación de la app de mesera: mapa → mesa → carta como entradas reales del historial
- * (`?mesa=…` | `?llevar=…`, `&vista=carta`). El botón atrás del teléfono navega entre vistas en vez
+ * (`?mesa=…` | `?barra=…` | `?llevar=…`, `&vista=carta`). El botón atrás del teléfono navega entre vistas en vez
  * de sacar a la mesera de la app, y una recarga vuelve a la misma pantalla.
  *
  * Tocar una mesa libre lleva directo a la carta: la orden se crea al enviar (el comando de la cola
  * la abre con el mismo id; si otra mesera la abrió antes, el pedido se suma a esa orden).
  */
-import type { OpenOrderSummary, TableView } from '~~/shared/types/api'
+import type { OpenOrderSummary, TableView, TablesResponse } from '~~/shared/types/api'
 import type { MeseraState } from '~/composables/mesera/useMesera'
 import type { OutboxCommand } from '~/composables/mesera/useOutbox'
 
@@ -17,11 +17,14 @@ export interface Target {
   orderId: string
   /** La orden ya existe en el servidor */
   exists: boolean
-  channel: 'mesa' | 'llevar'
+  channel: 'mesa' | 'llevar' | 'barra'
+  /** Número de mesa, «Para llevar» o el nombre de la cuenta en barra */
   label: string
 }
 
-const OWN_KEYS = ['mesa', 'llevar', 'vista']
+export type BarTab = TablesResponse['tabs'][number]
+
+const OWN_KEYS = ['mesa', 'llevar', 'barra', 'vista']
 
 export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<OutboxCommand[]>) {
   const route = useRoute()
@@ -45,6 +48,7 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
     for (const [k, val] of Object.entries(route.query)) if (!OWN_KEYS.includes(k) && typeof val === 'string') q[k] = val
     if (v !== 'map' && t) {
       if (t.tableId) q.mesa = t.tableId
+      else if (t.channel === 'barra') q.barra = t.orderId
       else q.llevar = t.orderId
       if (v === 'menu') q.vista = 'carta'
     }
@@ -89,7 +93,8 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
   function applyQuery() {
     const mesa = typeof route.query.mesa === 'string' ? route.query.mesa : null
     const llevar = typeof route.query.llevar === 'string' ? route.query.llevar : null
-    const next: View = mesa || llevar ? (route.query.vista === 'carta' ? 'menu' : 'detail') : 'map'
+    const barra = typeof route.query.barra === 'string' ? route.query.barra : null
+    const next: View = mesa || llevar || barra ? (route.query.vista === 'carta' ? 'menu' : 'detail') : 'map'
     positions[next] = historyPos()
     if (next === 'map') {
       for (const k of ['detail', 'menu'] as View[]) delete positions[k]
@@ -105,6 +110,11 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
       const t = mesera.floorTables.value.find((x) => x.id === mesa)
       if (!t) return // las mesas aún no llegan: se reintenta al cargarlas
       setTableTarget(t)
+    } else if (barra && target.value?.orderId !== barra) {
+      const tab = mesera.tabs.value.find((x) => x.order.id === barra)
+      const queued = outboxCommands.value.find((c) => c.orderId === barra)
+      target.value = { tableId: null, orderId: barra, exists: !!tab, channel: 'barra', label: tab?.tabName ?? queued?.label ?? 'Barra' }
+      seat.value = ''
     } else if (llevar && target.value?.orderId !== llevar) {
       const known = mesera.takeaways.value.some((x) => x.id === llevar)
       target.value = { tableId: null, orderId: llevar, exists: known, channel: 'llevar', label: 'Para llevar' }
@@ -124,6 +134,17 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
     seat.value = ''
     navigate('detail')
   }
+  function selectTab(t: BarTab) {
+    target.value = { tableId: null, orderId: t.order.id, exists: true, channel: 'barra', label: t.tabName }
+    seat.value = ''
+    navigate('detail')
+  }
+  /** Cuenta nueva en barra a nombre del cliente: se abre al enviar el primer pedido */
+  function newTab(name: string) {
+    target.value = { tableId: null, orderId: uuidv7(), exists: false, channel: 'barra', label: name.trim() }
+    seat.value = ''
+    navigate('menu')
+  }
   function newTakeaway() {
     target.value = { tableId: null, orderId: uuidv7(), exists: false, channel: 'llevar', label: 'Para llevar' }
     seat.value = ''
@@ -132,6 +153,8 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
   function openOverdue(o: { orderId: string; tableId: string | null }) {
     const t = o.tableId ? mesera.floorTables.value.find((x) => x.id === o.tableId) : null
     if (t) return selectTable(t)
+    const tab = mesera.tabs.value.find((x) => x.order.id === o.orderId)
+    if (tab) return selectTab(tab)
     const k = mesera.takeaways.value.find((x) => x.id === o.orderId)
     if (k) selectTakeaway(k)
   }
@@ -149,7 +172,7 @@ export function useMeseraNavigation(mesera: MeseraState, outboxCommands: Ref<Out
 
   return {
     view, target, maxSeats, seat, replaceName, isNew,
-    navigate, setTableTarget, selectTable, selectTakeaway, newTakeaway, openOverdue, backToMap, backFromMenu
+    navigate, setTableTarget, selectTable, selectTakeaway, selectTab, newTab, newTakeaway, openOverdue, backToMap, backFromMenu
   }
 }
 

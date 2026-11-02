@@ -58,7 +58,7 @@ const level = (min: number, urgent: boolean) => (urgent ? urgencyFor(min * 60, p
       <section class="rounded-card border border-line bg-bg p-4" aria-label="Carga por mesera">
         <header class="mb-2">
           <h3 class="flex items-center gap-2 text-lg font-extrabold"><Icon name="lucide:users" class="size-5 text-ink-muted" aria-hidden="true" />Carga por mesera</h3>
-          <p class="text-sm text-ink-muted">Mesas a cargo y platos en cocina sin recoger</p>
+          <p class="text-sm text-ink-muted">Cuentas a cargo y productos sin recoger</p>
         </header>
         <table v-if="waiters.length" class="w-full text-left text-[15px]">
           <thead>
@@ -77,7 +77,7 @@ const level = (min: number, urgent: boolean) => (urgent ? urgencyFor(min * 60, p
           </tbody>
         </table>
         <p v-else class="flex items-center gap-2 border-t border-line pt-3 text-[15px] text-ink-muted">
-          <Icon name="lucide:armchair" class="size-5" aria-hidden="true" />No hay mesas abiertas ni platos en cocina.
+          <Icon name="lucide:armchair" class="size-5" aria-hidden="true" />No hay cuentas abiertas ni nada en preparación.
         </p>
       </section>
     </div>

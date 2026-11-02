@@ -4,7 +4,7 @@
  * El control de adentro toma id, aria-describedby y aria-invalid solo.
  *
  *   <UiField label="Nota para cocina" hint="Máx. 80 caracteres" :error="errors.note">
- *     <UiTextarea v-model="note" :maxlength="80" placeholder="Escribe algo para cocina…" />
+ *     <UiTextarea v-model="note" :maxlength="80" placeholder="Escribe algo para la barra o la cocina…" />
  *   </UiField>
  */
 const props = defineProps<{ label: string; hint?: string; error?: string | null; required?: boolean; hideLabel?: boolean }>()

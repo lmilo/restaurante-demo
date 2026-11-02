@@ -96,7 +96,7 @@ async function submit() {
   <UiSheet
     v-model:open="open"
     :title="item ? `Anular ${item.qty} ${item.name}` : 'Anular'"
-    :description="needsApproval ? 'Ya se sirvió: la anulación la aprueba caja o admin con su PIN.' : 'El plato sale de la pantalla de cocina. Queda registrado con tu nombre.'"
+    :description="needsApproval ? 'Ya se sirvió: la anulación la aprueba caja o admin con su PIN.' : 'Sale de la pantalla de barra o cocina. Queda registrado con tu nombre.'"
   >
     <div class="flex flex-col gap-4 pb-2">
       <div class="flex flex-wrap gap-2">
@@ -121,7 +121,7 @@ async function submit() {
     </div>
     <template #footer>
       <UiButton block size="lg" variant="danger" icon="circle-x" :loading="sending" loading-text="Anulando…" :disabled="!!blocker || !approvalReady" @click="submit">
-        {{ blocker ?? (needsApproval ? 'Aprobar y anular' : 'Anular plato') }}
+        {{ blocker ?? (needsApproval ? 'Aprobar y anular' : 'Anular') }}
       </UiButton>
     </template>
   </UiSheet>
