@@ -142,25 +142,70 @@ Igual que `/api/stream` pero fijo en el canal `menu` y con `?after=<seq>` para r
 
 ## 2. Autenticación
 
-### `GET /api/auth/staff[?tenant=demo]` · Público
+### Dispositivos autorizados (desde 2026-11)
 
-Nombres y roles para el teclado de PIN.
+Solo un aparato autorizado ve el personal y puede iniciar sesión. El aparato se autoriza **una vez** con un código de 6 dígitos de un solo uso (vence a los 10 min) y recibe la cookie **`device`** (httpOnly, `SameSite=Lax`, `Secure` en producción, 1 año) con un token aleatorio de 32 bytes; en BD solo van los sha256 del token y del código (`devices`, `device_enroll_codes`, migración 0007, RLS forzado). Un aparato no se borra: se revoca.
+
+- **Primer arranque** (nadie autorizado): `pnpm device:code [--name "Portátil caja"] [--base http://IP:3210] [--json]` crea un código con acceso local a la BD e imprime el código y la URL `/autorizar?code=…`.
+- **Después**: un admin, desde un aparato ya autorizado, en Admin › Dispositivos › «Autorizar nuevo» (QR + código).
+- **Sesión ligada al aparato**: la sesión guarda `d` (devices.id) y `sid`, y `devices.session_id` es la única sesión viva del aparato (un navegador = una cookie de sesión). Cada petición autenticada comprueba, en una sola consulta junto con `users.session_version`, que el aparato no esté revocado, que llegue su cookie `device` y que `sid` siga siendo `devices.session_id`. Revocado: `401 device_revoked`; cookie copiada a otro navegador, logout o login de otra persona en el aparato: `401 session_revoked`. En ambos casos el servidor borra la cookie de sesión. Las sesiones de antes de esta versión (sin `d`/`sid`) quedan revocadas.
+- **Por qué `sid` en el aparato y no subir `users.session_version` en el logout**: subir la versión cerraría la sesión de esa persona en todos sus aparatos, revocaría los marcos de `/demo` del admin y el reinicio de demo la devuelve a 1 (reviviría copias viejas). El `sid` por aparato invalida exactamente la cookie que salió y no crece una tabla por cada login.
+- `last_seen_at` se escribe como mucho cada 5 min (en `staff`, `login` y en peticiones autenticadas).
+- El **reinicio de demo no toca** `devices` ni `device_enroll_codes` (y `created_by` no tiene FK, así que el `delete from users` del reinicio no choca): el presentador sigue autorizado y con sesión.
+- Los **marcos de `/demo`** no necesitan cookie `device`: el token del marco lo emite un admin ya autenticado en un aparato autorizado; lo acotan su vida de 2 h y la época de demo. Desde un marco, `POST /api/auth/device` responde `403 demo_frame_session`.
+
+### `POST /api/auth/device` · Público (frenado por IP)
+
+Body: `{ "code": "123456", "name"?: "Tablet de la barra" (≤ 60), "tenant"?: "demo" }`. Canjea el código, crea el aparato y pone la cookie `device`. `name` reemplaza al que puso el admin al pedir el código. Si el navegador ya tenía una cookie `device` vigente del tenant, ese aparato queda revocado (reautorizar no duplica). Cierra la sesión que hubiera en ese navegador.
 
 ```json
-{ "users": [ { "id": "08c73ffa-…", "name": "Andrea (admin)", "role": "admin" }, … ] }
+{ "device": { "id": "6bc53631-…", "name": "Tablet de la barra" } }
 ```
 
-### `POST /api/auth/login` · Público
+Errores (`data.attemptsLeft` antes del freno): `400 enroll_code_invalid` «Ese código no existe…», `400 enroll_code_used` «Ese código ya se usó…», `400 enroll_code_expired` «Ese código venció (dura 10 minutos)…», `400 validation_error` (no son 6 dígitos), `429 too_many_attempts` (`data.retryAfterSeconds`, `data.scope: "enroll"`). Freno: 10 fallos por IP, luego 1, 2, 4… min (tope 60, caduca en 1 h).
 
-Body: `{ "pin": "3333", "userId": uuid, "tenant"?: "demo" }`. **`userId` es obligatorio** (desde 2026-11): el PIN se compara solo contra la persona elegida en el teclado, nunca se busca entre todos. Sin `userId`: `400 validation_error`. Los PIN ya no tienen que ser únicos. Sin `tenant` usa `DEFAULT_TENANT_SLUG`.
+### `GET /api/auth/staff[?tenant=demo]` · Dispositivo autorizado
+
+Nombres y roles para el teclado de PIN, y el nombre del aparato. Sin cookie `device` válida (falta, inventada, revocada o de otro tenant): **`403 device_not_enrolled`** y no se revela la lista.
+
+```json
+{ "device": { "name": "Tablet de la barra" }, "users": [ { "id": "08c73ffa-…", "name": "Andrea (admin)", "role": "admin" }, … ] }
+```
+
+### `POST /api/auth/login` · Dispositivo autorizado
+
+Body: `{ "pin": "3333", "userId": uuid, "tenant"?: "demo" }`. **`userId` es obligatorio**: el PIN se compara solo contra la persona elegida en el teclado. Sin `userId`: `400 validation_error` (se valida antes que el aparato). Sin aparato: `403 device_not_enrolled`. Sin `tenant` usa `DEFAULT_TENANT_SLUG`.
 
 ```json
 { "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" } }
 ```
 
-Errores: `401 invalid_pin` (`data.attemptsLeft`: intentos antes del bloqueo; 0 = acaba de bloquearse), `429 too_many_attempts` (`data.retryAfterSeconds`), `404 tenant_not_found`. Un `userId` inexistente o inactivo responde igual que un PIN errado.
+Errores: `401 invalid_pin` (`data.attemptsLeft`: intentos antes del bloqueo; 0 = acaba de bloquearse), `429 too_many_attempts` (`data.retryAfterSeconds`, `data.scope`: `"user_device"` = esa persona en este aparato, el admin la puede desbloquear; `"ip"` = toda la red), `403 device_not_enrolled`, `404 tenant_not_found`. Un `userId` inexistente o inactivo responde igual que un PIN errado.
 
-Freno (persistido en Postgres, compartido entre instancias): por usuario, 5 fallos y luego cada fallo bloquea 1, 2, 4… minutos (tope 60; el contador caduca a las 24 h sin fallos); por IP, 30 fallos con la misma escalera (caduca en 1 h). Un acierto limpia ambos. La IP es la del socket; detrás de un proxy se configura `NUXT_TRUSTED_PROXY_HOPS` (1 en Render) y se toma esa posición desde el final de `X-Forwarded-For`, nunca el primer valor.
+Freno (en Postgres, compartido entre instancias):
+- **Por persona y aparato** (`user:<id>:dev:<deviceId>`): 5 fallos libres, luego 30 s, 1 min, 2 min, 4 min, tope 5 min; caduca a las 24 h sin fallos. Un acierto de esa persona en ese aparato lo limpia. Nadie bloquea a una mesera desde otro aparato, y un error de dedo de un compañero no la deja fuera mucho rato.
+- **Por IP**: 30 fallos, luego 1, 2, 4… min (tope 60; caduca en 1 h). Sin cambios.
+- Las aprobaciones de supervisor (anulaciones) siguen con la llave `user:<id>` y la escalera corta.
+- La IP es la del socket; detrás de un proxy se configura `NUXT_TRUSTED_PROXY_HOPS` (1 en Render) y se toma esa posición desde el final de `X-Forwarded-For`, nunca el primer valor.
+
+UI del login: con `scope: "user_device"` muestra «Demasiados intentos para Camila en este dispositivo. Espera 1 min o pide al admin que lo desbloquee.» y el nombre elegido va grande sobre el teclado.
+
+### `POST /api/auth/logout` · Público → `{ "ok": true }`
+
+Borra la cookie **y** suelta `devices.session_id` si sigue siendo esta sesión: una copia de la cookie deja de servir (`401 session_revoked`). Un logout con un `sid` viejo no cierra la sesión vigente del aparato. Desde un marco: `403 demo_frame_session`.
+
+### Admin › Dispositivos · Rol: admin
+
+| Método y ruta | Body | Respuesta |
+|---|---|---|
+| `GET /api/admin/devices` | — | `[{id, name, createdAt, lastSeenAt, revokedAt, createdBy: {id, name} \| null, current}]`. `current` = el aparato de esta sesión. Orden: vigentes primero, por último uso. `createdBy: null` = creado con `pnpm device:code`. Nunca expone el token ni el hash |
+| `PATCH /api/admin/devices/:id` | `{name}` (1–60) | `{id, name}` |
+| `POST /api/admin/devices/:id/revoke` | — | `{id, name, revokedAt}`. Su sesión cae en la siguiente petición (`401 device_revoked`). Idempotente. `409 cannot_revoke_current` si es el aparato que estás usando |
+| `POST /api/admin/devices/enroll-codes` | `{name}` (1–60) | `{id, code: "123456", url: "/autorizar?code=123456", expiresAt}`. La UI arma el QR con `location.origin + url` |
+| `GET /api/admin/devices/enroll-codes/:id` | — | `{id, status: "pending" \| "used" \| "expired", expiresAt, device: {id, name} \| null}`. Para cerrar el QR cuando el aparato se autoriza (polling cada 2 s) |
+| `POST /api/admin/users/:id/unlock` | — | `{ok: true, cleared: n}`. Limpia el freno de PIN de esa persona en todos los aparatos (no toca el de IP) |
+
+Páginas: `/login` (sin aparato: «Este dispositivo no está autorizado» + campo de código y nombre opcional), `/autorizar?code=…` (destino del QR: autoriza al cargar, quita el código de la URL y lleva al login), `/admin/dispositivos`.
 
 ### `GET /api/public/brand[?tenant=demo]` · Público
 
@@ -169,8 +214,6 @@ Marca del tenant para pintar el login antes de tener sesión (y para `useTenantB
 ```json
 { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } } }
 ```
-
-### `POST /api/auth/logout` · Público → `{ "ok": true }`
 
 ### `GET /api/auth/me` · Rol: staff
 

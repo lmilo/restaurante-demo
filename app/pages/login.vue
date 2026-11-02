@@ -8,8 +8,27 @@ const route = useRoute()
 const session = useSession()
 const { api } = useApi()
 
-const { data: staff, status: staffStatus } = await useAsyncData('login-staff', () => api('/api/auth/staff', { toast: false }))
-const users = computed(() => staff.value?.users ?? [])
+/**
+ * La lista del personal solo llega a un dispositivo autorizado (cookie `device`). Sin él,
+ * la API responde 403 device_not_enrolled y aquí se muestra la pantalla para autorizarlo.
+ */
+const { data: access, status: staffStatus, refresh: refreshAccess } = await useAsyncData('login-staff', async () => {
+  try {
+    const r = await api('/api/auth/staff', { toast: false })
+    return { enrolled: true as const, device: r.device, users: r.users }
+  } catch (e) {
+    const err = toApiError(e)
+    if (err.code === 'device_not_enrolled') return { enrolled: false as const, device: null, users: [] }
+    throw err
+  }
+})
+const enrolled = computed(() => access.value?.enrolled !== false)
+const users = computed(() => access.value?.users ?? [])
+const deviceName = computed(() => access.value?.device?.name ?? null)
+
+async function onEnrolled() {
+  await refreshAccess()
+}
 
 const PIN_LENGTH = 4
 const selected = ref<StaffMember | null>(null)
@@ -17,6 +36,8 @@ const pin = ref('')
 const error = ref<string | null>(null)
 const submitting = ref(false)
 const lockedUntil = ref<number | null>(null)
+/** Quién quedó frenado y por qué llave: por persona en este aparato (el admin lo desbloquea) o por red */
+const lockInfo = ref<{ scope: string; name: string; userId: string | null } | null>(null)
 const now = useNow()
 
 const lockLeft = computed(() => (lockedUntil.value ? Math.max(0, Math.ceil((lockedUntil.value - now.value) / 1000)) : 0))
@@ -24,24 +45,35 @@ const locked = computed(() => lockLeft.value > 0)
 watch(locked, (isLocked, was) => {
   if (was && !isLocked) {
     lockedUntil.value = null
+    lockInfo.value = null
     error.value = null
   }
 })
+
+const lockMessage = computed(() => {
+  if (!locked.value || !lockInfo.value) return error.value
+  const wait = waitLabel(lockLeft.value)
+  return lockInfo.value.scope === 'ip'
+    ? `Demasiados intentos desde esta red. Espera ${wait} para volver a intentar.`
+    : `Demasiados intentos para ${lockInfo.value.name} en este dispositivo. Espera ${wait} o pide al admin que lo desbloquee.`
+})
+
+function lock(seconds: number, scope: string) {
+  lockedUntil.value = Date.now() + seconds * 1000
+  lockInfo.value = { scope, name: selected.value ? displayName(selected.value.name) : '', userId: selected.value?.id ?? null }
+}
 
 /** "Andrea (admin)" → "Andrea": el rol ya va en su propia línea */
 function displayName(name: string) {
   return name.replace(/\s*\([^)]*\)\s*$/, '')
 }
-function initials(name: string) {
-  return displayName(name)
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
-}
 
 function choose(user: StaffMember) {
+  // El freno es por persona en este aparato: otra persona no hereda la espera
+  if (lockInfo.value?.scope === 'user_device' && lockInfo.value.userId !== user.id) {
+    lockedUntil.value = null
+    lockInfo.value = null
+  }
   selected.value = user
   pin.value = ''
   error.value = null
@@ -69,19 +101,24 @@ async function submit() {
   } catch (e) {
     const err = toApiError(e)
     pin.value = ''
-    if (err.code === 'invalid_pin') {
+    if (err.code === 'device_not_enrolled' || err.code === 'device_revoked') {
+      // Revocaron el aparato mientras estaba en el teclado: vuelve a la pantalla de autorizar
+      selected.value = null
+      await refreshAccess()
+    } else if (err.code === 'invalid_pin') {
       const left = Number(err.data.attemptsLeft ?? NaN)
       if (left === 0) {
-        lockedUntil.value = Date.now() + 60_000
-        error.value = 'Ese PIN no es. Por seguridad, espera un minuto para volver a intentar.'
+        // El primer bloqueo por persona y aparato dura 30 s (docs/API.md §2)
+        lock(30, 'user_device')
+        error.value = 'Ese PIN no es.'
       } else if (left > 0) {
         error.value = `Ese PIN no es. Te ${left === 1 ? 'queda 1 intento' : `quedan ${left} intentos`}.`
       } else {
         error.value = 'Ese PIN no es. Inténtalo otra vez.'
       }
     } else if (err.code === 'too_many_attempts') {
-      lockedUntil.value = Date.now() + Number(err.data.retryAfterSeconds ?? 60) * 1000
-      error.value = 'Demasiados intentos seguidos. Espera para volver a intentar.'
+      lock(Number(err.data.retryAfterSeconds ?? 60), String(err.data.scope ?? 'user_device'))
+      error.value = 'Demasiados intentos seguidos.'
     } else {
       error.value = err.message
     }
@@ -123,7 +160,14 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
 
 <template>
   <div class="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-8">
-    <div class="w-full max-w-[400px] md:max-w-[920px]">
+    <div v-if="!enrolled" class="w-full max-w-[460px]">
+      <header class="mb-6 flex justify-center">
+        <UiBrandLogo class="h-11 md:h-12" />
+      </header>
+      <AuthDeviceEnroll @enrolled="onEnrolled" />
+    </div>
+
+    <div v-else class="w-full max-w-[400px] md:max-w-[920px]">
       <header class="mb-6 flex flex-col items-center gap-3 text-center md:mb-8">
         <UiBrandLogo class="h-11 md:h-12" />
         <p class="text-[15px] font-semibold text-ink-muted">Elige tu nombre y escribe tu PIN de 4 dígitos</p>
@@ -173,7 +217,7 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
                     selected?.id === u.id ? 'bg-action text-on-action' : 'bg-surface-2 text-ink'
                   ]"
                   aria-hidden="true"
-                >{{ initials(u.name) }}</span>
+                >{{ initialsOf(u.name) }}</span>
                 <span class="min-w-0">
                   <span class="block truncate text-[17px] font-bold leading-tight">{{ displayName(u.name) }}</span>
                   <span class="block text-sm font-semibold text-ink-muted">{{ ROLE_LABEL[u.role] }}</span>
@@ -186,12 +230,16 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
         <!-- Paso 2: PIN -->
         <section :class="['flex flex-col p-4 md:justify-center md:p-8', !selected && 'hidden md:flex']" aria-labelledby="pin-title">
           <template v-if="selected">
-            <div class="mb-5 flex items-center justify-between gap-3 md:justify-center md:text-center">
-              <div class="min-w-0">
-                <p class="text-sm font-semibold text-ink-muted">{{ ROLE_LABEL[selected.role] }}</p>
-                <h2 id="pin-title" class="truncate text-2xl font-extrabold">Hola, {{ displayName(selected.name) }}</h2>
+            <!-- El nombre elegido, grande: quien teclea ve de un vistazo si tocó a la persona correcta -->
+            <div class="mb-5 flex flex-col gap-3">
+              <UiButton variant="ghost" icon="chevron-left" class="self-start md:hidden" @click="changeUser">Cambiar persona</UiButton>
+              <div class="flex items-center gap-4 rounded-control border-[1.5px] border-action bg-[var(--talavera-50)] p-3 pr-4 dark:bg-surface-2 md:justify-center">
+                <span class="inline-flex size-14 shrink-0 items-center justify-center rounded-pill bg-action text-xl font-black text-on-action" aria-hidden="true">{{ initialsOf(selected.name) }}</span>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-ink-muted">{{ ROLE_LABEL[selected.role] }} · escribe tu PIN</p>
+                  <h2 id="pin-title" class="selected-name truncate font-extrabold leading-none" data-demo="pin-nombre">{{ displayName(selected.name) }}</h2>
+                </div>
               </div>
-              <UiButton variant="ghost" icon="chevron-left" class="md:hidden" @click="changeUser">Cambiar</UiButton>
             </div>
 
             <div class="flex flex-col items-center gap-3">
@@ -209,9 +257,9 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
               <p class="sr-only" aria-live="polite">{{ pin.length }} de {{ PIN_LENGTH }} dígitos</p>
               <div class="flex min-h-12 items-center justify-center text-center" role="alert">
                 <p v-if="submitting" class="inline-flex items-center gap-2 font-bold text-ink-muted"><UiSpinner /> Entrando…</p>
-                <p v-else-if="locked" class="inline-flex items-center gap-2 text-[15px] font-bold text-danger-fg">
-                  <Icon name="lucide:lock" class="size-5 shrink-0" aria-hidden="true" />
-                  <span>{{ error }} <span class="tabular whitespace-nowrap">({{ lockLabel }})</span></span>
+                <p v-else-if="locked" class="inline-flex max-w-[36ch] items-start gap-2 text-[15px] font-bold text-danger-fg">
+                  <Icon name="lucide:lock" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                  <span>{{ lockMessage }}<span v-if="!lockInfo" class="tabular whitespace-nowrap"> ({{ lockLabel }})</span></span>
                 </p>
                 <p v-else-if="error" class="inline-flex items-start gap-2 text-[15px] font-bold text-danger-fg">
                   <Icon name="lucide:circle-alert" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
@@ -250,11 +298,18 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
       </div>
 
       <p class="mt-6 text-center text-sm text-ink-muted">¿Olvidaste tu PIN? Pídele al administrador que te asigne uno nuevo.</p>
+      <p v-if="deviceName" class="mt-2 flex items-center justify-center gap-1.5 text-sm text-ink-muted">
+        <Icon name="lucide:monitor-smartphone" class="size-4" aria-hidden="true" />
+        Dispositivo autorizado: <span class="font-bold text-ink">{{ deviceName }}</span>
+      </p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.selected-name {
+  font-size: clamp(28px, 7vw, 36px);
+}
 .pin-key {
   display: inline-flex;
   align-items: center;

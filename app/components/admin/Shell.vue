@@ -7,6 +7,7 @@ const sections = [
   { to: '/admin/modificadores', label: 'Modificadores', icon: 'list-checks' },
   { to: '/admin/mesas', label: 'Mesas y QR', icon: 'qr-code' },
   { to: '/admin/usuarios', label: 'Usuarios', icon: 'users' },
+  { to: '/admin/dispositivos', label: 'Dispositivos', icon: 'monitor-smartphone' },
   { to: '/admin/marca', label: 'Marca', icon: 'palette' },
   { to: '/admin/ajustes', label: 'Ajustes', icon: 'settings' }
 ]

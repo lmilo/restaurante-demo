@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
-import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../db/client'
 import { deviceEnrollCodes, devices, users } from '../db/schema'
 import { withTenant, type TenantCtx } from '../db/tenant'
@@ -176,7 +176,7 @@ export async function listDevices(tx: Tx, currentDeviceId?: string | null) {
     })
     .from(devices)
     .leftJoin(users, eq(users.id, devices.createdBy))
-    .orderBy(sql`${devices.revokedAt} is not null`, asc(devices.name), desc(devices.createdAt))
+    .orderBy(sql`${devices.revokedAt} is not null`, sql`${devices.lastSeenAt} desc nulls last`, desc(devices.createdAt))
   return rows.map(({ createdById, createdByName, ...d }) => ({
     ...d,
     createdBy: createdById ? { id: createdById, name: createdByName ?? null } : null,
@@ -188,6 +188,16 @@ export async function renameDevice(tx: Tx, id: string, name: string) {
   const [row] = await tx.update(devices).set({ name }).where(eq(devices.id, id)).returning({ id: devices.id, name: devices.name })
   if (!row) throw notFound('Dispositivo')
   return row
+}
+
+/** Revoca por token (scripts de capturas: cada corrida suelta el aparato que autorizó) */
+export async function revokeDeviceByToken(tx: Tx, token: string) {
+  const rows = await tx
+    .update(devices)
+    .set({ revokedAt: new Date(), sessionId: null })
+    .where(and(eq(devices.tokenHash, sha256(token)), isNull(devices.revokedAt)))
+    .returning({ id: devices.id })
+  return rows.length
 }
 
 /** Revoca el aparato y su sesión viva. No deja revocar el propio: el admin quedaría fuera */

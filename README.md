@@ -32,7 +32,7 @@ pnpm db:seed             # datos de ejemplo limpios
 pnpm dev                 # http://localhost:3210
 ```
 
-1. Abre **http://localhost:3210/demo** en Chrome, entra con el PIN de admin **1111** y espera a que carguen los marcos (la primera vez, en `pnpm dev`, tarda unos 10 s).
+1. Abre **http://localhost:3210/demo** en Chrome, entra con el PIN de admin **1111** y espera a que carguen los marcos (la primera vez, en `pnpm dev`, tarda unos 10 s). Si el login dice «Este dispositivo no está autorizado», corre `pnpm device:code` y escribe el código (pasa una sola vez por navegador: reiniciar la demo o correr `pnpm db:seed` no borra los dispositivos autorizados).
 2. Pantalla de 1920×1080 ideal; funciona desde 1366×768. `F` o «Pantalla completa» para el proyector.
 3. Sigue el guion con **Siguiente paso** (o `→`). La franja de arriba dice qué hacer y el marco resaltado dice dónde. Hazlo a mano en el marco o toca **Hacerlo por mí**. **Automático** (`A`) corre todo solo con pausas, para presentar sin manos.
 
@@ -51,7 +51,7 @@ pnpm dev                 # http://localhost:3210
 - **Enfocar un rol**: `1` mesera, `2` cocina, `3` cliente, `4` caja, `5` dashboard (ocupa el 70 % de la pantalla); `Esc` vuelve a los tres marcos. También desde «Pantalla completa». Las pestañas de abajo cambian el marco central (Cocina, Caja, Dashboard, Admin).
 - **Reiniciar**: botón «Reiniciar demo» (confirma y restaura los datos en ~3 s; los marcos se recargan solos). Desde la terminal: `pnpm db:seed`.
 - Cada marco usa la sesión de su rol (mesera Camila, cocina Ramiro, caja Julián) sin cerrar la tuya: ver `docs/API.md` §11. Esto solo existe con `NUXT_DEMO_MODE=true` (runtime; `setup-env.mjs` lo enciende en local).
-- Para mostrar un rol suelto en otro dispositivo, entra a `/login` con su PIN (tabla de abajo).
+- Para mostrar un rol suelto en otro dispositivo (tablet, celular), autorízalo primero en Admin › Dispositivos › «Autorizar nuevo»: escanea el QR con el aparato y entra con su PIN (tabla de abajo). Para mostrar la seguridad: revoca ese aparato desde Admin y su sesión cae en la siguiente acción.
 
 ## Puertos
 
@@ -74,7 +74,10 @@ docker compose up -d            # Postgres 16 en :5442 (crea el rol de la app y 
 pnpm db:migrate                 # migraciones con el rol dueño (incluye RLS)
 pnpm db:seed                    # carta, mesas, usuarios y 30 días de historial (idempotente)
 pnpm dev                        # http://localhost:3210
+pnpm device:code                # código de 6 dígitos para autorizar el primer dispositivo
 ```
+
+**Primer dispositivo.** Solo un aparato autorizado ve el equipo y pide PIN. La primera vez nadie lo está: `pnpm device:code` (con acceso local a la base) imprime un código de un solo uso, válido 10 minutos, y la URL `http://localhost:3210/autorizar?code=…`. Ábrela en ese navegador (o escribe el código en `/login`) y entra con el PIN de admin. Desde ahí, los demás aparatos se autorizan en **Admin › Dispositivos › Autorizar nuevo** (QR + código). Para otro aparato de la red: `pnpm device:code --name "Tablet barra" --base http://<IP>:3210`. Detalle en `docs/API.md` §2.
 
 Para apagar: `Ctrl+C` en `pnpm dev` y `docker compose stop`.
 
@@ -82,7 +85,7 @@ Para apagar: `Ctrl+C` en `pnpm dev` y `docker compose stop`.
 
 ## Usuarios de demostración
 
-Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…", "userId": "…"}` (el `userId` sale de `GET /api/auth/staff`).
+Datos ficticios. Login en `/login` desde un dispositivo autorizado, o por la API: `POST /api/auth/device {"code"}` (cookie `device`) y luego `POST /api/auth/login {"pin": "…", "userId": "…"}` (el `userId` sale de `GET /api/auth/staff`, que exige la cookie `device`).
 
 | Usuario | Rol | PIN |
 |---|---|---|
@@ -92,7 +95,7 @@ Datos ficticios. Login en `/login` o con `POST /api/auth/login {"pin": "…", "u
 | Sofía | mesero | `4444` |
 | Ramiro (cocina) | cocina | `5555` |
 
-La sesión dura 12 h (un turno) y se revoca al desactivar al usuario o cambiarle rol o PIN. Cinco PIN errados bloquean a esa persona 1 minuto, y cada fallo siguiente dobla el bloqueo (tope 60 min); el freno vive en Postgres.
+La sesión dura 12 h (un turno), vive atada a su dispositivo y se revoca al desactivar al usuario, cambiarle rol o PIN, cerrar sesión (una copia de la cookie deja de servir) o revocar el dispositivo. Cinco PIN errados de una persona en un dispositivo la frenan ahí 30 s, y cada fallo siguiente dobla la espera (tope 5 min); en otro dispositivo sigue entrando, y el admin la desbloquea en Admin › Usuarios. Por IP el tope es de 30 fallos. El freno vive en Postgres.
 
 ## Datos sembrados
 

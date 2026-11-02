@@ -29,6 +29,15 @@ async function deactivate() {
     confirm.busy = false
   }
 }
+// Freno de PIN por persona y dispositivo: el admin lo limpia en todos los aparatos de una vez
+async function unlock(u: AdminUser) {
+  try {
+    await send('POST', `/api/admin/users/${u.id}/unlock`)
+    toast.success(`Listo: ${u.name} ya puede volver a intentar su PIN en todos los dispositivos.`)
+  } catch (e) {
+    toast.error(toApiError(e).message)
+  }
+}
 async function activate(u: AdminUser) {
   try {
     await send('PATCH', `/api/admin/users/${u.id}`, { active: true })
@@ -60,6 +69,7 @@ async function activate(u: AdminUser) {
               <td class="px-3 py-2"><UiStatusBadge :status="u.active ? 'ok' : 'neutral'" :label="u.active ? 'Activo' : 'Desactivado'" size="sm" /></td>
               <td class="whitespace-nowrap px-4 py-2 text-right">
                 <UiIconButton icon="pencil" :label="`Editar a ${u.name}`" variant="ghost" @click="edit(u)" />
+                <UiIconButton v-if="u.active" icon="lock-open" :label="`Desbloquear el PIN de ${u.name}`" variant="ghost" @click="unlock(u)" />
                 <UiIconButton v-if="u.active" icon="user-x" :label="`Desactivar a ${u.name}`" variant="ghost" :disabled="u.id === session.user.value?.id" @click="Object.assign(confirm, { open: true, user: u, busy: false })" />
                 <UiIconButton v-else icon="user-check" :label="`Activar a ${u.name}`" variant="ghost" @click="activate(u)" />
               </td>
