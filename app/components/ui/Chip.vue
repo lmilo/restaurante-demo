@@ -30,7 +30,7 @@ function toggle() {
 const classes = computed(() => {
   if (props.variant === 'category') {
     return pressed.value
-      ? 'bg-[var(--barro-900)] text-[var(--crema-100)] border-[var(--barro-900)] dark:bg-ink dark:text-bg dark:border-ink'
+      ? 'bg-[var(--tinta)] text-[var(--arena-100)] border-[var(--tinta)] dark:bg-ink dark:text-bg dark:border-ink'
       : 'bg-transparent text-ink border-line-strong hover:bg-surface-2'
   }
   if (props.tone === 'danger') {

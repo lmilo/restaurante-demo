@@ -10,10 +10,12 @@ export interface BrandColors {
   accent?: string | null
 }
 
-const INK = '#2B1D14'
+const INK = '#1C1F20'
 const WHITE = '#FFFFFF'
 /** Superficie oscura del personal: los colores de marca se aclaran hasta leerse sobre ella */
-const DARK_SURFACE = '#1E1B18'
+const DARK_SURFACE = '#17201A'
+/** Superficie de la carta (arena-50): ahí el color principal se lee como texto */
+const CARTA_SURFACE = '#FFFBF4'
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 function channel(c: number): number {
@@ -55,7 +57,7 @@ export function lightenUntil(hex: string, bg = DARK_SURFACE, min = 4.5): string 
 }
 
 /** Oscurece hacia negro hasta llegar a `min` sobre `bg`. Sirve de sugerencia en el admin de marca */
-export function darkenUntil(hex: string, bg = '#FFFDF8', min = 4.5): string {
+export function darkenUntil(hex: string, bg = CARTA_SURFACE, min = 4.5): string {
   for (let t = 0; t <= 1; t += 0.05) {
     const c = mix(hex, '#000000', t)
     if (contrast(c, bg) >= min) return c
@@ -63,10 +65,10 @@ export function darkenUntil(hex: string, bg = '#FFFDF8', min = 4.5): string {
   return '#000000'
 }
 
-/** Reglas del admin al guardar: principal legible como texto sobre crema, secundario como acción sobre blanco */
+/** Reglas del admin al guardar: principal legible como texto sobre la arena de la carta, secundario como acción sobre blanco */
 export function brandIssues(colors: BrandColors): string[] {
   const issues: string[] = []
-  if (colors.primary && HEX.test(colors.primary) && contrast(colors.primary, '#FFFDF8') < 4.5) issues.push('primary')
+  if (colors.primary && HEX.test(colors.primary) && contrast(colors.primary, CARTA_SURFACE) < 4.5) issues.push('primary')
   if (colors.secondary && HEX.test(colors.secondary) && contrast(colors.secondary, WHITE) < 4.5) issues.push('secondary')
   return issues
 }

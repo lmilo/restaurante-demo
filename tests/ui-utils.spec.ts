@@ -17,19 +17,22 @@ describe('utilidades de UI compartidas', () => {
   })
 
   it('contraste y texto sobre la marca (TOKENS.md)', () => {
-    expect(contrast('#1F4E8C', '#FFFFFF')).toBeCloseTo(8.31, 1)
-    expect(contrast('#A8431F', '#FFFDF8')).toBeCloseTo(5.92, 1)
-    expect(onColor('#A8431F')).toBe('#FFFFFF')
-    expect(onColor('#F2B233')).toBe('#2B1D14')
-    expect(contrast(lightenUntil('#A8431F'), '#1E1B18')).toBeGreaterThanOrEqual(4.5)
+    // Pares de _branding/TOKENS.md §Contraste
+    expect(contrast('#1F6E8C', '#FFFFFF')).toBeCloseTo(5.73, 1)
+    expect(contrast('#1E4A2A', '#FBF4E8')).toBeCloseTo(9.29, 1)
+    expect(contrast('#FFFFFF', '#E89219')).toBeLessThan(3)
+    expect(onColor('#1E4A2A')).toBe('#FFFFFF')
+    expect(onColor('#F7CA50')).toBe('#1C1F20')
+    expect(contrast(lightenUntil('#1E4A2A'), '#17201A')).toBeGreaterThanOrEqual(4.5)
   })
 
   it('la marca solo escribe variables --tenant-* y valida AA', () => {
-    const vars = brandVars({ primary: '#A8431F', secondary: '#1F4E8C' })
+    const vars = brandVars({ primary: '#1E4A2A', secondary: '#1F6E8C' })
     expect(Object.keys(vars).every((k) => k.startsWith('--tenant-'))).toBe(true)
     expect(vars['--tenant-on-brand']).toBe('#FFFFFF')
     expect(brandVars({ primary: 'rojo' })).toEqual({})
-    expect(brandIssues({ primary: '#F2B233', secondary: '#1F4E8C' })).toEqual(['primary'])
+    // Verde comal como texto sobre arena falla (2,39): el admin lo rechaza
+    expect(brandIssues({ primary: '#7BAF3F', secondary: '#1F6E8C' })).toEqual(['primary'])
   })
 
   it('cronómetro y urgencia con la misma regla que el servidor', () => {

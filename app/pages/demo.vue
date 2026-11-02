@@ -314,9 +314,9 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
   --stage-line: #4d463f;
   --stage-ink: #f5f0e8;
   --stage-muted: #c4bbaf;
-  --stage-accent: var(--maiz-500);
-  --stage-accent-hover: var(--maiz-300);
-  --stage-on-accent: var(--piedra-900);
+  --stage-accent: var(--pola-500);
+  --stage-accent-hover: var(--pola-300);
+  --stage-on-accent: var(--tinta);
   --bezel: #0e0c0b;
   position: fixed;
   inset: 0;
@@ -392,7 +392,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
 .demo-label.is-active { color: var(--stage-accent); }
 .demo-device { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--bezel); box-shadow: 0 30px 60px rgb(0 0 0 / .45), inset 0 0 0 2px #2b2724; }
 .is-desk .demo-device { box-shadow: 0 24px 50px rgb(0 0 0 / .4), inset 0 0 0 1px #2b2724; }
-.demo-device iframe { display: block; border: 0; background: var(--piedra-50); }
+.demo-device iframe { display: block; border: 0; background: var(--gris-50); }
 .is-tv .demo-device iframe { background: #0b0a09; }
 .demo-loading { position: absolute; display: flex; align-items: center; justify-content: center; color: var(--stage-muted); background: var(--stage-raised); }
 
@@ -404,7 +404,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
 .demo-tabs { display: flex; gap: 6px; }
 .demo-tab { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 10px; background: var(--stage-raised); color: var(--stage-muted); font-weight: 700; font-size: 14px; }
 .demo-tab:hover { color: var(--stage-ink); }
-.demo-tab[aria-selected='true'] { background: var(--piedra-50); color: var(--piedra-900); }
+.demo-tab[aria-selected='true'] { background: var(--gris-50); color: var(--tinta); }
 .demo-keys { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--stage-muted); white-space: nowrap; }
 .demo-local { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--stage-muted); white-space: nowrap; }
 

@@ -66,7 +66,7 @@ const iconName = computed(() => (props.icon === false ? null : props.icon || (pr
       'rounded-pill cocina:rounded-xs cocina:uppercase cocina:font-black cocina:tracking-[0.06em]',
       size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-2.5 text-sm cocina:h-9 cocina:px-3 cocina:text-[17px]',
       status === 'portions' && 'tabular min-w-[6.5rem] justify-center cocina:min-w-0',
-      status === 'soldout' && 'carta:bg-[var(--barro-900)] carta:text-[var(--crema-100)]',
+      status === 'soldout' && 'carta:bg-[var(--tinta)] carta:text-[var(--arena-100)]',
       def.cls
     ]"
   >

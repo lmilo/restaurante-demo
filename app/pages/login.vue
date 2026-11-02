@@ -206,7 +206,7 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
                   'transition-[background-color,border-color,box-shadow] duration-(--dur-fast) ease-out',
                   'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[.99]',
                   selected?.id === u.id
-                    ? 'border-action bg-[var(--talavera-50)] shadow-[inset_0_0_0_1px_var(--action)] dark:bg-surface-2'
+                    ? 'border-action bg-[var(--hawai-50)] shadow-[inset_0_0_0_1px_var(--action)] dark:bg-surface-2'
                     : 'border-line-strong bg-surface hover:bg-surface-2'
                 ]"
                 @click="choose(u)"
@@ -233,7 +233,7 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
             <!-- El nombre elegido, grande: quien teclea ve de un vistazo si tocó a la persona correcta -->
             <div class="mb-5 flex flex-col gap-3">
               <UiButton variant="ghost" icon="chevron-left" class="self-start md:hidden" @click="changeUser">Cambiar persona</UiButton>
-              <div class="flex items-center gap-4 rounded-control border-[1.5px] border-action bg-[var(--talavera-50)] p-3 pr-4 dark:bg-surface-2 md:justify-center">
+              <div class="flex items-center gap-4 rounded-control border-[1.5px] border-action bg-[var(--hawai-50)] p-3 pr-4 dark:bg-surface-2 md:justify-center">
                 <span class="inline-flex size-14 shrink-0 items-center justify-center rounded-pill bg-action text-xl font-black text-on-action" aria-hidden="true">{{ initialsOf(selected.name) }}</span>
                 <div class="min-w-0">
                   <p class="text-sm font-semibold text-ink-muted">{{ ROLE_LABEL[selected.role] }} · escribe tu PIN</p>

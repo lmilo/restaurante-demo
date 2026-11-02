@@ -4,7 +4,7 @@
  * useTenantBrand(). Sin logo cargado, muestra un monograma con el color de marca + el nombre.
  *
  *   <UiBrandLogo class="h-8" />            // alto por clase; el ancho sigue la proporción
- *   <UiBrandLogo variant="name" />        // solo el nombre en Young Serif (encabezados)
+ *   <UiBrandLogo variant="name" />        // solo el nombre: es el wordmark, en Kaushan Script
  */
 withDefaults(defineProps<{ variant?: 'logo' | 'name' }>(), { variant: 'logo' })
 const brand = useTenantBrand()
@@ -25,6 +25,6 @@ const initial = computed(() => firstGrapheme(brand.name.value).toUpperCase() || 
       class="inline-flex size-8 shrink-0 items-center justify-center rounded-pill bg-brand font-display text-lg leading-none text-on-brand"
       aria-hidden="true"
     >{{ initial }}</span>
-    <span class="font-display text-xl leading-none text-ink">{{ brand.name.value }}</span>
+    <span class="font-script text-2xl leading-none text-ink">{{ brand.name.value }}</span>
   </span>
 </template>

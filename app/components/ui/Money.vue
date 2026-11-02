@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Pesos COP enteros → "$ 18.000" con cifras tabulares (no "bailan" al cambiar).
- * `display` usa Young Serif (precio en la carta; el 0 tachado de Atkinson se ve técnico ahí).
- * `strike` para el precio de un plato agotado en la carta.
+ * `display` usa Bebas Neue (precio grande en la carta, como en los pósteres del bar).
+ * `strike` para el precio de un producto agotado o de una cortesía (el precio de carta que no se cobra).
  *
  *   <UiMoney :value="order.totals.total" class="text-3xl font-black" />
  *   <UiMoney :value="p.price" display :strike="!p.available" />

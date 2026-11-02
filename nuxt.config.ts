@@ -38,8 +38,10 @@ export default defineNuxtConfig({
   // Se descargan en build y se sirven desde /_fonts: cero peticiones a Google en producción
   fonts: {
     families: [
-      { name: 'Young Serif', provider: 'google', weights: [400] },
-      { name: 'Atkinson Hyperlegible Next', provider: 'google', weights: ['400 800'] },
+      // Marca Comal Azul (_branding/TOKENS.md §Tipografía): Kaushan solo para el logotipo y el título de la carta
+      { name: 'Bebas Neue', provider: 'google', weights: [400] },
+      { name: 'Kaushan Script', provider: 'google', weights: [400] },
+      { name: 'Figtree', provider: 'google', weights: ['400 800'] },
       { name: 'Atkinson Hyperlegible Mono', provider: 'google', weights: ['400 700'] }
     ]
   },
@@ -59,7 +61,7 @@ export default defineNuxtConfig({
       title: 'Comal Azul',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#F6F5F3' }
+        { name: 'theme-color', content: '#F5F6F2' }
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/brand/isotipo.svg' }]
     }

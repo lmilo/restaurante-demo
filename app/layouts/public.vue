@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Carta del cliente (QR): crema, una columna de máx. 560 px centrada, franja de talavera arriba.
+ * Carta del cliente (QR): arena, una columna de máx. 560 px centrada, guirnalda de bombillos arriba
+ * (la de la terraza de Comal Azul).
  * Sin registro, sin cookies de seguimiento, sin pop-ups. La marca la pone la página con
  * useTenantBrand().setBrand(menu.tenant.brand).
  */
@@ -9,7 +10,7 @@ useSurfaceRoot('carta')
 
 <template>
   <div class="min-h-dvh bg-bg">
-    <div class="talavera h-3.5 w-full" aria-hidden="true" />
+    <div class="guirnalda h-4 w-full" aria-hidden="true" />
     <div class="mx-auto w-full max-w-[560px] px-4 pb-10">
       <slot />
     </div>
@@ -17,13 +18,12 @@ useSurfaceRoot('carta')
 </template>
 
 <style scoped>
-/* Franja de azulejo: rombos talavera sobre crema, dibujados con CSS (sin imagen) */
-.talavera {
-  background-color: var(--talavera-600);
+/* Guirnalda: bombillos pola sobre selva con el cable en comal, dibujada con CSS (sin imagen) */
+.guirnalda {
+  background-color: var(--selva-600);
   background-image:
-    radial-gradient(circle at 50% 50%, var(--crema-100) 0 2px, transparent 2.5px),
-    linear-gradient(45deg, transparent 42%, var(--talavera-300) 42% 58%, transparent 58%),
-    linear-gradient(-45deg, transparent 42%, var(--talavera-300) 42% 58%, transparent 58%);
-  background-size: 14px 14px;
+    radial-gradient(circle at 50% 62%, var(--pola-500) 0 3px, transparent 3.5px),
+    linear-gradient(to bottom, transparent 30%, var(--comal-500) 30% 38%, transparent 38%);
+  background-size: 18px 16px, 100% 16px;
 }
 </style>
