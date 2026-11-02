@@ -50,6 +50,13 @@
       "when": 1793595502492,
       "tag": "0006_nombres_unicos_por_tenant",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793595685742,
+      "tag": "0007_dispositivos_autorizados",
+      "breakpoints": true
     }
   ]
 }

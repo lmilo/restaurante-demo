@@ -123,6 +123,49 @@ export const loginThrottle = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.subject] })]
 )
 
+/**
+ * Dispositivos autorizados: solo un aparato con la cookie `device` ve el teclado de PIN.
+ * En BD va el sha256 del token, nunca el token. `session_id` es la única sesión viva
+ * del aparato (un navegador = una cookie de sesión): el logout lo borra y una copia de
+ * la cookie deja de servir. Nada se borra: se revoca. `created_by` sin FK porque el
+ * reinicio de demo borra y recrea los usuarios (con los mismos IDs) y los aparatos se quedan.
+ */
+export const devices = pgTable(
+  'devices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId().references(() => tenants.id),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    sessionId: uuid('session_id'),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true })
+  },
+  (t) => [unique('devices_tenant_id_uq').on(t.tenantId, t.id), uniqueIndex('devices_token_hash_uq').on(t.tokenHash)]
+)
+
+/** Códigos de autorización de un solo uso (6 dígitos, 10 min); en BD solo el sha256 */
+export const deviceEnrollCodes = pgTable(
+  'device_enroll_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: tenantId().references(() => tenants.id),
+    codeHash: text('code_hash').notNull(),
+    name: text('name').notNull(),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    deviceId: uuid('device_id')
+  },
+  (t) => [
+    index('device_enroll_codes_hash_idx').on(t.tenantId, t.codeHash),
+    foreignKey({ columns: [t.tenantId, t.deviceId], foreignColumns: [devices.tenantId, devices.id] })
+  ]
+)
+
 export const floors = pgTable(
   'floors',
   {
@@ -597,7 +640,9 @@ export const TENANT_TABLES = [
   'payment_allocations',
   'fiscal_documents',
   'idempotency_keys',
-  'login_throttle'
+  'login_throttle',
+  'devices',
+  'device_enroll_codes'
 ] as const
 
 /**
