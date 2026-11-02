@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CompReason, FiscalConfig, Role, TaxCode, TenantSettings } from '../../shared/types'
+import type { FiscalConfig, Role, TaxCode, TenantSettings } from '../../shared/types'
 
 /**
  * Carta de demostración: Comal Azul (C.C. Sede principal, Bello). Los productos salen de su
@@ -293,10 +293,3 @@ export const DEMO_QUICK_NOTES: { text: string; scope: 'global' | 'category' | 'p
 
 /** Nombres de las cuentas en barra del historial (de pie viendo el partido) */
 export const DEMO_TAB_NAMES = ['Juan en la barra', 'Mafe', 'Don Carlos', 'Los del partido', 'Pipe', 'Caro y amigos', 'Andrés barra', 'Los de la esquina']
-
-/** Cortesías del historial: casi siempre la promo del día y la del partido */
-export const DEMO_COMP_REASONS: [CompReason, number][] = [
-  ['promo', 6],
-  ['partido', 3],
-  ['casa', 1]
-]
