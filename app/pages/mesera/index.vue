@@ -101,6 +101,18 @@ watch(
 )
 onBeforeUnmount(() => toast.setOffset(16))
 
+// La cuenta ya se pidió: enviar más platos la reabre (se avisa en la confirmación)
+const billRequested = computed(() => {
+  const t = target.value
+  if (!t?.exists) return false
+  if (t.tableId) {
+    const row = mesera.tables.value?.tables.find((x) => x.id === t.tableId)
+    const owner = row?.parentTableId ? mesera.tables.value?.tables.find((x) => x.id === row.parentTableId) : row
+    return !!owner?.order?.billRequestedAt
+  }
+  return !!mesera.takeaways.value.find((o) => o.id === t.orderId)?.billRequestedAt
+})
+
 const heading = computed(() => (target.value?.channel === 'llevar' ? 'Para llevar' : `Mesa ${target.value?.label ?? ''}`))
 useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : heading.value) })
 </script>
@@ -167,6 +179,7 @@ useHead({ title: () => (view.value === 'map' || !target.value ? 'Mesas' : headin
       v-model:note="cart.note.value"
       :label="target.label"
       v-model:guests="orders.guests.value"
+      :bill-requested="billRequested"
       :ask-guests="nav.isNew.value && target.channel === 'mesa'"
       :max-guests="maxSeats"
       :is-takeaway="target.channel === 'llevar'"

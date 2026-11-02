@@ -8,7 +8,7 @@
  */
 withDefaults(defineProps<{ variant?: 'logo' | 'name' }>(), { variant: 'logo' })
 const brand = useTenantBrand()
-const initial = computed(() => brand.name.value.trim().charAt(0).toUpperCase() || '·')
+const initial = computed(() => firstGrapheme(brand.name.value).toUpperCase() || '·')
 </script>
 
 <template>

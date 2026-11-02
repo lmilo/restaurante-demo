@@ -7,3 +7,26 @@ export function foldText(text: string): string {
 export function slugText(text: string): string {
   return foldText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
+
+/** Primer carácter visible (grafema): un emoji o una letra con tilde combinada no se parte a la mitad */
+export function firstGrapheme(text: string): string {
+  const t = text.trim()
+  if (!t) return ''
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const first = new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(t)[Symbol.iterator]().next()
+    return first.done ? '' : first.value.segment
+  }
+  return Array.from(t)[0] ?? ''
+}
+
+/** Iniciales para un avatar ("Camila Pérez (mesera)" → "CP"); seguras con emoji y el mismo texto en servidor y cliente */
+export function initialsOf(name: string, max = 2): string {
+  return name
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .split(/\s+/)
+    .map(firstGrapheme)
+    .filter(Boolean)
+    .slice(0, max)
+    .join('')
+    .toUpperCase()
+}

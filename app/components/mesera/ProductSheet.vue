@@ -118,13 +118,13 @@ function submit() {
 
       <section v-if="product.quickNotes.length" class="flex flex-col gap-2" aria-labelledby="qn-title">
         <h3 id="qn-title" class="text-[17px] font-extrabold">Notas rápidas</h3>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex min-w-0 flex-wrap gap-2">
           <UiChip
             v-for="q in product.quickNotes"
             :key="q.id"
             :pressed="quick.includes(q.id)"
             @update:pressed="(v: boolean) => (quick = v ? [...quick, q.id] : quick.filter((x) => x !== q.id))"
-          >{{ q.text }}</UiChip>
+          ><span class="min-w-0 [overflow-wrap:anywhere] py-2 text-left">{{ q.text }}</span></UiChip>
         </div>
       </section>
 
@@ -154,7 +154,11 @@ function submit() {
         <UiField label="Puesto">
           <UiSelect v-model="seat" :options="seatOptions" />
         </UiField>
-        <UiField label="Cantidad">
+        <UiField
+          label="Cantidad"
+          :hint="product.portionsLeft !== null && qty <= product.portionsLeft ? `Quedan ${product.portionsLeft}` : undefined"
+          :error="product.portionsLeft !== null && qty > product.portionsLeft ? `Solo ${product.portionsLeft === 1 ? 'queda 1' : `quedan ${product.portionsLeft}`}: baja la cantidad.` : undefined"
+        >
           <UiNumberInput v-model="qty" :min="1" :max="50" />
         </UiField>
       </section>

@@ -16,6 +16,17 @@ const props = withDefaults(defineProps<{ title: string; description?: string; si
 })
 const open = defineModel<boolean>('open', { default: false })
 
+// Una hoja inferior cubre la zona de los avisos: mientras esté abierta salen arriba (ver useToast.holdTop)
+const toast = useToast()
+let holding = false
+function hold(on: boolean) {
+  if (props.side !== 'bottom' || holding === on) return
+  holding = on
+  toast.holdTop(on ? 1 : -1)
+}
+watch(open, (v) => hold(v), { immediate: true })
+onBeforeUnmount(() => hold(false))
+
 // Deslizar hacia abajo para cerrar (solo la hoja inferior, desde el asa o el encabezado)
 const dragY = ref(0)
 let startY: number | null = null
@@ -61,6 +72,7 @@ function onPointerUp() {
             <div class="min-w-0 pt-1">
               <DialogTitle class="text-xl font-extrabold leading-tight">{{ title }}</DialogTitle>
               <DialogDescription v-if="description" class="mt-0.5 text-sm text-ink-muted">{{ description }}</DialogDescription>
+              <DialogDescription v-else class="sr-only">{{ title }}</DialogDescription>
             </div>
             <DialogClose v-if="!hideClose" as-child>
               <UiIconButton icon="x" label="Cerrar" class="-mr-2" />

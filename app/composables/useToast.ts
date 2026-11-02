@@ -43,6 +43,8 @@ let seq = 0
 const MAX_VISIBLE = 3
 /** Distancia desde el borde inferior: súbela si la pantalla tiene una barra fija abajo */
 const offset = ref(16)
+/** Hojas inferiores abiertas: mientras haya una, los avisos suben arriba para no tapar sus botones */
+const sheetsOpen = ref(0)
 
 function dismiss(id: number) {
   toasts.value = toasts.value.filter((t) => t.id !== id)
@@ -72,6 +74,11 @@ export function useToast() {
   return {
     toasts: readonly(toasts),
     offset: readonly(offset),
+    atTop: computed(() => sheetsOpen.value > 0),
+    /** Lo llama UiSheet (hoja inferior) al abrir (+1) y cerrar (-1) */
+    holdTop: (delta: 1 | -1) => {
+      sheetsOpen.value = Math.max(0, sheetsOpen.value + delta)
+    },
     /** px desde abajo; p. ej. 96 encima de la barra "Revisar y enviar". Vuelve a 16 al salir */
     setOffset: (px: number) => {
       offset.value = px

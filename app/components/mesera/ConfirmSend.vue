@@ -13,6 +13,8 @@ const props = defineProps<{
   total: number
   sending: boolean
   /** Mesa nueva: comensales opcionales (la orden se abre con este envío) */
+  /** La cuenta ya se pidió: enviar platos nuevos la reabre en caja */
+  billRequested?: boolean
   askGuests?: boolean
   maxGuests?: number
 }>()
@@ -53,6 +55,14 @@ function lineDetail(l: CartLine) {
             {{ count }} {{ count === 1 ? 'plato' : 'platos' }}<span v-if="held"> · {{ held }} en espera</span> · <UiMoney :value="total" />
           </p>
         </div>
+
+        <UiBanner
+          v-if="billRequested"
+          tone="warning"
+          icon="receipt-text"
+          title="La cuenta ya se pidió; al enviar se reabre."
+          description="Caja verá la cuenta con los platos nuevos y el total cambia."
+        />
 
         <UiAllergyBlock v-for="l in allergies" :key="`a-${l.id}`" :note="l.allergyNote" :item="l.name" :seat="l.seat" />
 

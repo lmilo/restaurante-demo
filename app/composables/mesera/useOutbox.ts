@@ -46,7 +46,8 @@ export interface Rejection {
   orderId: string
   tableId: string | null
   label: string
-  items: { itemId: string; productId: string; name: string; reason: string }[]
+  /** `portionsLeft`: cuántas porciones quedaban cuando el servidor rechazó la línea (reason `portions_insufficient`) */
+  items: { itemId: string; productId: string; name: string; reason: string; qty?: number; portionsLeft?: number | null }[]
 }
 
 const DB_NAME = 'mesera-outbox'
@@ -159,7 +160,14 @@ export function useOutbox() {
             orderId,
             tableId: cmd.tableId,
             label: cmd.label,
-            items: result.rejected.map((r) => ({ itemId: r.itemId, productId: r.productId, name: cmd.names[r.itemId] ?? 'Un plato', reason: r.reason }))
+            items: result.rejected.map((r) => ({
+              itemId: r.itemId,
+              productId: r.productId,
+              name: cmd.names[r.itemId] ?? 'Un plato',
+              reason: r.reason,
+              qty: cmd.items.find((i) => i.id === r.itemId)?.qty,
+              portionsLeft: (r as { portionsLeft?: number | null }).portionsLeft
+            }))
           }
         ]
       }

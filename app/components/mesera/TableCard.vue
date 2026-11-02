@@ -36,11 +36,17 @@ const view = computed(() => {
   if (t.state === 'en_cocina') {
     const done = counts.value?.pickedUp ?? 0
     const all = (counts.value?.inKitchen ?? 0) + done
-    // Minutos primero y corto: la tarjeta mide 104 px y no debe crecer más que sus vecinas
-    // Espacios duros: si no cabe, corta en el «·» y no en medio de «1 de 3»
-    const mins = kitchenMin.value !== null ? `${kitchenMin.value}\u00a0min · ` : ''
-    const count = done ? `${done}\u00a0de\u00a0${all}` : `${all}\u00a0${all === 1 ? 'plato' : 'platos'}`
-    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: `${mins}${count}` }
+    // Minutos primero y corto: la tarjeta mide 104 px y no debe crecer más que sus vecinas.
+    // Dos piezas sin separador: si no caben en una línea la segunda baja entera y no queda un «·» colgando.
+    // Platos = unidades (qty) cuando el servidor las manda; si no, líneas del pedido.
+    const c = counts.value as (typeof counts.value & { inKitchenQty?: number; pickedUpQty?: number }) | undefined
+    const doneQty = c?.pickedUpQty ?? done
+    const allQty = (c?.inKitchenQty ?? counts.value?.inKitchen ?? 0) + doneQty
+    const parts = [
+      ...(kitchenMin.value !== null ? [`${kitchenMin.value}\u00a0min`] : []),
+      doneQty ? `${doneQty}\u00a0de\u00a0${allQty}` : `${allQty}\u00a0${allQty === 1 ? 'plato' : 'platos'}`
+    ]
+    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: parts.join(', '), parts }
   }
   if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: 'Ocupada', sub: guests.value ? `${guests.value} pers.` : '' }
   return { key: 'free', bg: 'bg-table-free', border: 'border border-line-strong', icon: '', text: 'Libre', sub: '' }
@@ -71,7 +77,8 @@ const view = computed(() => {
         <Icon v-if="view.icon" :name="`lucide:${view.icon}`" class="size-4 shrink-0" aria-hidden="true" />
         {{ view.text }}
       </span>
-      <span v-if="view.sub" class="font-semibold text-ink-muted">{{ view.sub }}</span>
+      <span v-if="'parts' in view" class="flex flex-wrap gap-x-1.5 font-semibold text-ink-muted"><span v-for="p in view.parts" :key="p">{{ p }}</span></span>
+      <span v-else-if="view.sub" class="font-semibold text-ink-muted">{{ view.sub }}</span>
     </span>
   </button>
 </template>

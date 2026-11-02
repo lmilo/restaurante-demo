@@ -47,7 +47,7 @@ const classes = computed(() => {
     :aria-current="variant === 'category' && pressed ? 'true' : undefined"
     :disabled="disabled"
     :class="[
-      'inline-flex shrink-0 select-none items-center gap-1.5 rounded-pill border-[1.5px] px-3.5 text-[15px] leading-none',
+      'inline-flex max-w-full shrink-0 select-none items-center gap-1.5 rounded-pill border-[1.5px] px-3.5 text-[15px] leading-none',
       'transition-[background-color,border-color,color] duration-(--dur-fast) ease-out',
       'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-60',
       variant === 'category' ? 'h-11 font-semibold carta:h-10' : 'min-h-11 font-bold',

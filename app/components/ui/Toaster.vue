@@ -5,7 +5,7 @@
  */
 import type { Toast } from '~/composables/useToast'
 
-const { toasts, dismiss, offset } = useToast()
+const { toasts, dismiss, offset, atTop } = useToast()
 
 const ICONS: Record<Toast['variant'], string> = {
   neutral: 'info',
@@ -36,7 +36,7 @@ async function runAction(t: Toast) {
 <template>
   <div
     class="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4"
-    :style="{ bottom: `calc(${offset}px + env(safe-area-inset-bottom))` }"
+    :style="atTop ? { top: 'calc(16px + env(safe-area-inset-top))' } : { bottom: `calc(${offset}px + env(safe-area-inset-bottom))` }"
   >
     <template v-for="region in [{ items: assertive, live: 'assertive' }, { items: polite, live: 'polite' }]" :key="region.live">
       <div :aria-live="region.live as 'polite' | 'assertive'" role="status" class="flex w-full max-w-[440px] flex-col gap-2">
