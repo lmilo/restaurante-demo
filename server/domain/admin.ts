@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { Role, TenantSettings } from '../../shared/types'
 import {
   categories,
@@ -30,6 +30,13 @@ function pick<T extends object>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>
 }
 
+/** PATCH sin ningún campo válido: 400 claro en vez de «No values to set» de drizzle (500) */
+function pickChanges<T extends object>(obj: T): Partial<T> {
+  const patch = pick(obj)
+  if (Object.keys(patch).length === 0) throw badRequest('empty_patch', 'No hay cambios para guardar')
+  return patch
+}
+
 // ---------------------------------------------------------------- estaciones
 
 export async function createStation(ctx: TenantCtx, input: { name: string; sort?: number }) {
@@ -42,7 +49,7 @@ export async function createStation(ctx: TenantCtx, input: { name: string; sort?
 }
 
 export async function updateStation(ctx: TenantCtx, id: string, input: { name?: string; sort?: number }) {
-  const [row] = await ctx.tx.update(stations).set(pick(input)).where(eq(stations.id, id)).returning()
+  const [row] = await ctx.tx.update(stations).set(pickChanges(input)).where(eq(stations.id, id)).returning()
   if (!row) throw notFound('Estación')
   emitMenuUpdated(ctx, 'station', id)
   return row
@@ -68,7 +75,7 @@ export async function updateCategory(
   id: string,
   input: { name?: string; sort?: number; defaultStationId?: string | null; active?: boolean }
 ) {
-  const [row] = await ctx.tx.update(categories).set(pick(input)).where(eq(categories.id, id)).returning()
+  const [row] = await ctx.tx.update(categories).set(pickChanges(input)).where(eq(categories.id, id)).returning()
   if (!row) throw notFound('Categoría')
   emitMenuUpdated(ctx, 'category', id)
   return row
@@ -105,6 +112,10 @@ export async function listProducts(ctx: TenantCtx) {
 }
 
 async function setProductGroups(ctx: TenantCtx, productId: string, groupIds: string[]) {
+  if (groupIds.length) {
+    const unsatisfiable = (await activeOptionCounts(ctx, [...new Set(groupIds)])).filter((g) => g.active && g.options < g.minSelect)
+    if (unsatisfiable.length) throw unsatisfiableGroup(unsatisfiable[0]!)
+  }
   await ctx.tx.delete(productModifierGroups).where(eq(productModifierGroups.productId, productId))
   if (groupIds.length) {
     await ctx.tx
@@ -133,6 +144,7 @@ export async function createProduct(ctx: TenantCtx, input: ProductInput) {
     })
     .returning()
   if (modifierGroupIds) await setProductGroups(ctx, row!.id, modifierGroupIds)
+  await assertNoNegativeLine(ctx, [row!.id])
   emitMenuUpdated(ctx, 'product', row!.id)
   return row!
 }
@@ -140,6 +152,7 @@ export async function createProduct(ctx: TenantCtx, input: ProductInput) {
 export async function updateProduct(ctx: TenantCtx, id: string, input: Partial<ProductInput>) {
   const { modifierGroupIds, ...data } = input
   const patch = pick(data)
+  if (Object.keys(patch).length === 0 && modifierGroupIds === undefined) throw badRequest('empty_patch', 'No hay cambios para guardar')
   const [row] = await ctx.tx
     .update(products)
     .set({ ...patch, stationId: patch.stationId ?? undefined, updatedAt: new Date() })
@@ -147,6 +160,8 @@ export async function updateProduct(ctx: TenantCtx, id: string, input: Partial<P
     .returning()
   if (!row) throw notFound('Producto')
   if (modifierGroupIds) await setProductGroups(ctx, id, modifierGroupIds)
+  // Bajar el precio puede dejar una línea en negativo con el mayor descuento posible
+  if (patch.price !== undefined) await assertNoNegativeLine(ctx, [id])
   emitMenuUpdated(ctx, 'product', id)
   return row
 }
@@ -163,11 +178,76 @@ function checkMinMax(min: number, max: number) {
   if (min < 0 || max < 1 || min > max) throw badRequest('invalid_min_max', 'Debe cumplirse 0 <= mínimo <= máximo y máximo >= 1')
 }
 
+interface GroupCount {
+  id: string
+  name: string
+  minSelect: number
+  active: boolean
+  /** Opciones activas del grupo */
+  options: number
+}
+
+async function activeOptionCounts(ctx: TenantCtx, groupIds: string[]): Promise<GroupCount[]> {
+  const groups = await ctx.tx.select().from(modifierGroups).where(inArray(modifierGroups.id, groupIds))
+  const mods = await ctx.tx
+    .select({ groupId: modifiers.groupId })
+    .from(modifiers)
+    .where(and(inArray(modifiers.groupId, groupIds), eq(modifiers.active, true)))
+  return groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    minSelect: g.minSelect,
+    active: g.active,
+    options: mods.filter((m) => m.groupId === g.id).length
+  }))
+}
+
+function unsatisfiableGroup(g: Pick<GroupCount, 'id' | 'name' | 'minSelect' | 'options'>) {
+  return badRequest(
+    'modifier_group_unsatisfiable',
+    `El grupo "${g.name}" exige elegir ${g.minSelect} pero solo tiene ${g.options} opción(es) activa(s)`,
+    { groupId: g.id, min: g.minSelect, options: g.options }
+  )
+}
+
+/**
+ * Peor caso de una línea: el precio base más los mayores descuentos que se pueden
+ * elegir (hasta maxSelect por grupo). Si baja de 0, pedir ese producto rompería el
+ * CHECK de la base: se rechaza al configurar, no al pedir.
+ */
+async function assertNoNegativeLine(ctx: TenantCtx, productIds: string[]) {
+  if (!productIds.length) return
+  const prods = await ctx.tx.select().from(products).where(inArray(products.id, productIds))
+  const tree = await loadModifierTree(ctx, productIds)
+  for (const p of prods) {
+    let worst = p.price
+    for (const g of tree.get(p.id) ?? []) {
+      const discounts = g.modifiers.map((m) => m.priceDelta).filter((d) => d < 0).sort((a, b) => a - b)
+      worst += discounts.slice(0, g.maxSelect).reduce((a, b) => a + b, 0)
+    }
+    if (worst < 0) {
+      throw badRequest('negative_price', `Con los descuentos de sus modificadores, "${p.name}" podría quedar con precio negativo`, {
+        productId: p.id,
+        worstUnitPrice: worst
+      })
+    }
+  }
+}
+
+async function productsOfGroup(ctx: TenantCtx, groupId: string) {
+  const links = await ctx.tx.select({ id: productModifierGroups.productId }).from(productModifierGroups).where(eq(productModifierGroups.groupId, groupId))
+  return links.map((l) => l.id)
+}
+
 export async function createModifierGroup(
   ctx: TenantCtx,
   input: { name: string; minSelect: number; maxSelect: number; sort?: number; modifiers?: { name: string; priceDelta?: number }[] }
 ) {
   checkMinMax(input.minSelect, input.maxSelect)
+  // Un grupo recién creado sin opciones es un cascarón: se valida cuando se enlaza a un producto
+  if (input.modifiers?.length && input.minSelect > input.modifiers.length) {
+    throw unsatisfiableGroup({ id: '', name: input.name, minSelect: input.minSelect, options: input.modifiers.length })
+  }
   const [g] = await ctx.tx
     .insert(modifierGroups)
     .values({ tenantId: ctx.tenantId, name: input.name, minSelect: input.minSelect, maxSelect: input.maxSelect, sort: input.sort ?? 0 })
@@ -189,23 +269,39 @@ export async function updateModifierGroup(
   const [current] = await ctx.tx.select().from(modifierGroups).where(eq(modifierGroups.id, id))
   if (!current) throw notFound('Grupo de modificadores')
   checkMinMax(input.minSelect ?? current.minSelect, input.maxSelect ?? current.maxSelect)
-  await ctx.tx.update(modifierGroups).set(pick(input)).where(eq(modifierGroups.id, id))
+  const patch = pickChanges(input)
+  if (input.minSelect !== undefined || input.active === true) {
+    const [c] = await activeOptionCounts(ctx, [id])
+    const min = input.minSelect ?? current.minSelect
+    if (min > c!.options && (input.active ?? current.active)) throw unsatisfiableGroup({ ...c!, minSelect: min })
+  }
+  await ctx.tx.update(modifierGroups).set(patch).where(eq(modifierGroups.id, id))
+  if (input.maxSelect !== undefined) await assertNoNegativeLine(ctx, await productsOfGroup(ctx, id))
   emitMenuUpdated(ctx, 'modifier_group', id)
   return (await listModifierGroups(ctx)).find((x) => x.id === id)!
 }
 
 export async function createModifier(ctx: TenantCtx, input: { groupId: string; name: string; priceDelta?: number; sort?: number }) {
+  const [group] = await ctx.tx.select({ id: modifierGroups.id }).from(modifierGroups).where(eq(modifierGroups.id, input.groupId))
+  if (!group) throw notFound('Grupo de modificadores')
   const [row] = await ctx.tx
     .insert(modifiers)
     .values({ tenantId: ctx.tenantId, groupId: input.groupId, name: input.name, priceDelta: input.priceDelta ?? 0, sort: input.sort ?? 0 })
     .returning()
+  await assertNoNegativeLine(ctx, await productsOfGroup(ctx, input.groupId))
   emitMenuUpdated(ctx, 'modifier', row!.id)
   return row!
 }
 
 export async function updateModifier(ctx: TenantCtx, id: string, input: { name?: string; priceDelta?: number; sort?: number; active?: boolean }) {
-  const [row] = await ctx.tx.update(modifiers).set(pick(input)).where(eq(modifiers.id, id)).returning()
+  const [row] = await ctx.tx.update(modifiers).set(pickChanges(input)).where(eq(modifiers.id, id)).returning()
   if (!row) throw notFound('Modificador')
+  if (input.active === false) {
+    // Quitar una opción no puede dejar al grupo exigiendo más de las que quedan
+    const [c] = await activeOptionCounts(ctx, [row.groupId])
+    if (c && c.active && c.options < c.minSelect) throw unsatisfiableGroup(c)
+  }
+  if (input.priceDelta !== undefined || input.active === true) await assertNoNegativeLine(ctx, await productsOfGroup(ctx, row.groupId))
   emitMenuUpdated(ctx, 'modifier', id)
   return row
 }
@@ -286,10 +382,13 @@ export interface TableInput {
   floorId?: string
 }
 
+/** Misma etiqueta sin importar mayúsculas ni espacios de borde (igual que el índice único) */
+const sameLabel = (label: string) => sql`lower(btrim(${diningTables.label})) = lower(btrim(${label}))`
+
 export async function createTable(ctx: TenantCtx, input: TableInput) {
   const floorId = input.floorId ?? (await ctx.tx.select().from(floors).limit(1))[0]?.id
   if (!floorId) throw badRequest('no_floor', 'No hay salón creado')
-  const [dup] = await ctx.tx.select().from(diningTables).where(eq(diningTables.label, input.label))
+  const [dup] = await ctx.tx.select().from(diningTables).where(sameLabel(input.label))
   if (dup) throw conflict('label_taken', 'Ya existe una mesa con ese nombre')
   const [row] = await ctx.tx
     .insert(diningTables)
@@ -301,10 +400,10 @@ export async function createTable(ctx: TenantCtx, input: TableInput) {
 
 export async function updateTable(ctx: TenantCtx, id: string, input: Partial<TableInput> & { active?: boolean }) {
   if (input.label) {
-    const [dup] = await ctx.tx.select().from(diningTables).where(and(eq(diningTables.label, input.label), ne(diningTables.id, id)))
+    const [dup] = await ctx.tx.select().from(diningTables).where(and(sameLabel(input.label), ne(diningTables.id, id)))
     if (dup) throw conflict('label_taken', 'Ya existe una mesa con ese nombre')
   }
-  const [row] = await ctx.tx.update(diningTables).set(pick(input)).where(eq(diningTables.id, id)).returning()
+  const [row] = await ctx.tx.update(diningTables).set(pickChanges(input)).where(eq(diningTables.id, id)).returning()
   if (!row) throw notFound('Mesa')
   emitTablesUpdated(ctx, id)
   return row
@@ -341,9 +440,28 @@ export async function createUser(ctx: TenantCtx, input: { name: string; role: Ro
   return userView(row!)
 }
 
+/**
+ * Protege al último admin activo. Bloquea las filas de los admins activos en esta misma
+ * transacción: dos admins que se desactivan a la vez se serializan y el segundo ve al
+ * primero ya inactivo (sin el bloqueo ambos pasaban la validación por separado).
+ */
+async function assertNotLastAdmin(ctx: TenantCtx, targetId: string) {
+  const admins = await ctx.tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, 'admin'), eq(users.active, true)))
+    .orderBy(asc(users.id))
+    .for('update')
+  if (!admins.some((a) => a.id === targetId)) return
+  if (admins.every((a) => a.id === targetId)) {
+    throw conflict('last_admin', 'Debe quedar al menos un administrador activo')
+  }
+}
+
 export async function updateUser(ctx: TenantCtx, id: string, input: { name?: string; role?: Role; pin?: string; active?: boolean }) {
   const { pin, ...rest } = input
   const patch: Partial<typeof users.$inferInsert> = pick(rest)
+  if (Object.keys(patch).length === 0 && pin === undefined) throw badRequest('empty_patch', 'No hay cambios para guardar')
   if (pin !== undefined) {
     if (!PIN_RE.test(pin)) throw badRequest('invalid_pin', 'El PIN debe tener 4 dígitos')
     patch.pinHash = await bcrypt.hash(pin, 10)
@@ -351,6 +469,7 @@ export async function updateUser(ctx: TenantCtx, id: string, input: { name?: str
   if (id === ctx.actorId && (input.active === false || (input.role && input.role !== 'admin'))) {
     throw conflict('cannot_demote_self', 'No puedes desactivarte ni quitarte el rol de admin')
   }
+  if (input.active === false || (input.role && input.role !== 'admin')) await assertNotLastAdmin(ctx, id)
   // Rol, PIN o estado cambian quién puede operar: revoca sesiones y tokens de marco vigentes
   const revokes = pin !== undefined || input.role !== undefined || input.active !== undefined
   const [row] = await ctx.tx
