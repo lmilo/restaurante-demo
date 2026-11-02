@@ -19,6 +19,40 @@ Sistema de atención para un restaurante pequeño de comida mexicana en Colombia
 
 Stack: Nuxt 4 full-stack (Nitro) + Drizzle + Postgres 16, mismo patrón que `gestion-glosas`.
 
+## Cómo presentar la demo
+
+> **Corre en tu portátil**, con datos ficticios. No depende de internet ni de Render (que duerme ~50 s en el plan gratis y corta el tiempo real). Los pagos solo se registran y el documento POS es simulado: no se transmite a la DIAN.
+
+Arranque (con el repo ya instalado, ver [Arranque](#arranque) la primera vez):
+
+```bash
+docker compose up -d     # Postgres en :5442
+pnpm db:migrate          # por si hay migraciones nuevas
+pnpm db:seed             # datos de ejemplo limpios
+pnpm dev                 # http://localhost:3210
+```
+
+1. Abre **http://localhost:3210/demo** en Chrome, entra con el PIN de admin **1111** y espera a que carguen los marcos (la primera vez, en `pnpm dev`, tarda unos 10 s).
+2. Pantalla de 1920×1080 ideal; funciona desde 1366×768. `F` o «Pantalla completa» para el proyector.
+3. Sigue el guion con **Siguiente paso** (o `→`). La franja de arriba dice qué hacer y el marco resaltado dice dónde. Hazlo a mano en el marco o toca **Hacerlo por mí**. **Automático** (`A`) corre todo solo con pausas, para presentar sin manos.
+
+| Paso | Qué pasa | Dónde |
+|---|---|---|
+| 1 | La mesera abre la mesa 4 y pide: tacos al pastor «Sin cebolla», birria con **alergia al maní**, guacamole | Mesera |
+| 2 | El ticket entra a la TV con «Cliente con afán» y el bloque rojo **ALERGIA** | Cocina |
+| 3 | La mesera marca agotada la gringa (la TV avisa quién) | Mesera |
+| 4 | La carta QR la marca «Agotado hoy» al instante, sin recargar | Cliente |
+| 5 | La mesera recoge los tacos al pastor: el ticket se encoge («2 de 4») | Mesera |
+| 6 | Recoge el resto: el ticket sale de la TV | Mesera |
+| 7 | Caja cobra dividido en 2: efectivo con propina 10 % y Nequi | Caja |
+| 8 | Documento POS simulado: INC 8 %, consecutivo, CUDE y QR | Caja |
+| 9 | El dashboard sube: ventas, ticket promedio, tiempo de cocina | Dashboard |
+
+- **Enfocar un rol**: `1` mesera, `2` cocina, `3` cliente, `4` caja, `5` dashboard (ocupa el 70 % de la pantalla); `Esc` vuelve a los tres marcos. También desde «Pantalla completa». Las pestañas de abajo cambian el marco central (Cocina, Caja, Dashboard, Admin).
+- **Reiniciar**: botón «Reiniciar demo» (confirma y restaura los datos en ~3 s; los marcos se recargan solos). Desde la terminal: `pnpm db:seed`.
+- Cada marco usa la sesión de su rol (mesera Camila, cocina Ramiro, caja Julián) sin cerrar la tuya: ver `docs/API.md` §11. Esto solo existe con `DEMO_MODE=true`.
+- Para mostrar un rol suelto en otro dispositivo, entra a `/login` con su PIN (tabla de abajo).
+
 ## Puertos
 
 | Servicio | Puerto | Nota |
@@ -65,9 +99,10 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 - Marca provisional **Comal Azul** (`_branding/`): logo en `public/brand/`, colores en `tenants.settings.brand`, umbrales de cocina 8/15 min.
 - 38 productos en 7 categorías (tacos, antojitos, platos fuertes, sopas, postres, bebidas con y sin alcohol), precios COP con INC 8 % incluido.
 - Modificadores (cambian el plato o el precio): tortilla maíz/harina, nivel de picante, proteína extra, término de la birria (obligatorio), cerveza de la michelada y escarchado.
-- 21 notas rápidas (no cambian el precio) globales, por categoría o por producto: «Sin cebolla», «Sin cilantro», «Salsa aparte», «Bien dorados», «Piña extra», «Consomé extra», «Sin crema», «Sin hielo», «Bien fría»…
-- 24 fotos provisionales (IA) en `public/menu/`, asignadas por nombre de plato; el resto queda sin foto.
-- Platos del día con porciones contadas: cochinita pibil (12), pozole rojo (10) y tres leches (8).
+- 20 notas rápidas (no cambian el precio) globales, por categoría o por producto: «Sin cebolla», «Sin cilantro», «Salsa aparte», «Bien dorados», «Piña extra», «Consomé extra», «Sin crema», «Sin hielo», «Bien fría»…
+- 24 fotos provisionales (IA) en `public/menu/`, asignadas por nombre de plato; el resto queda sin foto. Miniaturas webp de 416 px en `public/menu/thumb/` (`pnpm thumbs` las regenera).
+- Platos del día (etiqueta «Del día», no va en el nombre) con porciones contadas: cochinita pibil (12), pozole rojo (10) y pastel tres leches (8).
+- Llave Bre-B ficticia `@comalazul` (admin › Ajustes).
 - Estaciones `Cocina` y `Barra` (bebidas). 10 mesas con posición en el plano.
 - 30 días de historial (~1.250 órdenes, pagos, turnos cerrados con arqueo y documentos POS) con picos de almuerzo y noche, más altos viernes y sábado. El turno de caja de hoy queda abierto.
 - Los IDs y los tokens QR de la demo son estables: la carta de la mesa 1 queda siempre en la misma URL (la lista sale de `GET /api/tables`, campo `qrToken`; la página es `/carta/<qrToken>`).
@@ -85,6 +120,7 @@ La sesión dura 12 h (un turno). Cinco PIN errados seguidos bloquean un minuto.
 | `pnpm db:migrate` | Aplica migraciones con `DATABASE_URL_OWNER` |
 | `pnpm db:seed` | Reinicia el tenant de demo a la semilla |
 | `pnpm db:setup` | `db:migrate` + `db:seed` |
+| `pnpm thumbs` | Genera las miniaturas de `public/menu/` (sharp) |
 | `pnpm smoke` | Smoke test del flujo completo contra el servidor en marcha (`BASE=http://localhost:3210`, requiere `jq`) |
 
 ## Arquitectura
@@ -97,8 +133,8 @@ server/
   realtime/    LISTEN/NOTIFY → hub en memoria → SSE
   api/         handlers delgados: validan con zod y llaman a domain/
   utils/       defineStaffHandler (rol + transacción con tenant), esquemas zod
-app/           Tailwind v4 + tokens, componentes ui/, composables, layouts staff/kitchen/public, login
-               (las pantallas por rol llegan en las fases 2–3; contrato en docs/UI.md)
+app/           Tailwind v4 + tokens, componentes ui/, composables, layouts staff/kitchen/public, login,
+               pantallas por rol y modo presentación /demo (contrato en docs/UI.md)
 tests/         RLS, porciones concurrentes, idempotencia, caja, recogida y notas, permisos, unitarios
 ```
 

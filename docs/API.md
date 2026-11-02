@@ -1,6 +1,6 @@
 # API: contrato para las UIs
 
-> Fase 1 · 2026-11-01 (incluye el cambio de alcance «cocina cero clics» y notas estructuradas; fase 1.5 agrega `GET /api/public/brand`, `attemptsLeft` y rutas del sitio en imágenes). Los tipos de cada respuesta para la UI salen de los handlers: `shared/types/api.d.ts` (ver `docs/UI.md`). Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
+> Fase 1 · 2026-11-01, con los cambios de integración de la fase 4 (sesión por marco, guion de `/demo`, `isDaily`/`thumbUrl`, `kitchenSince`, `waiterName`/`pickedItems`, `unpickup`, `hourly`, `payments` y documentos por turno). Incluye el cambio de alcance «cocina cero clics» y notas estructuradas; fase 1.5 agrega `GET /api/public/brand`, `attemptsLeft` y rutas del sitio en imágenes). Los tipos de cada respuesta para la UI salen de los handlers: `shared/types/api.d.ts` (ver `docs/UI.md`). Es la fuente de verdad para los agentes de las fases 2–4. Si el código y este documento difieren, el error está en el código: avisa antes de adaptar la UI.
 >
 > Los ejemplos salieron de respuestas reales del servidor (IDs recortados con `…` donde no aportan).
 
@@ -774,6 +774,45 @@ Notas rápidas: `global` aplica a toda la carta, `category` a los productos de u
 
 Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy abierto). Tarda ~3 s. Los IDs y los `qrToken` de la demo son estables entre reinicios. Respuesta: `{ "ok": true, "tenantId": "…", "orders": 1240, "fiscalDocuments": 1240, "ms": 3074 }`. Emite `demo.reset` a todos los canales. Sin `DEMO_MODE`: `404 demo_disabled`.
 
+### Sesión por marco del modo presentación (`/demo`) · solo con `DEMO_MODE=true`
+
+Los iframes de `/demo` comparten la cookie del navegador: si cada uno iniciara sesión, la última pisaría a las demás. Por eso cada marco lleva un **token firmado de su rol**:
+
+- Se manda en `?demoFrame=<token>` (carga del documento y SSE, porque `EventSource` no admite cabeceras) o en la cabecera `x-demo-frame` (fetch). El plugin `app/plugins/demo-frame.ts` lo agrega solo a todo `$fetch`, al stream y a cada navegación del marco.
+- `server/middleware/demo-frame.ts` lo verifica (HMAC-SHA256 con una clave derivada de `NUXT_SESSION_PASSWORD`, vence en 12 h) y lo pone como la sesión **de esa petición**, sin escribir la cookie. Token inválido o vencido: `401 invalid_demo_frame`. Desde un marco, `POST /api/auth/login` y `/logout` responden `403 demo_frame_session` (escribirían la cookie del presentador).
+- Sin `DEMO_MODE=true` el middleware ni mira la query ni la cabecera: fuera de la demo no existe.
+- Los permisos no cambian: el token de cocina sigue siendo solo lectura.
+
+### `POST /api/demo/frames` · Rol: admin (solo con `DEMO_MODE=true`)
+
+Tokens para los marcos: mesera (primer mesero activo), cocina, caja (primer cajero) y admin (quien llama), más la mesa del guion.
+
+```json
+{
+  "frames": {
+    "mesera": { "token": "eyJ1Ijoi…", "name": "Camila" }, "cocina": { "token": "…", "name": "Ramiro (cocina)" },
+    "caja": { "token": "…", "name": "Julián (caja)" }, "admin": { "token": "…", "name": "Andrea (admin)" }
+  },
+  "table": { "id": "b3edb955-…", "label": "4", "qrToken": "…" }
+}
+```
+
+### `POST /api/demo/script/:step` · Rol: admin (solo con `DEMO_MODE=true` y en el tenant de demo)
+
+Ejecuta un paso del guion de `/demo` («Hacerlo por mí» y «Automático») **con el usuario del rol que lo haría** (la mesera firma el pedido y la recogida; el cajero, el cobro). Idempotente: un paso ya hecho responde `skipped: true`.
+
+| `step` | Qué hace |
+|---|---|
+| `pedido` | Abre la mesa 4 (nota «Cliente con afán») y envía 2 tacos al pastor «Sin cebolla», tacos de birria con alergia «Maní» y un guacamole |
+| `alergia`, `qr`, `dashboard` | Nada (pasos para mirar) |
+| `agotado` | Marca agotada la gringa al pastor |
+| `recoger-parcial` | Recoge los tacos al pastor (el ticket queda «2 de 4») |
+| `recoger-todo` | Recoge lo que falta (el ticket sale de cocina) |
+| `cobro` | Abre turno si no hay; cobra en 2 partes iguales: efectivo con propina sugerida y Nequi. Devuelve `fiscalDocumentId` |
+| `documento` | Devuelve `fiscalDocumentId` y `fiscalNumber` del cobro |
+
+Respuesta: `{ "step": "cobro", "orderId": "…", "fiscalDocumentId": "…" }`. Error `400 demo_step_order` si se pide un paso antes del pedido.
+
 ### `GET /api/health` · Público → `{ "ok": true, "sseSubscribers": 3, "demoMode": true }`
 
 ## 12. Notas para las UIs
@@ -782,5 +821,5 @@ Restaura la semilla (carta, mesas, usuarios, 30 días de historial, turno de hoy
 - **Mesera en el pase**: la cocina no marca nada. La mesera ve en su app lo enviado (`status: "sent"`) y lo marca recogido por ítem (`POST /api/orders/:id/pickup`) o por ticket (`POST /api/kitchen/tickets/:batchId/pickup`). Ante `pickup.overdue` muestra el aviso («mesa 4 lleva 25 min sin recoger») y usa `GET /api/pickups/pending` para la lista completa.
 - **Cocina**: suscríbete a `kitchen:<stationId>` y refresca `GET /api/kitchen/tickets?stationId=`. Sin botones ni teclado: es una pantalla de solo lectura. El color por antigüedad sale de `thresholds` y `startedAt`; las alergias (`allergy`) van en rojo y aparte de `quickNotes` y `notes`.
 - **QR**: `GET /api/public/menu/:qrToken` + `GET /api/public/stream/:qrToken`; ante `product.availability_changed` puedes actualizar en sitio con `payload.products` sin refetch.
-- **Caja**: tras `payment.created` u `order.closed`, refresca la cuenta y el turno.
+- **Caja**: tras `payment.created` u `order.closed`, refresca la cuenta y el turno. Si la cuenta abierta en pantalla se cerró desde otro equipo, caja la suelta y avisa.
 - Ante `demo.reset` o `settings.updated`, recarga todo.
