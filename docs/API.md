@@ -24,7 +24,17 @@
 }
 ```
 
-`data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `session_revoked` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400). Los códigos de dominio se listan en cada endpoint.
+`data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `session_revoked` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400), `invalid_body` (400, JSON roto: ya no se trata como cuerpo vacío), `origin_mismatch` (403). Los códigos de dominio se listan en cada endpoint.
+
+**Errores de la base de datos** (`toHttpError`): se desenvuelve la causa de Postgres y se traduce, siempre sin SQL ni parámetros en el mensaje (en cualquier modo): `23505` → `409 conflict` con mensaje por entidad («Ya existe una categoría con ese nombre», «…un producto…», «…una estación…», «…una mesa con esa etiqueta», «…un usuario activo con ese nombre»); `23503` → `400 invalid_reference` («Referencia a un registro que no existe»); `23514` (CHECK) y `22003` (número fuera de rango) → `400 validation_error`; cualquier otro código de Postgres → `500 server_error` genérico.
+
+**Validación**: los mensajes de `data.issues[].message` salen en español desde un traductor central (`server/utils/zodEs.ts`): «es obligatorio», «no puede estar vacío», «debe tener como máximo N caracteres», «no es un identificador válido», etc. `message` resume el primero: «Datos inválidos (name): no puede estar vacío». Los 404 concuerdan en género: «Categoría no encontrada», «Producto no encontrado».
+
+**PATCH sin campos válidos** (cuerpo vacío o solo campos desconocidos) → `400 empty_patch` «No hay cambios para guardar» (antes 500).
+
+**Origen (CSRF)**: los métodos `POST/PUT/PATCH/DELETE` con cabecera `Origin` (o, si falta, `Referer`) cuyo host no coincide con el `Host` de la petición (o `X-Forwarded-Host`) responden `403 origin_mismatch`. Detrás de un túnel el Host es el dominio del túnel y coincide. Sin `Origin` ni `Referer` (curl, tests) se permite.
+
+**Nombres únicos por tenant** (migración 0006): categoría, producto y estación por nombre, mesa por etiqueta (sin distinguir mayúsculas ni espacios de borde) y usuario por nombre entre los **activos** (desactivar libera el nombre; reactivar puede chocar: `409`).
 
 ## 1. Tiempo real (SSE)
 
@@ -50,9 +60,9 @@ Cada cambio de dominio escribe una fila en `order_events` dentro de la misma tra
 |---|---|---|
 | `kitchen:<stationId>` | Pantalla de una estación (Cocina, Barra), solo lectura | Tickets de esa estación: entran al enviar y salen al recogerlos |
 | `kitchen` | Pantalla que ve todas las estaciones | Todo lo de cocina |
-| `waiter` | App de mesera | Mesas, órdenes, recogidas, rechazos por agotado, recordatorios de «sin recoger» |
+| `waiter` | App de mesera (no `cocina`: lleva ids de orden y mesa) | Mesas, órdenes, recogidas, rechazos por agotado, recordatorios de «sin recoger» |
 | `menu` | Mesera, cocina y QR público | Agotados, porciones, cambios de carta y de marca |
-| `cashier` | Caja (solo `admin`, `cajero`) | Órdenes, cuenta pedida, pagos, turno |
+| `cashier` | Caja (solo `admin`, `cajero`) | Órdenes, cuenta pedida o reabierta, pagos, turno |
 | `dashboard` | Dashboard (solo `admin`, `cajero`) | Ventas y tiempos en vivo |
 
 Un evento enviado al canal `kitchen` (difusión: agotados, cierre de orden, reinicio) llega también a quien escucha `kitchen:<id>`. Suscribirse a `kitchen` recibe los eventos de todas las estaciones.
@@ -75,13 +85,14 @@ data: {"at":"2026-11-01T22:40:00.000Z"}
 ```
 
 - Los eventos de dominio van **sin nombre** (`onmessage` / `addEventListener('message')`); `id` es el `seq`.
+- `channels` vacío o solo comas → `400`. Pedir un canal que tu rol no puede escuchar → `403 channel_forbidden` (`cocina` no puede `waiter`).
 - `ready` llega una vez, cuando terminó el replay. Trae `lastSeq`: carga el estado con los endpoints de lectura **después** de `ready` y guarda ese número.
 - `ping` llega cada ~20 s. Si pasan 45 s sin nada, reconecta.
 - **Reconexión sin pérdidas**: `EventSource` reenvía solo la cabecera `Last-Event-ID` y el servidor reenvía lo perdido antes de seguir en vivo. Si reconectas a mano (por ejemplo tras recargar la página), usa `?after=<último seq guardado>`. Sin `after` ni `Last-Event-ID`, el stream arranca en vivo desde el seq actual.
 
 ### `GET /api/events?after=<seq>&channels=<lista>[&limit=500]` · Rol: staff
 
-Replay por HTTP (para la cola offline o para depurar). Filtra por los canales que tu rol puede ver.
+Replay por HTTP (para la cola offline o para depurar). Con `channels` vacío responde `400` y con un canal que tu rol no puede ver, `403 channel_forbidden` (igual que el stream).
 
 ```json
 { "events": [ { "seq": 23, "type": "order.sent", … } ], "lastSeq": 31, "hasMore": false }
@@ -91,7 +102,7 @@ Replay por HTTP (para la cola offline o para depurar). Filtra por los canales qu
 
 ### `GET /api/public/stream/:qrToken` · Público
 
-Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente. Diferencias por ser público:
+Igual que `/api/stream` pero fijo en el canal `menu` y con `?after=<seq>` para reanudar (tope de replay público abajo). Para el QR del cliente. Diferencias por ser público:
 
 - Los eventos salen **proyectados**: `actorId: null`, `orderId: null`, `channels: ["menu"]` y en `payload` solo `products`, `entity` e `id`.
 - El replay por `Last-Event-ID` solo cubre los últimos 200 eventos; si el cliente viene de más atrás arranca en vivo (el `ready` trae el `lastSeq` actual): recarga la carta y sigue.
@@ -113,7 +124,8 @@ Igual que `/api/stream` pero fijo en el canal `menu`. Para el QR del cliente. Di
 | `item.unpicked` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, itemIds, stationIds}`: se deshizo un recogido y el plato vuelve a su ticket |
 | `pickup.overdue` | waiter | `{orderId, tableId, itemIds, minutesWaiting, lateMin}`: una sola vez por ítem, al pasar `lateMin` sin recoger |
 | `item.voided` | waiter, cashier, dashboard, `kitchen:<id>` si ya estaba en cocina | `{orderId, itemIds, stationIds, previousStatus}` |
-| `order.bill_requested` | waiter, cashier | `{orderId, tableId}` |
+| `order.bill_requested` | waiter, cashier | `{orderId, tableId}`. Solo la primera vez: pedirla de nuevo no la repite |
+| `order.bill_reopened` | waiter, cashier | `{orderId, tableId, trigger}` con `trigger` = `items_added` \| `sent`. Se emite cuando, con la cuenta ya pedida, se agregan o se envían platos: `billRequestedAt` vuelve a `null` y la mesa deja de estar en `pidio_cuenta`. La pre-cuenta que el cliente vio ya no vale: la mesera debe volver a pedirla y caja ve el cambio |
 | `order.voided` | waiter, cashier, dashboard, `kitchen:<id>` | `{orderId, tableId, itemIds, stationIds}` |
 | `table.moved` | waiter, cashier, kitchen | `{orderId, fromTableId, toTableId}` |
 | `table.merged` | waiter, cashier, kitchen | `{targetTableId, tableIds, orderId, itemIds}` |
@@ -246,7 +258,7 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
 
 ## 4. Mesas
 
-### `GET /api/tables` · Rol: staff
+### `GET /api/tables` · Rol: mesero, admin, cajero (la cocina no: trae totales y comensales)
 
 ```json
 {
@@ -335,7 +347,9 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 - `seat`: puesto o comensal (1–30) o `null` (compartido).
 - `paidAmount`: lo asignado a ese ítem por cobros divididos por ítem o por puesto.
 
-### `GET /api/orders` · Rol: staff
+**Las órdenes no tienen dueña (decisión de diseño).** Cualquier mesera, cajero o admin puede ver y operar cualquier orden abierta (agregar, enviar, fire, anular ítem, recoger, pedir la cuenta): en un restaurante pequeño las meseras se cubren entre sí. La responsabilidad se conserva por rastro, no por bloqueo: `openedBy` en la orden y `actor_id` en cada fila de `order_events` (quién ejecutó cada acción, no quién abrió la orden; lo verifica `tests/cuenta-caja-validaciones.spec.ts`). El rol `cocina` no lee órdenes, cuentas ni mesas: solo `/api/kitchen/*`, `/api/menu` y los canales `kitchen:*` y `menu`.
+
+### `GET /api/orders` · Rol: mesero, admin, cajero
 
 Órdenes abiertas (mesa y para llevar), en orden de apertura:
 
@@ -346,9 +360,9 @@ Separa las mesas unidas a `:id`. Devuelve el cuerpo de `GET /api/tables`. Evento
 
 ### `POST /api/orders` · Rol: mesero, admin, cajero
 
-Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "note"?: string }` (`note` = nota general de la orden, ≤ 200). `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
+Body: `{ "id"?: uuid, "channel": "mesa" | "llevar", "tableId"?: uuid, "guests"?: int, "note"?: string }` (`note` = nota general de la orden, ≤ 200; una nota de solo espacios se guarda como `null`, igual que `notes` y `allergyNote` de los ítems). `mesa` exige `tableId`; `llevar` no lo admite. Si `id` ya existe, devuelve esa orden (reintento seguro). Devuelve OrderView. Errores: `400 table_required`, `table_not_allowed`, `409 table_occupied`, `table_merged`.
 
-### `GET /api/orders/:id` · Rol: staff → OrderView
+### `GET /api/orders/:id` · Rol: mesero, admin, cajero → OrderView
 
 ### `PATCH /api/orders/:id` · Rol: mesero, admin, cajero
 
@@ -375,7 +389,7 @@ Campos de ítem: `id`? (uuid), `productId`, `qty` (1–50, por defecto 1), `modi
 
 Respuesta: `{ "itemIds": [...nuevos], "skipped": [...ids que ya existían], "order": OrderView }`.
 
-No rechaza agotados (eso pasa al enviar). Errores: `400 invalid_product`, `invalid_qty`, `invalid_quick_note` (`data.quickNoteId`), `invalid_modifier` (`data.modifierIds`), `modifier_group_selection` (`data.groupId, min, max, selected`), `409 order_not_open`, `item_id_taken`. Evento `order.items_added`.
+No rechaza agotados (eso pasa al enviar). Errores: `400 invalid_product`, `invalid_qty`, `invalid_quick_note` (`data.quickNoteId`), `invalid_modifier` (`data.modifierIds`), `modifier_group_selection` (`data.groupId, min, max, selected`), `negative_price` (descuentos de modificadores que dejan el precio unitario en negativo; ya no es 500), `409 order_not_open`, `item_id_taken`, `order_too_large` (más de 300 unidades vivas por orden: `data.units, max`; 50 por línea sigue igual). Evento `order.items_added`. La respuesta trae `billReopened` (ver `request-bill`).
 
 ### `POST /api/orders/:id/send` · Rol: mesero, admin, cajero · Idempotente (úsala siempre)
 
@@ -386,7 +400,7 @@ Envía a cocina los borradores. Body (todo opcional):
 ```
 
 - `items`: agrega y envía en una sola operación (ideal para la cola offline: un comando, una clave).
-- `itemIds`: envía solo esos borradores (por defecto, todos). Si llegan `items`, se envían solo los recién agregados más los `itemIds` explícitos: los borradores de otro dispositivo no salen con la cola offline.
+- `itemIds`: envía solo esos borradores (por defecto, todos). Un id que no pertenece a la orden → `400 unknown_items` (`data.itemIds`); uno que ya se envió se tolera (reintento de la cola offline). Si llegan `items`, se envían solo los recién agregados más los `itemIds` explícitos: los borradores de otro dispositivo no salen con la cola offline.
 - `holdCourses`: los ítems de esos cursos salen retenidos (`held=true`).
 
 Al enviar, cada ítem se valida contra la disponibilidad **en ese momento**: si el producto está agotado o no alcanzan las porciones, queda `rejected_sold_out`. Las porciones se descuentan aquí (no al pagar), con bloqueo de fila: nunca hay sobreventa.
@@ -396,13 +410,14 @@ Al enviar, cada ítem se valida contra la disponibilidad **en ese momento**: si 
   "orderId": "01a1993e-…",
   "batchId": "01a1993f-…",
   "sent": ["01a1993f-…", "01a1993f-…"],
-  "rejected": [ { "itemId": "…", "productId": "…", "reason": "portions_exhausted" } ],
+  "rejected": [ { "itemId": "…", "productId": "…", "reason": "portions_exhausted", "portionsLeft": 0 } ],
+  "billReopened": false,
   "order": { …OrderView },
   "replayed": false
 }
 ```
 
-`reason`: `sold_out`, `portions_exhausted` o `retired`. Sin borradores responde `200` con `sent: []` y `batchId: null`. Eventos: `order.sent`; `item.rejected_sold_out` si hubo rechazos; `product.availability_changed` si cambió algún contador.
+`reason`: `sold_out`, `portions_exhausted` (no quedan), `portions_insufficient` (quedan, pero menos de las pedidas: `portionsLeft` dice cuántas, para que la mesera baje la cantidad) o `retired`. `billReopened: true` avisa que la cuenta ya pedida se reabrió (ver `order.bill_reopened`). Sin borradores responde `200` con `sent: []` y `batchId: null`. Eventos: `order.sent`; `item.rejected_sold_out` si hubo rechazos; `product.availability_changed` si cambió algún contador.
 
 ### `POST /api/orders/:id/fire` · Rol: mesero, admin, cajero
 
@@ -418,7 +433,7 @@ Body: `{ "reason": "cliente cambió de opinión", "approval"?: { "userId": uuid,
 
 ### `POST /api/orders/:id/pickup` · Rol: mesero, admin, cajero
 
-La mesera marca **recogidos** en el pase ítems sueltos. Body: `{ "itemIds"?: [uuid] }` (sin lista: todo lo enviado y no retenido de la orden). Guarda `pickedUpAt`. Respuesta: `{ "orderId", "itemIds": [...recogidos], "order": OrderView }`. Errores: `409 invalid_transition` (`data.itemId, from`: el ítem no está `sent`), `409 item_held` (curso retenido: dispáralo primero), `404`. Evento `item.picked_up`. Para recoger el ticket completo de un toque usa `POST /api/kitchen/tickets/:batchId/pickup` (§6).
+La mesera marca **recogidos** en el pase ítems sueltos. Body: `{ "itemIds"?: [uuid] }` (sin la clave: todo lo enviado y no retenido de la orden; una lista vacía es `400`, no significa «todo»). Guarda `pickedUpAt`. Respuesta: `{ "orderId", "itemIds": [...recogidos], "order": OrderView }`. Errores: `409 invalid_transition` (`data.itemId, from`: el ítem no está `sent`), `409 item_held` (curso retenido: dispáralo primero), `404`. Evento `item.picked_up`. Para recoger el ticket completo de un toque usa `POST /api/kitchen/tickets/:batchId/pickup` (§6).
 
 ### `POST /api/orders/:id/unpickup` · Rol: mesero, admin, cajero
 
@@ -428,11 +443,15 @@ Deshace un recogido equivocado (el «Deshacer» del toast de la mesera): `picked
 
 Sin body. La mesa pasa a `pidio_cuenta`. Devuelve OrderView. Evento `order.bill_requested`.
 
+- Sin ningún plato enviado → `409 nothing_to_bill`.
+- **Idempotente**: pedirla otra vez devuelve la orden tal cual, conserva la hora original de `billRequestedAt` (mide la espera del cliente) y no repite el evento.
+- **Se reabre sola**: si después se agregan platos (`/items`) o se envían (`/send`), `billRequestedAt` vuelve a `null`, se emite `order.bill_reopened` y las respuestas de `/items` y `/send` traen `billReopened: true`. Pendiente de UI: mostrar «La cuenta cambió: vuelve a pedirla».
+
 ### `POST /api/orders/:id/void` · Rol: admin, cajero
 
 Body: `{ "reason": "…" }`. Anula la orden entera (solo si no tiene pagos) y devuelve al contador las porciones de lo enviado sin recoger (emite `product.availability_changed`). Devuelve OrderView. Error `409 order_has_payments`. Evento `order.voided`.
 
-### `GET /api/orders/:id/bill` · Rol: staff
+### `GET /api/orders/:id/bill` · Rol: mesero, admin, cajero
 
 Pre-cuenta (Ley 1935, art. 4: detalle antes de pagar).
 
@@ -489,7 +508,7 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y
 }
 ```
 
-- `urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío, o disparo si era un curso retenido). Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
+- `urgency`: `ok`, `warn` (≥ `warnMin`) o `late` (≥ `lateMin`), medido desde `startedAt` (envío, o disparo si era un curso retenido). Si todo el ticket está retenido (`allHeld: true`), `urgency` es siempre `ok`: aún no hay nada que preparar. Para el reloj en vivo usa `serverTime` como referencia y no el reloj del TV.
 - `allergy` viene **separada** de las notas para pintarla en rojo; `hasAllergy` marca el ticket completo.
 - `waiterName`: quien abrió la orden. `pickedItems`: lo de este mismo envío y estación que ya se recogió (para el «2 de 5» y «ya salieron» del ticket parcial), sin pedir cada orden.
 - `orderNote` es la nota general de la orden. `held: true` = curso retenido (muéstralo atenuado). `allHeld`: todo el ticket está retenido.
@@ -565,8 +584,8 @@ Todos con Rol: cajero, admin. Los cuatro devuelven un **SessionSummary**:
 
 - `GET /api/cashier/session` → `{ "session": SessionSummary | null }`. La semilla deja abierto el turno de hoy.
 - `POST /api/cashier/session/open` con body `{ "openingFloat": int ≥ 0 }`. Error `409 session_already_open`. Evento `cash.session_opened`.
-- `POST /api/cashier/session/movements` con body `{ "type": "in" | "out", "amount": int > 0, "reason": "…" }`. Error `409 no_open_session`. Evento `cash.movement`.
-- `POST /api/cashier/session/close` con body `{ "countedCash": int ≥ 0, "notes"?: string }`. Evento `cash.session_closed`.
+- `POST /api/cashier/session/movements` con body `{ "type": "in" | "out", "amount": int > 0, "reason": "…" }`. Errores `409 no_open_session` y `409 cash_out_exceeds_expected` (una salida mayor que el efectivo esperado del turno; `data.expectedCash, amount`). Evento `cash.movement`.
+- `POST /api/cashier/session/close` con body `{ "countedCash": int ≥ 0, "notes"?: string }`. Si `countedCash` difiere del esperado, `notes` (≥ 3 caracteres) es obligatoria: `400 difference_note_required` (`data.difference`). Evento `cash.session_closed`.
 - `GET /api/cashier/sessions[?limit=10]` → `SessionSummary[]` (más reciente primero; la semilla trae un turno cerrado por día).
 
 ### `GET /api/cashier/orders` · Rol: cajero, admin
@@ -596,7 +615,7 @@ Cobra una parte de la cuenta con uno o varios medios de pago. Exige turno abiert
 | `items` (`itemIds`) | lo pendiente de esos ítems | Suma exacta. Un ítem ya pagado da `400 invalid_items` |
 | `equal` (`parts`: 2–20) | `ceil(saldo / partes restantes)`; la última parte paga el saldo | Suma exacta |
 
-`tenders[]`: `method` (`efectivo`, `datafono`, `nequi`, `daviplata`, `breb`, `transferencia`), `amount` (entero > 0, sin propina), `tip`? (entero ≥ 0), `received`? (solo efectivo: lo que entregó el cliente; por defecto, exacto), `reference`? (voucher, número de transacción). Cambio en efectivo = `received − amount − tip`.
+`tenders[]`: `method` (`efectivo`, `datafono`, `nequi`, `daviplata`, `breb`, `transferencia`), `amount` (entero > 0, sin propina), `tip`? (entero ≥ 0), `received`? (solo efectivo: lo que entregó el cliente; por defecto, exacto), `reference` (voucher, número de transacción: **obligatoria, mínimo 4 caracteres, en todo medio que no sea efectivo**; si falta → `400 reference_required`, `data.method`). Cambio en efectivo = `received − amount − tip`.
 
 Propina: solo si `settings.tipsEnabled` (si no, `400 tips_disabled`). La suma de propinas de la orden no puede superar el 10 % de la base sin INC (`400 tip_over_cap`, `data.max`). No hace parte de la base del INC.
 
@@ -778,7 +797,7 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 
 `PATCH /api/admin/settings` body (todo opcional, se mezcla con lo actual): `{ brand?: { name?, logoUrl?: url https | ruta del sitio ("/brand/logo.svg") | null, colors?: { primary?, secondary?, accent? } (#RRGGBB) }, tipsEnabled?: boolean, kitchenThresholds?: { warnMin?, lateMin? }, timezone?: zona IANA ("America/Bogota"; otra cosa: 400), payments?: { brebKey?: string (3–60) | null, brebQrUrl?: url | ruta del sitio | null } }`. Error `400 invalid_thresholds` si `warnMin ≥ lateMin`. Emite `settings.updated`.
 
-Errores de admin: `409 label_taken`, `cannot_demote_self`; `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`.
+Errores de admin: `409 label_taken`, `cannot_demote_self`, `last_admin` (no se desactiva ni se quita el rol al último admin activo; se decide con las filas de los admins bloqueadas en la misma transacción, así dos admins que se desactivan a la vez no se dejan sin acceso), `conflict` (nombre repetido, ver §0); `400 invalid_pin`, `invalid_min_max`, `station_required`, `no_floor`, `category_required`, `product_required`, `empty_patch`, `modifier_group_unsatisfiable` (un grupo activo no puede exigir `minSelect` mayor que sus opciones activas: al editar el grupo con opciones, al quitar opciones y al enlazarlo a un producto; un grupo recién creado sin opciones se permite hasta enlazarlo), `negative_price` (con los descuentos de sus modificadores, el producto podría quedar con precio negativo; se revisa al crear/editar modificadores, enlazar grupos y bajar el precio). `logoUrl`, `imageUrl` y `brebQrUrl` ya no aceptan rutas con segmentos `..` o `.`.
 
 Notas rápidas: `global` aplica a toda la carta, `category` a los productos de una categoría y `product` a uno solo. El alcance decide la referencia: al cambiar `scope`, la referencia que no corresponde se pone en `null`.
 
@@ -832,7 +851,7 @@ Ejecuta un paso del guion de `/demo` («Hacerlo por mí» y «Automático») **c
 
 Respuesta: `{ "step": "cobro", "orderId": "…", "fiscalDocumentId": "…" }`. Error `400 demo_step_order` si se pide un paso antes del pedido.
 
-### `GET /api/health` · Público → `{ "ok": true, "sseSubscribers": 3 }`
+### `GET /api/health` · Público → `{ "ok": true }`; con sesión además `sseSubscribers`
 
 Ya no publica `demoMode` (configuración interna).
 
