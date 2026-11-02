@@ -23,7 +23,7 @@ const eventsOf = (t: TestTenant, orderId: string, type: string) =>
 
 async function draftOrder(t: TestTenant) {
   const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-  const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 1 }]))
+  const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1 }]))
   return { id: o.id, itemId: added.itemIds[0]! }
 }
 
@@ -55,7 +55,7 @@ describe('O1: pedir la cuenta', () => {
     const o = await draftOrder(t)
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     await t.as('mesera', (ctx) => requestBill(ctx, o.id))
-    const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-HOR'), qty: 1 }]))
+    const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-MAN'), qty: 1 }]))
     expect(added.billReopened).toBe(true)
     expect(added.order.billRequestedAt).toBeNull()
     const ev = await eventsOf(t, o.id, 'order.bill_reopened')
@@ -67,7 +67,7 @@ describe('O1: pedir la cuenta', () => {
   it('enviar un borrador que ya estaba antes de pedir la cuenta también la reabre; un reenvío sin borradores no', async () => {
     const o = await draftOrder(t)
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-HOR'), qty: 1 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-MAN'), qty: 1 }]))
     // Con un borrador pendiente la cuenta se puede pedir (hay algo enviado); lo borrador no cuenta
     await t.as('mesera', (ctx) => requestBill(ctx, o.id))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
@@ -88,7 +88,7 @@ describe('O1: pedir la cuenta', () => {
     const o = await draftOrder(t)
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     await t.as('mesera', (ctx) => requestBill(ctx, o.id))
-    const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-TAM'), qty: 1 }]))
+    const added = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LCO'), qty: 1 }]))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id, { itemIds: added.itemIds }))
     expect(sent.billReopened).toBe(false) // ya se reabrió al agregar
     expect((await t.as('mesera', (ctx) => getOrderView(ctx, o.id))).billRequestedAt).toBeNull()
@@ -127,24 +127,24 @@ describe('O5, O7, O8, O10: pase, porciones, topes y notas', () => {
   })
 
   it('faltan porciones (quedan 3 y piden 5): motivo propio y cuántas quedan; con 0 sigue «portions_exhausted»', async () => {
-    await setPortions(t, 'FUE-COC', 3)
+    await setPortions(t, 'PIC-EMP', 3)
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('FUE-COC'), qty: 5 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 5 }]))
     const r = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     expect(r.rejected[0]).toMatchObject({ reason: 'portions_insufficient', portionsLeft: 3 })
 
-    await setPortions(t, 'FUE-COC', 0)
+    await setPortions(t, 'PIC-EMP', 0)
     const o2 = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o2.id, [{ productId: t.product('FUE-COC'), qty: 1 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o2.id, [{ productId: t.product('PIC-EMP'), qty: 1 }]))
     const r2 = await t.as('mesera', (ctx) => sendOrder(ctx, o2.id))
     expect(r2.rejected[0]).toMatchObject({ reason: 'portions_exhausted', portionsLeft: 0 })
   })
 
   it('tope de unidades por orden: la suma acumulada pasa el límite → 409', async () => {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    const lines = Array.from({ length: MAX_UNITS_PER_ORDER / 50 }, () => ({ productId: t.product('BEB-JAM'), qty: 50 }))
+    const lines = Array.from({ length: MAX_UNITS_PER_ORDER / 50 }, () => ({ productId: t.product('JUG-LIM'), qty: 50 }))
     await t.as('mesera', (ctx) => addItems(ctx, o.id, lines))
-    await expect(t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 1 }]))).rejects.toMatchObject({
+    await expect(t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1 }]))).rejects.toMatchObject({
       statusCode: 409,
       code: 'order_too_large'
     })
@@ -153,7 +153,7 @@ describe('O5, O7, O8, O10: pase, porciones, topes y notas', () => {
   it('notas de solo espacios quedan en null en la orden y en los ítems', async () => {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar', note: '   ' }))
     expect(o.note).toBeNull()
-    const r = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 1, notes: '   ', allergyNote: '  ' }]))
+    const r = await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1, notes: '   ', allergyNote: '  ' }]))
     const item = r.order.items[0]!
     expect(item.notes).toBeNull()
     expect(item.allergy).toBeNull()
@@ -174,7 +174,7 @@ describe('O13: urgency con todo retenido', () => {
   it('un ticket con todo retenido no sube a warn/late por la edad', async () => {
     const t = await createTenant('urg')
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 1, hold: true }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1, hold: true }]))
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     await t.as('admin', async ({ tx }) => {
       const { orderItems } = await import('../server/db/schema')
@@ -193,7 +193,7 @@ describe('caja: salidas, referencias y arqueo (O2, O4)', () => {
     await t.as('cajero', (ctx) => openSession(ctx, 100_000))
   })
 
-  async function sent(sku = 'BEB-JAM') {
+  async function sent(sku = 'JUG-LIM') {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
     await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product(sku), qty: 1 }]))
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))

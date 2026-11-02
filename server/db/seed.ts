@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { and, ne, sql } from 'drizzle-orm'
-import type { PaymentMethod, TaxCode } from '../../shared/types'
+import { COMP_REASON_LABEL, type CompReason, type PaymentMethod, type TaxCode } from '../../shared/types'
 import { lineAmounts } from '../domain/money'
 import { localDateKey, startOfLocalDay } from '../domain/time'
 import { buildSimulatedPos } from '../fiscal/simulated'
@@ -29,17 +29,21 @@ import {
 } from './schema'
 import {
   DEMO_CATEGORIES,
+  DEMO_COMP_REASONS,
   DEMO_FISCAL,
+  DEMO_FLOOR,
   DEMO_GROUPS,
+  DEMO_LOCATION,
   DEMO_PRODUCTS,
   DEMO_QUICK_NOTES,
-  DEMO_PHOTOS,
   DEMO_SETTINGS,
   DEMO_STATIONS,
   DEMO_TABLES,
   DEMO_TENANT,
+  DEMO_TAB_NAMES,
   DEMO_TENANT_SLUG,
-  DEMO_USERS
+  DEMO_USERS,
+  photoFor
 } from './seed-data'
 import { nextCounter, withTenant, type TenantCtx } from './tenant'
 
@@ -124,7 +128,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
     })
 
   const locationId = id('location')
-  await tx.insert(locations).values({ id: locationId, tenantId, name: 'Sede principal', address: 'Dirección de demostración' })
+  await tx.insert(locations).values({ id: locationId, tenantId, name: DEMO_LOCATION.name, address: DEMO_LOCATION.address })
 
   const userIds: Record<string, string> = {}
   for (const u of DEMO_USERS) {
@@ -139,7 +143,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
   }
 
   const floorId = id('floor:salon')
-  await tx.insert(floors).values({ id: floorId, tenantId, locationId, name: 'Salón', sort: 1 })
+  await tx.insert(floors).values({ id: floorId, tenantId, locationId, name: DEMO_FLOOR, sort: 1 })
   const tableRows = DEMO_TABLES.map((t, i) => ({
     id: id(`table:${t.label}`),
     tenantId,
@@ -187,7 +191,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
       stationId: stationIds[cat.station]!,
       sort: pi + 1,
       sku: p.sku,
-      imageUrl: DEMO_PHOTOS[p.name] ?? null,
+      imageUrl: photoFor(p.name),
       portionsLeft: p.portions ?? null,
       isDaily: p.daily ?? false
     })
@@ -228,13 +232,14 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
 
 // ---------------------------------------------------------------- historial
 
+// Bar: abre en la tarde, pico de noche (y de partido)
 const HOUR_WEIGHTS: [number, number][] = [
-  [11, 2], [12, 9], [13, 12], [14, 8], [15, 3], [16, 2], [17, 2], [18, 4], [19, 8], [20, 10], [21, 7], [22, 2]
+  [14, 2], [15, 3], [16, 5], [17, 6], [18, 8], [19, 10], [20, 12], [21, 10], [22, 6]
 ]
-// Domingo..sábado: viernes y sábado más altos
-const DAY_BASE = [42, 26, 28, 30, 34, 54, 62]
+// Domingo..sábado: fin de semana y miércoles de cubetazo más altos
+const DAY_BASE = [40, 14, 16, 24, 22, 40, 46]
 const METHODS: [PaymentMethod, number][] = [
-  ['efectivo', 30], ['datafono', 33], ['nequi', 16], ['daviplata', 5], ['breb', 10], ['transferencia', 6]
+  ['efectivo', 32], ['datafono', 30], ['nequi', 18], ['daviplata', 5], ['breb', 10], ['transferencia', 5]
 ]
 
 interface HistoryRefs {
@@ -251,7 +256,7 @@ interface HistoryRefs {
 
 async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
   const { tx, tenantId } = ctx
-  const rand = mulberry32(20261101)
+  const rand = mulberry32(20261102)
   const pickWeighted = <T>(list: [T, number][]): T => {
     const total = list.reduce((a, [, w]) => a + w, 0)
     let x = rand() * total
@@ -259,11 +264,11 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
     return list[list.length - 1]![0]
   }
   const between = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1))
-  const byCat = (cats: string[]) => DEMO_PRODUCTS.filter((p) => cats.includes(p.category)).map((p) => [p, p.weight] as [typeof p, number])
-  const mains = byCat(['tacos', 'antojitos', 'fuertes', 'sopas'])
-  const drinks = byCat(['sin_alcohol', 'con_alcohol'])
-  const starters = DEMO_PRODUCTS.filter((p) => ['ANT-GUA', 'ANT-NAC', 'ANT-ELO', 'ANT-ESQ'].includes(p.sku)).map((p) => [p, p.weight] as [typeof p, number])
-  const desserts = byCat(['postres'])
+  const byCat = (cats: string[]) => DEMO_PRODUCTS.filter((p) => cats.includes(p.category) && !p.daily).map((p) => [p, p.weight] as [typeof p, number])
+  const drinks = byCat(['cocteles', 'cervezas', 'sangrias', 'malteadas', 'sodas', 'jugos', 'calientes'])
+  const buckets = byCat(['cubetazos', 'licores'])
+  const snacks = byCat(['picar'])
+  const giftable = DEMO_PRODUCTS.filter((p) => ['PIC-EMP', 'SOD-SAB', 'COC-LAG', 'CER-BUD'].includes(p.sku))
   const waiters = [refs.userIds.mesera1!, refs.userIds.mesera2!]
   const cashier = refs.userIds.cajero!
 
@@ -282,27 +287,34 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
     const weekday = new Date(`${localDateKey(dayStart, refs.tz)}T12:00:00Z`).getUTCDay()
     const count = Math.round(DAY_BASE[weekday]! * (0.85 + rand() * 0.3))
     const sessionId = refs.id(`history:session:${d}`)
-    const sessionOpen = new Date(dayStart.getTime() + 11 * 3600000)
+    const sessionOpen = new Date(dayStart.getTime() + 13 * 3600000)
     let cashTotal = 0
-    const dayOrders: { closedAt: Date }[] = []
+    const tabsOfDay = new Set<string>()
 
     for (let k = 0; k < count; k++) {
       const hour = pickWeighted(HOUR_WEIGHTS)
       const openedAt = new Date(dayStart.getTime() + hour * 3600000 + between(0, 59) * 60000 + between(0, 59) * 1000)
-      const isTable = rand() < 0.72
-      const closedAt = new Date(openedAt.getTime() + (isTable ? between(40, 95) : between(15, 28)) * 60000)
+      const kindRoll = rand()
+      const channel: 'mesa' | 'barra' | 'llevar' = kindRoll < 0.8 ? 'mesa' : kindRoll < 0.94 ? 'barra' : 'llevar'
+      const isTable = channel === 'mesa'
+      const closedAt = new Date(openedAt.getTime() + (channel === 'llevar' ? between(10, 20) : between(45, 150)) * 60000)
       if (closedAt > cutoff || openedAt < sessionOpen) continue
       orderNumber += 1
       const orderId = refs.id(`history:order:${d}:${k}`)
-      const guests = isTable ? between(1, 5) : 1
-      const lines: { p: (typeof DEMO_PRODUCTS)[number]; qty: number; seat: number | null }[] = []
-      const mainCount = isTable ? guests : between(1, 3)
-      for (let g = 0; g < mainCount; g++) {
-        lines.push({ p: pickWeighted(mains), qty: 1, seat: isTable ? g + 1 : null })
-        if (rand() < (isTable ? 0.75 : 0.5)) lines.push({ p: pickWeighted(drinks), qty: 1, seat: isTable ? g + 1 : null })
+      const guests = isTable ? between(2, 5) : 1
+      const lines: { p: (typeof DEMO_PRODUCTS)[number]; qty: number; seat: number | null; round: number; comp?: CompReason }[] = []
+      // Rondas: cada persona pide algo de tomar; a veces la mesa va por cubetazo o media
+      const rounds = channel === 'llevar' ? 1 : between(1, 3)
+      for (let r = 0; r < rounds; r++) {
+        if (isTable && rand() < 0.3) lines.push({ p: pickWeighted(buckets), qty: 1, seat: null, round: r })
+        else for (let g = 0; g < guests; g++) if (rand() < 0.85) lines.push({ p: pickWeighted(drinks), qty: 1, seat: isTable ? g + 1 : null, round: r })
       }
-      if (isTable && rand() < 0.3) lines.push({ p: pickWeighted(starters), qty: 1, seat: null })
-      if (isTable && rand() < 0.2) lines.push({ p: pickWeighted(desserts), qty: between(1, 2), seat: null })
+      if (channel !== 'barra' && rand() < 0.55) lines.push({ p: pickWeighted(snacks), qty: between(1, 2), seat: null, round: 0 })
+      if (!lines.length) lines.push({ p: pickWeighted(drinks), qty: 1, seat: null, round: 0 })
+      // Promo de la semana (compras X, te regalan Y): una línea en cortesía
+      if (channel !== 'llevar' && rand() < 0.12) {
+        lines.push({ p: giftable[between(0, giftable.length - 1)]!, qty: 1, seat: null, round: 0, comp: pickWeighted(DEMO_COMP_REASONS) })
+      }
 
       let orderTotal = 0
       let orderTax = 0
@@ -321,12 +333,15 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         }
         const taxCode: TaxCode = line.p.taxCode ?? 'INC8'
         const a = lineAmounts(line.p.price, chosen.map((c) => c.delta), line.qty, taxCode)
-        orderTotal += a.lineTotal
-        orderTax += a.taxAmount
-        const sentAt = new Date(openedAt.getTime() + between(2, 6) * 60000)
-        const late = rand() < 0.07 ? between(8, 14) : 0
+        const lineTotal = line.comp ? 0 : a.lineTotal
+        const taxAmount = line.comp ? 0 : a.taxAmount
+        orderTotal += lineTotal
+        orderTax += taxAmount
+        const sentAt = new Date(openedAt.getTime() + (between(2, 6) + line.round * between(25, 40)) * 60000)
+        const late = rand() < 0.07 ? between(5, 10) : 0
         const readyAt = new Date(sentAt.getTime() + (between(line.p.prep[0], line.p.prep[1]) + late) * 60000 + between(0, 59) * 1000)
         const cat = DEMO_CATEGORIES.find((c) => c.key === line.p.category)!
+        const waiter = waiters[k % 2]!
         itemRows.push({
           id: itemId,
           tenantId,
@@ -337,18 +352,19 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
           qty: line.qty,
           taxCodeSnapshot: taxCode,
           taxRateBps: a.taxRateBps,
-          lineTotal: a.lineTotal,
-          taxAmount: a.taxAmount,
+          lineTotal,
+          taxAmount,
           course: 1,
           seat: line.seat,
           status: 'picked_up',
           stationId: refs.stationIds[cat.station]!,
-          sendBatchId: refs.id(`history:batch:${d}:${k}`),
-          createdBy: waiters[k % 2]!,
+          sendBatchId: refs.id(`history:batch:${d}:${k}:${line.round}`),
+          createdBy: waiter,
           createdAt: openedAt,
           sentAt,
-          // Recogido en el pase entre 1 y 3 min después de que el plato quedó listo
-          pickedUpAt: new Date(readyAt.getTime() + between(1, 3) * 60000)
+          // Recogido en el pase entre 1 y 3 min después de que quedó listo
+          pickedUpAt: new Date(readyAt.getTime() + between(1, 3) * 60000),
+          ...(line.comp ? { compReason: line.comp, compBy: waiter, compAt: sentAt, compValue: a.lineTotal } : {})
         })
         for (const c of chosen) {
           modRows.push({
@@ -364,24 +380,32 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         }
         fiscalLines.push({
           code: line.p.sku,
-          description: line.p.name,
+          description: line.comp ? `${line.p.name} (cortesía)` : line.p.name,
           qty: line.qty,
-          unitPrice: a.unitWithMods,
-          total: a.lineTotal,
+          unitPrice: line.comp ? 0 : a.unitWithMods,
+          total: lineTotal,
           taxCode,
           taxRateBps: a.taxRateBps,
-          taxAmount: a.taxAmount
+          taxAmount,
+          courtesy: line.comp ? { reason: COMP_REASON_LABEL[line.comp], listValue: a.lineTotal } : null
         })
       }
 
       const table = isTable ? refs.tableRows[between(0, refs.tableRows.length - 1)]! : null
+      let tabName: string | null = null
+      if (channel === 'barra') {
+        const base = DEMO_TAB_NAMES[between(0, DEMO_TAB_NAMES.length - 1)]!
+        tabName = tabsOfDay.has(base) ? `${base} ${k}` : base
+        tabsOfDay.add(tabName)
+      }
       orderRows.push({
         id: orderId,
         tenantId,
         locationId: refs.locationId,
         number: orderNumber,
         tableId: table?.id ?? null,
-        channel: isTable ? 'mesa' : 'llevar',
+        channel,
+        tabName,
         status: 'closed',
         guests,
         openedBy: waiters[k % 2]!,
@@ -390,14 +414,15 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         closedAt
       })
 
-      // Propina voluntaria: frecuente en mesa, rara para llevar; 10 % de la base sin INC
+      // Propina voluntaria: menos frecuente que en restaurante; 10 % de la base sin INC
       const base = orderTotal - orderTax
-      const tip = rand() < (isTable ? 0.62 : 0.08) ? Math.round((base * 0.1) / 100) * 100 : 0
-      const split = isTable && guests > 1 && rand() < 0.18
+      const tip = rand() < (isTable ? 0.45 : 0.08) ? Math.round((base * 0.1) / 100) * 100 : 0
+      const split = isTable && guests > 1 && rand() < 0.25
       const parts = split ? [Math.ceil(orderTotal / 2), orderTotal - Math.ceil(orderTotal / 2)] : [orderTotal]
       const chargeId = refs.id(`history:charge:${d}:${k}`)
       const fiscalPayments = []
       for (const [pi, amount] of parts.entries()) {
+        if (amount <= 0) continue
         const method = pickWeighted(METHODS)
         const t = pi === 0 ? tip : 0
         let received: number | null = null
@@ -436,7 +461,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         timezone: refs.tz,
         seller: { name: DEMO_TENANT.name, nit: DEMO_TENANT.nit, taxRegime: DEMO_TENANT.taxRegime },
         config: DEMO_FISCAL,
-        order: { id: orderId, number: orderNumber, channel: isTable ? 'mesa' : 'llevar', tableLabel: table?.label ?? null },
+        order: { id: orderId, number: orderNumber, channel, tableLabel: table?.label ?? null, tabName },
         lines: fiscalLines,
         payments: fiscalPayments
       })
@@ -453,7 +478,6 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         payload: doc.payload,
         issuedAt: closedAt
       })
-      dayOrders.push({ closedAt })
     }
 
     // Turno del día: los anteriores cerrados con arqueo; el de hoy queda abierto para la demo
@@ -469,11 +493,11 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
       openedAt: sessionOpen,
       openingFloat: opening,
       closedBy: isToday ? null : cashier,
-      closedAt: isToday ? null : new Date(dayStart.getTime() + 23 * 3600000),
+      closedAt: isToday ? null : new Date(dayStart.getTime() + 23.9 * 3600000),
       countedCash: isToday ? null : expected + diff!,
       expectedCash: isToday ? null : expected,
       difference: diff,
-      notes: null
+      notes: isToday || diff === 0 ? null : 'Diferencia menor en el arqueo'
     })
   }
 

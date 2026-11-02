@@ -12,10 +12,10 @@ describe('replay de eventos filtrado en SQL', () => {
   beforeAll(async () => {
     t = await createTenant('eventos')
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 1 }, { productId: t.product('TAC-PAS'), qty: 1, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 0)] }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1 }, { productId: t.product('PIC-CHO'), qty: 1, modifierIds: [t.modifier('chorizo', 0)] }]))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
-    cocina = (sent.order.items.find((i) => i.productId === t.product('TAC-PAS')) as { stationId: string }).stationId
-    await t.as('mesera', (ctx) => markSoldOut(ctx, t.product('BEB-HOR')))
+    cocina = (sent.order.items.find((i) => i.productId === t.product('PIC-CHO')) as { stationId: string }).stationId
+    await t.as('mesera', (ctx) => markSoldOut(ctx, t.product('JUG-MAN')))
   })
   afterAll(() => closeDb())
 

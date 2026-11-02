@@ -17,13 +17,13 @@ async function populate(t: TestTenant) {
   await t.as('mesera', (ctx) =>
     withIdempotency(ctx, 'k-1', 'send', {}, async () => {
       await addItems(ctx, order.id, [
-        { productId: t.product('TAC-PAS'), qty: 1, seat: 1, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 1)] },
-        { productId: t.product('BEB-JAM'), qty: 1, seat: 2 }
+        { productId: t.product('PIC-CHO'), qty: 1, seat: 1, modifierIds: [t.modifier('chorizo', 0)] },
+        { productId: t.product('JUG-LIM'), qty: 1, seat: 2 }
       ])
       return sendOrder(ctx, order.id)
     })
   )
-  await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000 }] }))
+  await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 19000 }] }))
   const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000, reference: 'REF-0001' }] }))
   expect(res.closed).toBe(true)
   // Un aparato autorizado (devices, device_enroll_codes) y un PIN errado desde él (login_throttle)

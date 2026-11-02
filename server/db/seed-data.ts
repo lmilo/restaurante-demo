@@ -1,33 +1,39 @@
-import type { FiscalConfig, Role, TaxCode, TenantSettings } from '../../shared/types'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { CompReason, FiscalConfig, Role, TaxCode, TenantSettings } from '../../shared/types'
 
 /**
- * Carta de demostración: comida mexicana en Colombia, precios COP 2026 con INC
- * incluido. Datos ficticios. La marca real del restaurante reemplaza
- * `settings.brand` cuando llegue.
+ * Carta de demostración: Comal Azul (C.C. Sede principal, Bello). Los productos salen de su
+ * carta e Instagram (_comal/BRIEF.md §2), pero NINGÚN precio es del local: son precios
+ * sugeridos de mercado para un bar de centro comercial del área metropolitana (2025–2026), con
+ * INC 8 % incluido. Se reemplazan por la carta real cuando el local la entregue.
  */
 
 export const DEMO_TENANT_SLUG = 'demo'
 
 export const DEMO_SETTINGS: TenantSettings = {
-  // Marca provisional Comal Azul (_branding/). Colores = terracota 600, talavera 600 y maíz 500 de tokens.css
+  // Marca Comal Azul (_branding/). Colores = selva, hawai-oscuro y pola de tokens.css
   brand: {
     name: 'Comal Azul',
     logoUrl: '/brand/logo.svg',
-    colors: { primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' }
+    colors: { primary: '#1E4A2A', secondary: '#1F6E8C', accent: '#F7CA50' }
   },
   tipsEnabled: true,
-  // A tiempo 0–7 min, atención desde 8, tarde (y recordatorio a la mesera) desde 15
-  kitchenThresholds: { warnMin: 8, lateMin: 15 },
+  // Barra y cocina comparten umbral: un cóctel a los 6 min ya se nota, unas empanaditas a los 12 llegan tarde
+  kitchenThresholds: { warnMin: 6, lateMin: 12 },
   timezone: 'America/Bogota',
   // Llave ficticia: en la demo los pagos solo se registran
   payments: { brebKey: '@comalazul', brebQrUrl: null }
 }
 
+/** Razón social y NIT de ejemplo: el documento POS es simulado */
 export const DEMO_TENANT = {
-  name: 'Restaurante Demo S.A.S.',
+  name: 'Comal Azul (razón social de ejemplo)',
   nit: '901999999-1',
   taxRegime: 'responsable_inc'
 }
+
+export const DEMO_LOCATION = { name: 'Sede principal', address: 'Carrera 00 # 00-00, Medellín (dirección ficticia)' }
 
 export const DEMO_FISCAL: FiscalConfig = {
   prefix: 'DEMO',
@@ -47,27 +53,38 @@ export const DEMO_USERS: { key: string; name: string; role: Role; pin: string }[
   { key: 'cajero', name: 'Julián (caja)', role: 'cajero', pin: '2222' },
   { key: 'mesera1', name: 'Camila', role: 'mesero', pin: '3333' },
   { key: 'mesera2', name: 'Sofía', role: 'mesero', pin: '4444' },
-  { key: 'cocina', name: 'Ramiro (cocina)', role: 'cocina', pin: '5555' }
+  // Rol cocina = las TV de barra y cocina (solo lectura)
+  { key: 'cocina', name: 'Ramiro (barra)', role: 'cocina', pin: '5555' }
 ]
 
+/** La barra hace casi todo; la cocina solo lo de picar. La barra va primero: es la TV por defecto */
 export const DEMO_STATIONS = [
-  { key: 'cocina', name: 'Cocina', sort: 1 },
-  { key: 'barra', name: 'Barra', sort: 2 }
+  { key: 'barra', name: 'Barra', sort: 1 },
+  { key: 'cocina', name: 'Cocina', sort: 2 }
 ]
 
-/** Plano: coordenadas en % del salón (0–100) para que la UI dibuje el mapa */
-export const DEMO_TABLES: { label: string; seats: number; shape: 'round' | 'square' | 'rect'; posX: number; posY: number }[] = [
-  { label: '1', seats: 2, shape: 'round', posX: 10, posY: 15 },
-  { label: '2', seats: 2, shape: 'round', posX: 30, posY: 15 },
-  { label: '3', seats: 4, shape: 'square', posX: 50, posY: 15 },
-  { label: '4', seats: 4, shape: 'square', posX: 70, posY: 15 },
-  { label: '5', seats: 6, shape: 'rect', posX: 90, posY: 20 },
-  { label: '6', seats: 4, shape: 'square', posX: 10, posY: 55 },
-  { label: '7', seats: 4, shape: 'square', posX: 30, posY: 55 },
-  { label: '8', seats: 2, shape: 'round', posX: 50, posY: 55 },
-  { label: '9', seats: 6, shape: 'rect', posX: 75, posY: 60 },
-  { label: '10', seats: 2, shape: 'round', posX: 15, posY: 88 }
-]
+export const DEMO_FLOOR = 'Salón'
+
+/**
+ * Plano: 24 mesas en una sola zona, coordenadas en % (0–100) para que la UI dibuje el mapa.
+ * Cuatro filas de seis: casi todas redondas de 2–4 (bistró) y algunas cuadradas de madera.
+ */
+export const DEMO_TABLES: { label: string; seats: number; shape: 'round' | 'square' | 'rect'; posX: number; posY: number }[] = Array.from(
+  { length: 24 },
+  (_, i) => {
+    const row = Math.floor(i / 6)
+    const col = i % 6
+    const square = col === 0 || col === 5
+    const big = i === 11 || i === 17
+    return {
+      label: String(i + 1),
+      seats: big ? 6 : square ? 4 : row % 2 === 0 ? 2 : 4,
+      shape: big ? 'rect' : square ? 'square' : 'round',
+      posX: 8 + col * 17,
+      posY: 12 + row * 25
+    }
+  }
+)
 
 export interface SeedGroup {
   key: string
@@ -78,46 +95,46 @@ export interface SeedGroup {
 }
 
 export const DEMO_GROUPS: SeedGroup[] = [
-  { key: 'tortilla', name: 'Tortilla', min: 1, max: 1, options: [{ name: 'Maíz' }, { name: 'Harina' }] },
-  {
-    key: 'picante',
-    name: 'Nivel de picante',
-    min: 1,
-    max: 1,
-    options: [{ name: 'Sin picante' }, { name: 'Suave' }, { name: 'Medio' }, { name: 'Picante' }]
-  },
-  {
-    key: 'proteina',
-    name: 'Proteína extra',
-    min: 0,
-    max: 2,
-    options: [
-      { name: 'Extra pastor', delta: 5000 },
-      { name: 'Extra carnitas', delta: 5000 },
-      { name: 'Extra pollo', delta: 4000 },
-      { name: 'Extra queso', delta: 3000 }
-    ]
-  },
-  {
-    key: 'birria',
-    name: 'Término de la birria',
-    min: 1,
-    max: 1,
-    options: [{ name: 'Jugosa' }, { name: 'Dorada' }, { name: 'Extra dorada' }]
-  },
-  {
-    key: 'cerveza_michelada',
-    name: 'Cerveza para la michelada',
-    min: 1,
-    max: 1,
-    options: [{ name: 'Nacional' }, { name: 'Mexicana', delta: 5000 }]
-  },
+  { key: 'hielo', name: 'Hielo', min: 0, max: 1, options: [{ name: 'Poco hielo' }, { name: 'Sin hielo' }] },
   {
     key: 'escarchado',
     name: 'Escarchado',
     min: 1,
     max: 1,
     options: [{ name: 'Sal' }, { name: 'Tajín' }, { name: 'Azúcar' }, { name: 'Sin escarchado' }]
+  },
+  {
+    key: 'cerveza',
+    name: 'Cerveza',
+    min: 1,
+    max: 1,
+    options: [{ name: 'Sola' }, { name: 'Limón y sal' }, { name: 'Michelada', delta: 3000 }]
+  },
+  {
+    key: 'cubetazo',
+    name: 'Cerveza del cubetazo',
+    min: 1,
+    max: 1,
+    options: [{ name: 'Budweiser' }, { name: 'Heineken', delta: 12000 }, { name: 'Corona', delta: 22000 }]
+  },
+  { key: 'licor', name: 'Presentación', min: 1, max: 1, options: [{ name: 'Media' }, { name: 'Botella', delta: 55000 }] },
+  {
+    key: 'acompanantes',
+    name: 'Acompañantes',
+    min: 0,
+    max: 3,
+    options: [{ name: 'Gaseosa' }, { name: 'Soda' }, { name: 'Agua' }, { name: 'Limón' }]
+  },
+  { key: 'jugo', name: 'Preparación', min: 1, max: 1, options: [{ name: 'En agua' }, { name: 'En leche', delta: 2000 }] },
+  { key: 'chorizo', name: 'Chorizo', min: 1, max: 1, options: [{ name: 'Jalapeño' }, { name: 'Casero' }] },
+  { key: 'sangria', name: 'Tamaño', min: 1, max: 1, options: [{ name: 'Copa' }, { name: 'Jarra', delta: 37000 }] },
+  // El local no publica los nombres de sus 4 sabores: estos son de ejemplo
+  {
+    key: 'soda',
+    name: 'Sabor',
+    min: 1,
+    max: 1,
+    options: [{ name: 'Frutos rojos' }, { name: 'Maracuyá' }, { name: 'Mango biche' }, { name: 'Lyche' }]
   }
 ]
 
@@ -128,13 +145,16 @@ export interface SeedCategory {
 }
 
 export const DEMO_CATEGORIES: SeedCategory[] = [
-  { key: 'tacos', name: 'Tacos', station: 'cocina' },
-  { key: 'antojitos', name: 'Antojitos', station: 'cocina' },
-  { key: 'fuertes', name: 'Platos fuertes', station: 'cocina' },
-  { key: 'sopas', name: 'Sopas', station: 'cocina' },
-  { key: 'postres', name: 'Postres', station: 'cocina' },
-  { key: 'sin_alcohol', name: 'Bebidas sin alcohol', station: 'barra' },
-  { key: 'con_alcohol', name: 'Bebidas con alcohol', station: 'barra' }
+  { key: 'cocteles', name: 'Cócteles de la casa', station: 'barra' },
+  { key: 'cervezas', name: 'Cervezas', station: 'barra' },
+  { key: 'cubetazos', name: 'Cubetazos', station: 'barra' },
+  { key: 'licores', name: 'Licores', station: 'barra' },
+  { key: 'sangrias', name: 'Sangrías', station: 'barra' },
+  { key: 'malteadas', name: 'Malteadas con licor', station: 'barra' },
+  { key: 'picar', name: 'Para picar', station: 'cocina' },
+  { key: 'sodas', name: 'Sodas saborizadas', station: 'barra' },
+  { key: 'jugos', name: 'Jugos y limonadas', station: 'barra' },
+  { key: 'calientes', name: 'Bebidas calientes', station: 'barra' }
 ]
 
 export interface SeedProduct {
@@ -148,7 +168,7 @@ export interface SeedProduct {
   taxCode?: TaxCode
   /** Porciones contadas (contador «quedan N») */
   portions?: number
-  /** Plato del día: etiqueta en la UI, fuera del nombre */
+  /** Del día: etiqueta en la UI, fuera del nombre */
   daily?: boolean
   /** Peso relativo de popularidad para el historial */
   weight: number
@@ -156,110 +176,128 @@ export interface SeedProduct {
   prep: [number, number]
 }
 
-/**
- * Fotos provisionales por nombre de plato (public/menu/, copiadas de _branding/fotos/).
- * Los platos sin entrada quedan sin foto a propósito: la carta debe verse bien así también.
- */
-export const DEMO_PHOTOS: Record<string, string> = {
-  'Tacos al pastor': '/menu/tacos-al-pastor.jpg',
-  'Tacos de carnitas': '/menu/tacos-de-carnitas.jpg',
-  'Tacos de birria': '/menu/tacos-de-birria.jpg',
-  'Tacos de suadero': '/menu/tacos-de-suadero.jpg',
-  'Tacos campechanos': '/menu/taco-campechano.jpg',
-  'Tacos vegetarianos': '/menu/tacos-vegetarianos.jpg',
-  'Quesadilla de queso': '/menu/quesadilla.jpg',
-  'Gringa al pastor': '/menu/gringa.jpg',
-  'Nachos con queso': '/menu/nachos.jpg',
-  'Guacamole con totopos': '/menu/guacamole-con-totopos.jpg',
-  'Elote preparado': '/menu/elote.jpg',
-  'Burrito de carnitas': '/menu/burrito.jpg',
-  'Enchiladas rojas': '/menu/enchiladas.jpg',
-  'Chilaquiles verdes': '/menu/chilaquiles.jpg',
-  'Sopa de tortilla': '/menu/sopa-de-tortilla.jpg',
-  'Churros con cajeta': '/menu/churros.jpg',
-  'Flan napolitano': '/menu/flan.jpg',
-  'Agua de jamaica': '/menu/agua-de-jamaica.jpg',
-  Horchata: '/menu/horchata.jpg',
-  'Agua de tamarindo': '/menu/agua-de-tamarindo.jpg',
-  Gaseosa: '/menu/refresco.jpg',
-  'Cerveza nacional': '/menu/cerveza.jpg',
-  Michelada: '/menu/michelada.jpg',
-  'Margarita clásica': '/menu/margarita.jpg'
-}
-
-const TACO_GROUPS = ['tortilla', 'picante']
+const COCKTAIL = ['hielo']
 
 export const DEMO_PRODUCTS: SeedProduct[] = [
-  // Tacos (orden de 3)
-  { sku: 'TAC-PAS', category: 'tacos', name: 'Tacos al pastor', description: 'Orden de 3. Cerdo adobado al trompo, piña, cebolla y cilantro.', price: 21000, groups: TACO_GROUPS, weight: 14, prep: [6, 11] },
-  { sku: 'TAC-CAR', category: 'tacos', name: 'Tacos de carnitas', description: 'Orden de 3. Cerdo confitado estilo Michoacán con salsa verde.', price: 21000, groups: TACO_GROUPS, weight: 9, prep: [6, 11] },
-  { sku: 'TAC-BIR', category: 'tacos', name: 'Tacos de birria', description: 'Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.', price: 24000, groups: ['tortilla', 'birria', 'picante'], allergens: ['lácteos'], weight: 12, prep: [8, 13] },
-  { sku: 'TAC-SUA', category: 'tacos', name: 'Tacos de suadero', description: 'Orden de 3. Res suave en su grasa, cebolla y cilantro.', price: 22000, groups: TACO_GROUPS, weight: 6, prep: [6, 11] },
-  { sku: 'TAC-CAM', category: 'tacos', name: 'Tacos campechanos', description: 'Orden de 3. Suadero con longaniza y chicharrón.', price: 23000, groups: TACO_GROUPS, weight: 5, prep: [7, 12] },
-  { sku: 'TAC-VEG', category: 'tacos', name: 'Tacos vegetarianos', description: 'Orden de 3. Hongos, nopal y frijol con queso fresco.', price: 19000, groups: TACO_GROUPS, allergens: ['lácteos'], weight: 4, prep: [6, 10] },
-  // Antojitos
-  { sku: 'ANT-QQU', category: 'antojitos', name: 'Quesadilla de queso', description: 'Tortilla con queso Oaxaca fundido.', price: 15000, groups: ['tortilla', 'proteina'], allergens: ['lácteos', 'gluten'], weight: 5, prep: [5, 9] },
-  { sku: 'ANT-QTI', category: 'antojitos', name: 'Quesadilla de tinga', description: 'Pollo deshebrado en chipotle con queso.', price: 18000, groups: ['tortilla', 'picante'], allergens: ['lácteos', 'gluten'], weight: 5, prep: [6, 10] },
-  { sku: 'ANT-GRI', category: 'antojitos', name: 'Gringa al pastor', description: 'Tortilla de harina, pastor, queso fundido y piña.', price: 19000, groups: ['picante'], allergens: ['lácteos', 'gluten'], weight: 6, prep: [6, 10] },
-  { sku: 'ANT-NAC', category: 'antojitos', name: 'Nachos con queso', description: 'Totopos, queso fundido, frijol, pico de gallo y jalapeños.', price: 22000, groups: ['picante', 'proteina'], allergens: ['lácteos'], weight: 6, prep: [5, 9] },
-  { sku: 'ANT-NSU', category: 'antojitos', name: 'Nachos supremos', description: 'Nachos con pastor, guacamole y crema.', price: 29000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [7, 11] },
-  { sku: 'ANT-GUA', category: 'antojitos', name: 'Guacamole con totopos', description: 'Aguacate machacado al momento, tomate, cebolla, cilantro y limón.', price: 19000, groups: ['picante'], weight: 7, prep: [4, 7] },
-  { sku: 'ANT-ELO', category: 'antojitos', name: 'Elote preparado', description: 'Mazorca con mayonesa, queso cotija, chile en polvo y limón.', price: 9000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [4, 7] },
-  { sku: 'ANT-ESQ', category: 'antojitos', name: 'Esquites', description: 'Maíz en vaso con epazote, mayonesa y queso.', price: 9000, allergens: ['lácteos', 'huevo'], weight: 3, prep: [3, 6] },
-  // Platos fuertes
-  { sku: 'FUE-BCA', category: 'fuertes', name: 'Burrito de carnitas', description: 'Tortilla de harina, carnitas, arroz, frijol y pico de gallo.', price: 27000, groups: ['picante', 'proteina'], allergens: ['gluten'], weight: 6, prep: [9, 14] },
-  { sku: 'FUE-BPO', category: 'fuertes', name: 'Burrito de pollo', description: 'Pollo asado, arroz, frijol, queso y crema.', price: 25000, groups: ['picante', 'proteina'], allergens: ['gluten', 'lácteos'], weight: 6, prep: [9, 14] },
-  { sku: 'FUE-BVE', category: 'fuertes', name: 'Burrito vegetariano', description: 'Hongos, pimentón, frijol, arroz y guacamole.', price: 23000, groups: ['picante'], allergens: ['gluten'], weight: 2, prep: [8, 13] },
-  { sku: 'FUE-ERO', category: 'fuertes', name: 'Enchiladas rojas', description: 'Tres enchiladas de pollo en salsa de guajillo, crema, queso y cebolla morada.', price: 26000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [11, 17] },
-  { sku: 'FUE-EMO', category: 'fuertes', name: 'Enchiladas de mole', description: 'Tres enchiladas de pollo bañadas en mole poblano y ajonjolí.', price: 28000, allergens: ['frutos secos', 'ajonjolí'], weight: 3, prep: [11, 17] },
-  { sku: 'FUE-CHI', category: 'fuertes', name: 'Chilaquiles verdes', description: 'Totopos en salsa verde con huevo frito, crema, queso fresco y cebolla.', price: 22000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [8, 13] },
-  { sku: 'FUE-COC', category: 'fuertes', name: 'Cochinita pibil', description: 'Cerdo en achiote cocido lento, cebolla morada y tortillas.', price: 29000, portions: 12, daily: true, weight: 4, prep: [8, 12] },
-  { sku: 'FUE-POZ', category: 'fuertes', name: 'Pozole rojo', description: 'Caldo de maíz pozolero con cerdo, rábano, lechuga y tostadas.', price: 26000, portions: 10, daily: true, weight: 3, prep: [6, 10] },
-  // Sopas
-  { sku: 'SOP-TOR', category: 'sopas', name: 'Sopa de tortilla', description: 'Caldo de jitomate, tiras de tortilla, aguacate, queso y crema.', price: 16000, allergens: ['lácteos'], weight: 4, prep: [5, 8] },
-  // Postres
-  { sku: 'POS-CHU', category: 'postres', name: 'Churros con cajeta', description: 'Cinco churros con azúcar y canela, cajeta para untar.', price: 12000, allergens: ['gluten', 'lácteos'], weight: 4, prep: [5, 8] },
-  { sku: 'POS-FLA', category: 'postres', name: 'Flan napolitano', description: 'Flan casero de vainilla con caramelo.', price: 10000, allergens: ['lácteos', 'huevo'], weight: 3, prep: [2, 4] },
-  { sku: 'POS-TRE', category: 'postres', name: 'Pastel tres leches', description: 'Bizcocho bañado en tres leches con canela.', price: 12000, portions: 8, daily: true, allergens: ['gluten', 'lácteos', 'huevo'], weight: 2, prep: [2, 4] },
-  // Bebidas sin alcohol
-  { sku: 'BEB-JAM', category: 'sin_alcohol', name: 'Agua de jamaica', description: 'Vaso de 16 oz.', price: 8000, weight: 7, prep: [1, 3] },
-  { sku: 'BEB-HOR', category: 'sin_alcohol', name: 'Horchata', description: 'Arroz, canela y vainilla. Vaso de 16 oz.', price: 8000, allergens: ['lácteos'], weight: 6, prep: [1, 3] },
-  { sku: 'BEB-TAM', category: 'sin_alcohol', name: 'Agua de tamarindo', description: 'Vaso de 16 oz.', price: 8000, weight: 4, prep: [1, 3] },
-  { sku: 'BEB-LIM', category: 'sin_alcohol', name: 'Limonada natural', description: 'Vaso de 16 oz.', price: 7000, weight: 4, prep: [1, 3] },
-  { sku: 'BEB-GAS', category: 'sin_alcohol', name: 'Gaseosa', description: 'Botella de 350 ml.', price: 6000, weight: 5, prep: [1, 2] },
-  { sku: 'BEB-AGU', category: 'sin_alcohol', name: 'Agua sin gas', description: 'Botella de 600 ml.', price: 5000, weight: 3, prep: [1, 2] },
-  // Bebidas con alcohol
-  { sku: 'ALC-CNA', category: 'con_alcohol', name: 'Cerveza nacional', description: 'Botella de 330 ml.', price: 9000, weight: 7, prep: [1, 2] },
-  { sku: 'ALC-CMX', category: 'con_alcohol', name: 'Cerveza mexicana', description: 'Botella de 355 ml.', price: 14000, weight: 5, prep: [1, 2] },
-  { sku: 'ALC-MIC', category: 'con_alcohol', name: 'Michelada', description: 'Cerveza con limón, sal, salsas y chile.', price: 15000, groups: ['cerveza_michelada'], weight: 5, prep: [2, 4] },
-  { sku: 'ALC-MAR', category: 'con_alcohol', name: 'Margarita clásica', description: 'Tequila, triple sec y limón.', price: 26000, groups: ['escarchado'], weight: 4, prep: [3, 5] },
-  { sku: 'ALC-MTA', category: 'con_alcohol', name: 'Margarita de tamarindo', description: 'Tequila, tamarindo y chamoy.', price: 28000, groups: ['escarchado'], weight: 3, prep: [3, 5] },
-  { sku: 'ALC-MEZ', category: 'con_alcohol', name: 'Mezcal (copa)', description: 'Copa de 1,5 oz con naranja y sal de gusano.', price: 18000, weight: 2, prep: [1, 3] }
+  // Cócteles de la casa
+  { sku: 'COC-COT', category: 'cocteles', name: 'Comal Azul', description: 'El de la casa: verde que baja a azul, con cereza.', price: 24000, groups: COCKTAIL, weight: 7, prep: [3, 6] },
+  { sku: 'COC-CHJ', category: 'cocteles', name: 'Chupote Jäger', description: 'Jägermeister bien frío en chupote para la mesa.', price: 25000, weight: 5, prep: [2, 4] },
+  { sku: 'COC-PIN', category: 'cocteles', name: 'Piña colada', description: 'Ron blanco, crema de coco y piña.', price: 22000, groups: COCKTAIL, weight: 5, prep: [3, 6] },
+  { sku: 'COC-MOJ', category: 'cocteles', name: 'Mojito tradicional', description: 'Ron blanco, limón, hierbabuena y soda.', price: 20000, groups: COCKTAIL, weight: 7, prep: [3, 6] },
+  { sku: 'COC-MTR', category: 'cocteles', name: 'Mojito tropical', description: 'El mojito con fruta amarilla de temporada.', price: 22000, groups: COCKTAIL, weight: 4, prep: [3, 6] },
+  { sku: 'COC-MFM', category: 'cocteles', name: 'Mojito de fresa y maracuyá', description: 'Fresa, maracuyá, hierbabuena y ron blanco.', price: 22000, groups: COCKTAIL, weight: 5, prep: [3, 6] },
+  { sku: 'COC-CSU', category: 'cocteles', name: 'Corona sunrise', description: 'Corona con jugo de naranja y granadina.', price: 25000, weight: 4, prep: [2, 4] },
+  { sku: 'COC-SOL', category: 'cocteles', name: 'Sol infernal', description: 'Cítrico y con un toque de picante.', price: 24000, groups: COCKTAIL, weight: 3, prep: [3, 6] },
+  { sku: 'COC-MAR', category: 'cocteles', name: 'Margarita', description: 'Tequila, triple sec y limón.', price: 23000, groups: ['escarchado', 'hielo'], weight: 6, prep: [3, 5] },
+  { sku: 'COC-LAG', category: 'cocteles', name: 'Laguna azul', description: 'Vodka, curazao azul y limón.', price: 21000, groups: COCKTAIL, weight: 4, prep: [3, 5] },
+  { sku: 'COC-GIN', category: 'cocteles', name: 'Gin tonic', description: 'En copa balón, con limón y uchuva.', price: 30000, weight: 4, prep: [2, 4] },
+  { sku: 'COC-BEL', category: 'cocteles', name: 'Bellanita', description: 'En taza tiki, con fresa y hierbabuena.', price: 23000, groups: COCKTAIL, weight: 3, prep: [3, 6] },
+  { sku: 'COC-PAL', category: 'cocteles', name: 'Paloma', description: 'Tequila y toronja, escarchada con sal y chile.', price: 23000, groups: ['escarchado', 'hielo'], weight: 4, prep: [3, 5] },
+  // Cervezas
+  { sku: 'CER-BUD', category: 'cervezas', name: 'Budweiser', description: 'Botella de 330 ml.', price: 7000, groups: ['cerveza'], weight: 12, prep: [1, 2] },
+  { sku: 'CER-HEI', category: 'cervezas', name: 'Heineken', description: 'Botella de 330 ml.', price: 9000, groups: ['cerveza'], weight: 10, prep: [1, 2] },
+  { sku: 'CER-STE', category: 'cervezas', name: 'Stella Artois', description: 'Botella de 330 ml.', price: 10000, groups: ['cerveza'], weight: 5, prep: [1, 2] },
+  { sku: 'CER-COR', category: 'cervezas', name: 'Corona', description: 'Botella de 355 ml.', price: 11000, groups: ['cerveza'], weight: 8, prep: [1, 2] },
+  // Cubetazos
+  { sku: 'CUB-SEI', category: 'cubetazos', name: 'Cubetazo', description: 'Balde con hielo y 6 cervezas. Elige la marca.', price: 38000, groups: ['cubetazo'], weight: 8, prep: [2, 3] },
+  { sku: 'CUB-PAR', category: 'cubetazos', name: 'Cubetazo del partido', description: '6 Budweiser a precio de partido. Cupo del día, hasta agotar.', price: 35000, portions: 10, daily: true, weight: 4, prep: [2, 3] },
+  // Licores
+  { sku: 'LIC-AGU', category: 'licores', name: 'Aguardiente Antioqueño', description: 'Media o botella, con acompañantes.', price: 65000, groups: ['licor', 'acompanantes'], weight: 4, prep: [2, 3] },
+  // Sangrías
+  { sku: 'SAN-SAN', category: 'sangrias', name: 'Sangría', description: 'Base de Lambrusco rosé con fruta picada. Copa o jarra.', price: 18000, groups: ['sangria'], weight: 4, prep: [2, 4] },
+  // Malteadas con licor
+  { sku: 'MAL-ZAC', category: 'malteadas', name: 'Malteada Zacapa', description: 'Helado de vainilla y ron Zacapa.', price: 30000, allergens: ['lácteos'], weight: 3, prep: [3, 5] },
+  { sku: 'MAL-RJG', category: 'malteadas', name: 'Malteada Red Jäger', description: 'Helado, frutos rojos y Jägermeister.', price: 27000, allergens: ['lácteos'], weight: 3, prep: [3, 5] },
+  { sku: 'MAL-CAF', category: 'malteadas', name: 'Malteada de café con vodka', description: 'Café, helado de vainilla y vodka.', price: 24000, allergens: ['lácteos'], weight: 3, prep: [3, 5] },
+  // Para picar (cocina)
+  { sku: 'PIC-EMP', category: 'picar', name: 'Empanaditas', description: 'Porción de empanaditas con ají de la casa.', price: 14000, portions: 24, allergens: ['gluten'], weight: 9, prep: [5, 9] },
+  { sku: 'PIC-NAC', category: 'picar', name: 'Nachos', description: 'Totopos con queso fundido, guacamole y pico de gallo.', price: 22000, allergens: ['lácteos'], weight: 6, prep: [6, 10] },
+  { sku: 'PIC-PAS', category: 'picar', name: 'Pastelitos de pollo', description: 'Hojaldre relleno de pollo.', price: 12000, allergens: ['gluten', 'lácteos'], weight: 4, prep: [5, 8] },
+  { sku: 'PIC-CHO', category: 'picar', name: 'Chorizo con papitas', description: 'Chorizo jalapeño o casero con papitas criollas.', price: 19000, groups: ['chorizo'], weight: 5, prep: [7, 11] },
+  // Sodas saborizadas
+  { sku: 'SOD-SAB', category: 'sodas', name: 'Soda saborizada', description: 'En frasco escarchado. Cuatro sabores.', price: 12000, groups: ['soda', 'hielo'], weight: 4, prep: [2, 3] },
+  // Jugos y limonadas
+  { sku: 'JUG-BAH', category: 'jugos', name: 'Jugo Bahamas', description: 'Mango, piña y maracuyá.', price: 11000, groups: ['jugo'], weight: 3, prep: [2, 4] },
+  { sku: 'JUG-FRO', category: 'jugos', name: 'Jugo frutos rojos', description: 'Fresa, mora y arándanos.', price: 11000, groups: ['jugo'], weight: 3, prep: [2, 4] },
+  { sku: 'JUG-SIL', category: 'jugos', name: 'Jugo silvestre', description: 'Guanábana y fresa.', price: 11000, groups: ['jugo'], weight: 2, prep: [2, 4] },
+  { sku: 'JUG-TAM', category: 'jugos', name: 'Jugo de tamarindo', description: 'Vaso de 16 oz.', price: 9000, groups: ['jugo'], weight: 2, prep: [2, 4] },
+  { sku: 'JUG-MAN', category: 'jugos', name: 'Jugo de mandarina', description: 'Vaso de 16 oz.', price: 9000, weight: 2, prep: [2, 4] },
+  { sku: 'JUG-MGO', category: 'jugos', name: 'Jugo de mango', description: 'Vaso de 16 oz.', price: 9000, groups: ['jugo'], weight: 2, prep: [2, 4] },
+  { sku: 'JUG-LIM', category: 'jugos', name: 'Limonada natural', description: 'Vaso de 16 oz.', price: 8000, weight: 5, prep: [1, 3] },
+  { sku: 'JUG-LCO', category: 'jugos', name: 'Limonada de coco', description: 'Limón y crema de coco, frappé.', price: 13000, weight: 4, prep: [2, 4] },
+  // Bebidas calientes
+  { sku: 'CAL-TIN', category: 'calientes', name: 'Tinto', description: 'Café negro.', price: 3000, weight: 2, prep: [1, 2] },
+  { sku: 'CAL-PER', category: 'calientes', name: 'Perico latte', description: 'Café con leche.', price: 5000, allergens: ['lácteos'], weight: 1, prep: [1, 3] },
+  { sku: 'CAL-CHO', category: 'calientes', name: 'Chocolate en leche', description: 'Pocillo grande.', price: 6000, allergens: ['lácteos'], weight: 1, prep: [2, 3] },
+  { sku: 'CAL-CAP', category: 'calientes', name: 'Capuchino', description: 'Espresso y leche espumada.', price: 7000, allergens: ['lácteos'], weight: 1, prep: [2, 3] }
 ]
+
+/**
+ * Fotos recortadas del Instagram del local (scripts/fotos-comal.mjs → public/fotos/comal/).
+ * Es material de un tercero: no se versiona. En un clon limpio los archivos no están y el
+ * producto queda sin foto (la UI pinta el placeholder de marca), por eso solo se asigna la que existe.
+ */
+export const DEMO_PHOTOS: Record<string, string> = {
+  Comal Azul: '/fotos/comal/comal.webp',
+  'Chupote Jäger': '/fotos/comal/chupote-jager.webp',
+  'Mojito tradicional': '/fotos/comal/mojito-tradicional.webp',
+  'Mojito tropical': '/fotos/comal/mojito-tropical.webp',
+  'Mojito de fresa y maracuyá': '/fotos/comal/mojito-fresa-maracuya.webp',
+  Margarita: '/fotos/comal/margarita.webp',
+  'Laguna azul': '/fotos/comal/laguna-azul.webp',
+  'Gin tonic': '/fotos/comal/gin-tonic.webp',
+  Bellanita: '/fotos/comal/bellanita.webp',
+  Paloma: '/fotos/comal/paloma.webp',
+  Sangría: '/fotos/comal/sangria.webp',
+  Cubetazo: '/fotos/comal/cubetazo.webp',
+  'Cubetazo del partido': '/fotos/comal/cubetazo-partido.webp',
+  Empanaditas: '/fotos/comal/empanaditas.webp',
+  'Malteada de café con vodka': '/fotos/comal/malteada-cafe.webp',
+  'Soda saborizada': '/fotos/comal/soda.webp',
+  'Aguardiente Antioqueño': '/fotos/comal/aguardiente.webp'
+}
+
+/** Solo las fotos que de verdad están en public/ (dev, tests y build de producción) */
+export function photoFor(name: string): string | null {
+  const url = DEMO_PHOTOS[name]
+  if (!url) return null
+  const roots = [join(process.cwd(), 'public'), join(process.cwd(), '.output', 'public')]
+  return roots.some((r) => existsSync(join(r, url))) ? url : null
+}
 
 /**
  * Notas rápidas: lo que la mesera anota a mano en cada comanda. No cambian el
  * precio (para eso están los modificadores). `target` es la categoría o el SKU.
  */
 export const DEMO_QUICK_NOTES: { text: string; scope: 'global' | 'category' | 'product'; target?: string }[] = [
-  { text: 'Sin cebolla', scope: 'global' },
-  { text: 'Sin cilantro', scope: 'global' },
-  { text: 'Salsa aparte', scope: 'global' },
-  { text: 'Bien dorados', scope: 'category', target: 'tacos' },
-  { text: 'Doble tortilla', scope: 'category', target: 'tacos' },
-  { text: 'Limón aparte', scope: 'category', target: 'tacos' },
-  { text: 'Sin piña', scope: 'product', target: 'TAC-PAS' },
-  { text: 'Piña extra', scope: 'product', target: 'TAC-PAS' },
-  { text: 'Consomé extra', scope: 'product', target: 'TAC-BIR' },
-  { text: 'Sin jalapeños', scope: 'category', target: 'antojitos' },
-  { text: 'Totopos extra', scope: 'category', target: 'antojitos' },
-  { text: 'Sin crema', scope: 'category', target: 'fuertes' },
-  { text: 'Sin queso', scope: 'category', target: 'fuertes' },
-  { text: 'Arroz y frijol aparte', scope: 'category', target: 'fuertes' },
-  { text: 'Sin tostadas', scope: 'product', target: 'FUE-POZ' },
-  { text: 'Para compartir (2 cucharas)', scope: 'category', target: 'postres' },
-  { text: 'Sin hielo', scope: 'category', target: 'sin_alcohol' },
-  { text: 'Poco dulce', scope: 'category', target: 'sin_alcohol' },
-  { text: 'Bien fría', scope: 'category', target: 'con_alcohol' },
-  { text: 'Sin sal en el borde', scope: 'product', target: 'ALC-MIC' }
+  { text: 'Sin pitillo', scope: 'global' },
+  { text: 'Para compartir', scope: 'global' },
+  { text: 'Poco dulce', scope: 'category', target: 'cocteles' },
+  { text: 'Sin fruta', scope: 'category', target: 'cocteles' },
+  { text: 'Bien fría', scope: 'category', target: 'cervezas' },
+  { text: 'Vaso con hielo', scope: 'category', target: 'cervezas' },
+  { text: 'Destapar en la mesa', scope: 'category', target: 'cubetazos' },
+  { text: 'Hielo extra', scope: 'category', target: 'cubetazos' },
+  { text: 'Copas extra', scope: 'category', target: 'licores' },
+  { text: 'Ají aparte', scope: 'category', target: 'picar' },
+  { text: 'Sin picante', scope: 'category', target: 'picar' },
+  { text: 'Bien doraditas', scope: 'product', target: 'PIC-EMP' },
+  { text: 'Ají extra', scope: 'product', target: 'PIC-EMP' },
+  { text: 'Sin jalapeños', scope: 'product', target: 'PIC-NAC' },
+  { text: 'Sin azúcar', scope: 'category', target: 'jugos' },
+  { text: 'Sin hielo', scope: 'category', target: 'jugos' },
+  { text: 'Sin azúcar', scope: 'category', target: 'calientes' },
+  { text: 'Leche deslactosada', scope: 'category', target: 'calientes' },
+  { text: 'Sin crema', scope: 'category', target: 'malteadas' },
+  { text: 'Más frutas', scope: 'product', target: 'SAN-SAN' }
+]
+
+/** Nombres de las cuentas en barra del historial (de pie viendo el partido) */
+export const DEMO_TAB_NAMES = ['Juan en la barra', 'Mafe', 'Don Carlos', 'Los del partido', 'Pipe', 'Caro y amigos', 'Andrés barra', 'Los de la esquina']
+
+/** Cortesías del historial: casi siempre la promo del día y la del partido */
+export const DEMO_COMP_REASONS: [CompReason, number][] = [
+  ['promo', 6],
+  ['partido', 3],
+  ['casa', 1]
 ]

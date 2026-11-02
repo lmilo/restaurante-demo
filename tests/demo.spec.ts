@@ -48,7 +48,7 @@ describe('guion del modo presentación', () => {
   })
   afterAll(() => closeDb())
 
-  it('recorre los 9 pasos con el rol de cada uno y es idempotente', async () => {
+  it('recorre los 11 pasos con el rol de cada uno y es idempotente', async () => {
     const actor = (a: (typeof SCRIPT_STEPS)[number]['actor']) => (a === 'cajero' ? 'cajero' : a === 'mesero' ? 'mesera' : 'admin')
     const results: Record<string, Record<string, unknown>> = {}
     for (const s of SCRIPT_STEPS) results[s.key] = await t.as(actor(s.actor), (ctx) => runScriptStep(ctx, s.key))
@@ -59,11 +59,15 @@ describe('guion del modo presentación', () => {
     expect(order.payments.map((p) => p.method).sort()).toEqual(['efectivo', 'nequi'])
     expect(order.payments.some((p) => p.tipAmount > 0)).toBe(true)
     expect(order.items.some((i) => i.allergy?.note === 'Maní')).toBe(true)
+    // La cortesía de la promo se preparó (recogida) y no se cobró
+    const comp = order.items.find((i) => i.comp)!
+    expect(comp).toMatchObject({ name: 'Laguna azul', status: 'picked_up', lineTotal: 0, taxAmount: 0, comp: { reason: 'promo', value: 21000 } })
+    expect(order.totals.comps).toEqual({ count: 1, value: 21000 })
     expect(results.documento!.fiscalNumber).toBeTruthy()
 
     const menu = await t.as('admin', (ctx) => getMenu(ctx, { publicView: true }))
-    const gringa = menu.categories.flatMap((c) => c.products).find((p) => p.name === 'Gringa al pastor')!
-    expect(gringa.available).toBe(false)
+    const mojito = menu.categories.flatMap((c) => c.products).find((p) => p.name === 'Mojito tropical')!
+    expect(mojito.available).toBe(false)
     expect((await t.as('cocina', (ctx) => getTickets(ctx))).tickets).toHaveLength(0)
 
     // Repetir no duplica: el pedido y el cobro se saltan

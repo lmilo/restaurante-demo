@@ -20,8 +20,8 @@ describe('pase: recogido parcial, deshacer y lo que ven cocina y mesera', () => 
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'mesa', tableId: t.table(table) }))
     await t.as('mesera', (ctx) =>
       addItems(ctx, o.id, [
-        { productId: t.product('TAC-SUA'), qty: 2, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 1)], quickNoteIds: [] },
-        { productId: t.product('ANT-GUA'), qty: 1, modifierIds: [t.modifier('picante', 0)], quickNoteIds: [] }
+        { productId: t.product('PIC-NAC'), qty: 2, quickNoteIds: [] },
+        { productId: t.product('PIC-CHO'), qty: 1, modifierIds: [t.modifier('chorizo', 0)], quickNoteIds: [] }
       ])
     )
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))

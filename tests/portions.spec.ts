@@ -6,7 +6,7 @@ import { addItems, createOrder, sendOrder, voidItem } from '../server/domain/ord
 import { availability, markSoldOut, restock } from '../server/domain/menu'
 import { createTenant, setPortions, type TestTenant } from './helpers'
 
-const COCHINITA = 'FUE-COC'
+const EMPANADAS = 'PIC-EMP'
 
 async function draftOrder(t: TestTenant, sku: string, qty = 1) {
   const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
@@ -22,18 +22,18 @@ describe('porciones contadas: descuento al enviar, sin sobreventa', () => {
   afterAll(() => closeDb())
 
   it('8 meseras envían a la vez con 3 porciones: exactamente 3 salen y 5 quedan rejected_sold_out', async () => {
-    await setPortions(t, COCHINITA, 3)
-    const orderIds = await Promise.all(Array.from({ length: 8 }, () => draftOrder(t, COCHINITA)))
+    await setPortions(t, EMPANADAS, 3)
+    const orderIds = await Promise.all(Array.from({ length: 8 }, () => draftOrder(t, EMPANADAS)))
     const results = await Promise.all(orderIds.map((id) => t.as('mesera', (ctx) => sendOrder(ctx, id))))
 
     expect(results.reduce((a, r) => a + r.sent.length, 0)).toBe(3)
     expect(results.reduce((a, r) => a + r.rejected.length, 0)).toBe(5)
-    const p = await t.as('admin', async ({ tx }) => (await tx.select().from(products).where(eq(products.id, t.product(COCHINITA))))[0]!)
+    const p = await t.as('admin', async ({ tx }) => (await tx.select().from(products).where(eq(products.id, t.product(EMPANADAS))))[0]!)
     expect(p.portionsLeft).toBe(0)
     expect(availability(p).available).toBe(false)
     expect(availability(p).unavailableReason).toBe('portions_exhausted')
 
-    const statuses = await t.as('admin', ({ tx }) => tx.select({ s: orderItems.status }).from(orderItems).where(eq(orderItems.productId, t.product(COCHINITA))))
+    const statuses = await t.as('admin', ({ tx }) => tx.select({ s: orderItems.status }).from(orderItems).where(eq(orderItems.productId, t.product(EMPANADAS))))
     expect(statuses.filter((s) => s.s === 'sent')).toHaveLength(3)
     expect(statuses.filter((s) => s.s === 'rejected_sold_out')).toHaveLength(5)
 
@@ -44,38 +44,38 @@ describe('porciones contadas: descuento al enviar, sin sobreventa', () => {
   })
 
   it('no vende 2 cuando queda 1, y anular un ítem enviado devuelve la porción', async () => {
-    await setPortions(t, COCHINITA, 1)
-    const big = await draftOrder(t, COCHINITA, 2)
+    await setPortions(t, EMPANADAS, 1)
+    const big = await draftOrder(t, EMPANADAS, 2)
     const r1 = await t.as('mesera', (ctx) => sendOrder(ctx, big))
     expect(r1.rejected).toHaveLength(1)
 
-    const one = await draftOrder(t, COCHINITA, 1)
+    const one = await draftOrder(t, EMPANADAS, 1)
     const r2 = await t.as('mesera', (ctx) => sendOrder(ctx, one))
     expect(r2.sent).toHaveLength(1)
     await t.as('mesera', (ctx) => voidItem(ctx, one, r2.sent[0]!, 'cliente cambió de opinión'))
-    const p = await t.as('admin', async ({ tx }) => (await tx.select().from(products).where(eq(products.id, t.product(COCHINITA))))[0]!)
+    const p = await t.as('admin', async ({ tx }) => (await tx.select().from(products).where(eq(products.id, t.product(EMPANADAS))))[0]!)
     expect(p.portionsLeft).toBe(1)
   })
 
   it('agotado manual rechaza al enviar y reponer lo habilita; vence a medianoche local', async () => {
-    const r = await t.as('mesera', (ctx) => markSoldOut(ctx, t.product('TAC-PAS')))
+    const r = await t.as('mesera', (ctx) => markSoldOut(ctx, t.product('PIC-CHO')))
     expect(r.available).toBe(false)
     // Medianoche de Bogotá = 05:00 UTC
     expect(new Date(r.soldOutUntil!).getUTCHours()).toBe(5)
-    const id = await draftOrder(t, 'BEB-JAM')
+    const id = await draftOrder(t, 'JUG-LIM')
     await t.as('mesera', (ctx) =>
-      addItems(ctx, id, [{ productId: t.product('TAC-PAS'), qty: 1, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 0)] }])
+      addItems(ctx, id, [{ productId: t.product('PIC-CHO'), qty: 1, modifierIds: [t.modifier('chorizo', 0)] }])
     )
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, id))
     expect(sent.sent).toHaveLength(1)
     expect(sent.rejected.map((x) => x.reason)).toEqual(['sold_out'])
-    const back = await t.as('mesera', (ctx) => restock(ctx, t.product('TAC-PAS')))
+    const back = await t.as('mesera', (ctx) => restock(ctx, t.product('PIC-CHO')))
     expect(back.available).toBe(true)
   })
 
   it('el envío emite un evento por estación involucrada', async () => {
-    const id = await draftOrder(t, 'BEB-JAM')
-    await t.as('mesera', (ctx) => addItems(ctx, id, [{ productId: t.product('POS-FLA'), qty: 1 }]))
+    const id = await draftOrder(t, 'JUG-LIM')
+    await t.as('mesera', (ctx) => addItems(ctx, id, [{ productId: t.product('PIC-PAS'), qty: 1 }]))
     const r = await t.as('mesera', (ctx) => sendOrder(ctx, id))
     const ev = await t.as('admin', async ({ tx }) =>
       (await tx.select().from(orderEvents).where(and(eq(orderEvents.orderId, id), eq(orderEvents.type, 'order.sent'))))[0]!

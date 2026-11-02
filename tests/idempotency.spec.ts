@@ -16,7 +16,7 @@ describe('idempotencia del envío a cocina', () => {
 
   async function orderWithItems() {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'mesa', tableId: t.table(String(Math.ceil(Math.random() * 10))) }).catch(() => createOrder(ctx, { channel: 'llevar' })))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-JAM'), qty: 2 }, { productId: t.product('POS-FLA'), qty: 1 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 2 }, { productId: t.product('PIC-PAS'), qty: 1 }]))
     return o.id
   }
   const send = (orderId: string, key: string, body: unknown = {}) =>

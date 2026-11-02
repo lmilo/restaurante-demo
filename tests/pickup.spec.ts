@@ -29,25 +29,21 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
     await t.as('mesera', (ctx) =>
       addItems(ctx, o.id, [
         {
-          productId: t.product('TAC-PAS'),
+          productId: t.product('PIC-CHO'),
           qty: 1,
-          modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 1)],
+          modifierIds: [t.modifier('chorizo', 1)],
           quickNoteIds: [],
           notes: 'una sin salsa verde',
           allergyNote: 'alérgica al maní'
         }
       ])
     )
-    // Notas rápidas válidas: global, de la categoría Tacos y del producto
-    const ids = await Promise.all(['Salsa aparte', 'Bien dorados', 'Piña extra'].map(noteId))
-    await t.as('mesera', (ctx) =>
-      addItems(ctx, o.id, [{ productId: t.product('TAC-PAS'), qty: 1, modifierIds: [t.modifier('tortilla', 1), t.modifier('picante', 0)], quickNoteIds: ids }])
-    )
-    // Una nota de bebidas no aplica a un taco
+    // Notas rápidas válidas: global, de la categoría Para picar y del producto
+    const ids = await Promise.all(['Para compartir', 'Ají aparte', 'Bien doraditas'].map(noteId))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 1, quickNoteIds: ids }]))
+    // Una nota de jugos no aplica a unas empanaditas
     await expect(
-      t.as('mesera', async (ctx) =>
-        addItems(ctx, o.id, [{ productId: t.product('TAC-PAS'), qty: 1, modifierIds: [t.modifier('tortilla', 0), t.modifier('picante', 0)], quickNoteIds: [await noteId('Sin hielo')] }])
-      )
+      t.as('mesera', async (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 1, quickNoteIds: [await noteId('Sin hielo')] }]))
     ).rejects.toMatchObject({ code: 'invalid_quick_note' })
 
     await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
@@ -59,7 +55,7 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
     expect(withAllergy!.allergy).toEqual({ note: 'alérgica al maní' })
     expect(withAllergy!.notes).toBe('una sin salsa verde')
     expect(withNotes!.allergy).toBeNull()
-    expect(withNotes!.quickNotes).toEqual(['Salsa aparte', 'Bien dorados', 'Piña extra'])
+    expect(withNotes!.quickNotes).toEqual(['Para compartir', 'Ají aparte', 'Bien doraditas'])
 
     await t.as('mesera', (ctx) => updateOrder(ctx, o.id, { note: 'mesa de cumpleaños' }))
     expect((await t.as('mesera', (ctx) => getOrderView(ctx, o.id))).note).toBe('mesa de cumpleaños')
@@ -69,9 +65,9 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
     await t.as('mesera', (ctx) =>
       addItems(ctx, o.id, [
-        { productId: t.product('POS-FLA'), qty: 1 },
-        { productId: t.product('SOP-TOR'), qty: 1 },
-        { productId: t.product('POS-CHU'), qty: 1 }
+        { productId: t.product('PIC-PAS'), qty: 1 },
+        { productId: t.product('PIC-NAC'), qty: 1 },
+        { productId: t.product('PIC-EMP'), qty: 1 }
       ])
     )
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
@@ -99,7 +95,7 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
 
   it('un curso retenido no se puede recoger hasta dispararlo', async () => {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('FUE-COC'), qty: 1, course: 2 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 1, course: 2 }]))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id, { holdCourses: [2] }))
     await expect(t.as('mesera', (ctx) => pickupItems(ctx, o.id, sent.sent))).rejects.toMatchObject({ code: 'item_held' })
     await t.as('mesera', (ctx) => fireCourse(ctx, o.id, 2))
@@ -108,9 +104,9 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
 
   it('recordatorio: lo enviado que pasa lateMin sin recoger aparece en la consulta y avisa una sola vez', async () => {
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'mesa', tableId: t.table('7') }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('SOP-TOR'), qty: 1 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-NAC'), qty: 1 }]))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
-    // Simula que se envió hace 25 minutos (lateMin = 18)
+    // Simula que se envió hace 25 minutos (lateMin = 12)
     await t.as('admin', ({ tx }) =>
       tx.update(orderItems).set({ sentAt: sql`now() - interval '25 minutes'` }).where(eq(orderItems.id, sent.sent[0]!))
     )
@@ -132,14 +128,14 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
   it('dashboard: tiempo de cocina = enviado → recogido (sentToPickupMinutes)', async () => {
     await t.as('cajero', (ctx) => openSession(ctx, 0))
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-TAM'), qty: 1 }]))
+    await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('JUG-LIM'), qty: 1 }]))
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     await t.as('admin', ({ tx }) => tx.update(orderItems).set({ sentAt: sql`now() - interval '12 minutes'` }).where(eq(orderItems.id, sent.sent[0]!)))
     await t.as('mesera', (ctx) => pickupItems(ctx, o.id))
     await t.as('cajero', (ctx) => chargeOrder(ctx, o.id, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 8000, reference: 'REF-0001' }] }))
     const d = await t.as('admin', (ctx) => dashboardToday(ctx))
-    const tamarindo = d.kitchen.sentToPickupMinutes.byProduct.find((p) => p.name === 'Agua de tamarindo')!
-    expect(tamarindo.averageMinutes).toBeCloseTo(12, 0)
+    const limonada = d.kitchen.sentToPickupMinutes.byProduct.find((p) => p.name === 'Limonada natural')!
+    expect(limonada.averageMinutes).toBeCloseTo(12, 0)
     expect(d.kitchen.sentToPickupMinutes.average).not.toBeNull()
   })
 })

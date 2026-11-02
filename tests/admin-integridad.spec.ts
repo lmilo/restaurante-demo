@@ -53,9 +53,9 @@ describe('admin: nombres únicos por tenant (migración 0006)', () => {
     const cat = await t.as('admin', (ctx) => createCategory(ctx, { name: 'Otra' }))
     const station = await t.as('admin', (ctx) => createStation(ctx, { name: 'Estación extra' }))
     expect(
-      (await pgFailure(t.as('admin', (ctx) => createProduct(ctx, { categoryId: cat.id, name: ' tacos AL pastor ', price: 1000, stationId: station.id }))))?.constraint
+      (await pgFailure(t.as('admin', (ctx) => createProduct(ctx, { categoryId: cat.id, name: ' laguna AZUL ', price: 1000, stationId: station.id }))))?.constraint
     ).toBe('products_tenant_name_uq')
-    expect((await pgFailure(t.as('admin', (ctx) => updateCategory(ctx, cat.id, { name: 'tacos' }))))?.constraint).toBe('categories_tenant_name_uq')
+    expect((await pgFailure(t.as('admin', (ctx) => updateCategory(ctx, cat.id, { name: 'cervezas' }))))?.constraint).toBe('categories_tenant_name_uq')
     const st = await t.as('admin', (ctx) => createStation(ctx, { name: 'Pase' }))
     expect((await pgFailure(t.as('admin', (ctx) => updateStation(ctx, st.id, { name: 'cocina' }))))?.constraint).toBe('stations_tenant_name_uq')
   })
@@ -91,7 +91,7 @@ describe('admin: PATCH sin campos válidos', () => {
       (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateCategory(ctx, cat.id, {}),
       (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateStation(ctx, st.id, {}),
       (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateTable(ctx, t.table('1'), {}),
-      (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateProduct(ctx, t.product('BEB-JAM'), {}),
+      (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateProduct(ctx, t.product('JUG-LIM'), {}),
       (ctx: Parameters<Parameters<typeof t.as>[1]>[0]) => updateUser(ctx, t.users.mesera, {})
     ]) {
       await expect(t.as('admin', fn)).rejects.toMatchObject({ statusCode: 400, code: 'empty_patch' })
@@ -118,29 +118,29 @@ describe('admin: modificadores', () => {
 
   it('un grupo que no se puede satisfacer no se enlaza a un producto', async () => {
     const g = await t.as('admin', (ctx) => createModifierGroup(ctx, { name: 'Cascarón', minSelect: 1, maxSelect: 1 }))
-    await expect(t.as('admin', (ctx) => updateProduct(ctx, t.product('BEB-JAM'), { modifierGroupIds: [g.id] }))).rejects.toMatchObject({
+    await expect(t.as('admin', (ctx) => updateProduct(ctx, t.product('JUG-LIM'), { modifierGroupIds: [g.id] }))).rejects.toMatchObject({
       code: 'modifier_group_unsatisfiable'
     })
   })
 
   it('descuento que deja la línea en negativo → 400 al configurar', async () => {
     const g = await t.as('admin', (ctx) => createModifierGroup(ctx, { name: 'Promo', minSelect: 0, maxSelect: 1, modifiers: [{ name: 'Mitad', priceDelta: -4000 }] }))
-    await t.as('admin', (ctx) => updateProduct(ctx, t.product('BEB-JAM'), { modifierGroupIds: [g.id] }))
+    await t.as('admin', (ctx) => updateProduct(ctx, t.product('JUG-LIM'), { modifierGroupIds: [g.id] }))
     // Jamaica vale 8.000: -9.000 la deja en negativo
     await expect(t.as('admin', (ctx) => createModifier(ctx, { groupId: g.id, name: 'Regalo', priceDelta: -9000 }))).rejects.toMatchObject({ code: 'negative_price' })
     await expect(t.as('admin', (ctx) => updateModifier(ctx, g.modifiers[0]!.id, { priceDelta: -9000 }))).rejects.toMatchObject({ code: 'negative_price' })
-    await expect(t.as('admin', (ctx) => updateProduct(ctx, t.product('BEB-JAM'), { price: 3000 }))).rejects.toMatchObject({ code: 'negative_price' })
+    await expect(t.as('admin', (ctx) => updateProduct(ctx, t.product('JUG-LIM'), { price: 3000 }))).rejects.toMatchObject({ code: 'negative_price' })
   })
 
   it('si el dato ya existía en la base, pedir el producto es 400 y no 500', async () => {
     const gid = await t.as('admin', async ({ tx, tenantId }) => {
       const [g] = await tx.insert(modifierGroups).values({ tenantId, name: 'Mala', minSelect: 0, maxSelect: 1 }).returning()
       const [m] = await tx.insert(modifiers).values({ tenantId, groupId: g!.id, name: 'Absurdo', priceDelta: -50_000 }).returning()
-      await tx.insert(productModifierGroups).values({ tenantId, productId: t.product('BEB-LIM'), groupId: g!.id, sort: 9 })
+      await tx.insert(productModifierGroups).values({ tenantId, productId: t.product('CAL-TIN'), groupId: g!.id, sort: 9 })
       return { g: g!.id, m: m!.id }
     })
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
-    await expect(t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('BEB-LIM'), qty: 1, modifierIds: [gid.m] }]))).rejects.toMatchObject({
+    await expect(t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('CAL-TIN'), qty: 1, modifierIds: [gid.m] }]))).rejects.toMatchObject({
       statusCode: 400,
       code: 'negative_price'
     })

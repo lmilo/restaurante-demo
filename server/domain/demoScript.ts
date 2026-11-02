@@ -5,7 +5,7 @@ import { getFiscalForOrder } from '../fiscal'
 import { chargeOrder, findOpenSession, getBill, openSession } from './cashier'
 import { badRequest } from './errors'
 import { getMenu, markSoldOut } from './menu'
-import { addItems, createOrder, getOrderView, pickupItems, sendOrder } from './orders'
+import { addItems, createOrder, getOrderView, pickupItems, requestBill, sendOrder } from './orders'
 
 /**
  * Guion del modo presentación (/demo). Cada paso que tiene acción la ejecuta
@@ -17,15 +17,19 @@ import { addItems, createOrder, getOrderView, pickupItems, sendOrder } from './o
  */
 
 export const SCRIPT_TABLE = '4'
-export const SCRIPT_PRODUCT_SOLD_OUT = 'Gringa al pastor'
+export const SCRIPT_PRODUCT_SOLD_OUT = 'Mojito tropical'
+/** Promo de los martes en Comal Azul: por una margarita, una Laguna azul gratis */
+export const SCRIPT_COMP_PRODUCT = 'Laguna azul'
 
 export const SCRIPT_STEPS = [
   { key: 'pedido', actor: 'mesero' },
-  { key: 'alergia', actor: null },
+  { key: 'barra', actor: null },
+  { key: 'cortesia', actor: 'mesero' },
   { key: 'agotado', actor: 'mesero' },
   { key: 'qr', actor: null },
   { key: 'recoger-parcial', actor: 'mesero' },
   { key: 'recoger-todo', actor: 'mesero' },
+  { key: 'cuenta', actor: 'mesero' },
   { key: 'cobro', actor: 'cajero' },
   { key: 'documento', actor: null },
   { key: 'dashboard', actor: null }
@@ -55,7 +59,7 @@ async function scriptOrder(ctx: TenantCtx) {
 
 async function requireOrder(ctx: TenantCtx) {
   const o = await scriptOrder(ctx)
-  if (!o) throw badRequest('demo_step_order', 'Primero haz el paso 1: la mesera abre la mesa 4 y pide')
+  if (!o) throw badRequest('demo_step_order', `Primero haz el paso 1: la mesera abre la mesa ${SCRIPT_TABLE} y pide`)
   return o
 }
 
@@ -88,33 +92,35 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
       let order = await scriptOrder(ctx)
       if (order?.status === 'closed') order = null
       if (!order) {
-        const v = await createOrder(ctx, { channel: 'mesa', tableId: table.id, guests: 2, note: 'Cliente con afán' })
+        const v = await createOrder(ctx, { channel: 'mesa', tableId: table.id, guests: 3, note: 'Llegan para el partido' })
         order = (await ctx.tx.select().from(orders).where(eq(orders.id, v.id)))[0]!
       }
       const view = await getOrderView(ctx, order.id)
       if (view.items.some((i) => i.status !== 'void' && i.status !== 'rejected_sold_out')) return { orderId: order.id, skipped: true }
       const c = await catalog(ctx)
-      const pastor = c.product('Tacos al pastor')
-      const birria = c.product('Tacos de birria')
-      const guaca = c.product('Guacamole con totopos')
+      const comal = c.product('Comal Azul')
+      const margarita = c.product('Margarita')
+      const bud = c.product('Budweiser')
+      const empanadas = c.product('Empanaditas')
       await addItems(ctx, order.id, [
-        {
-          productId: pastor.id,
-          qty: 2,
-          seat: 1,
-          modifierIds: [c.mod(pastor, 'Tortilla', 'Maíz'), c.mod(pastor, 'Nivel de picante', 'Medio')],
-          quickNoteIds: c.note(pastor, 'Sin cebolla')
-        },
-        {
-          productId: birria.id,
-          qty: 1,
-          seat: 2,
-          modifierIds: [c.mod(birria, 'Tortilla', 'Maíz'), c.mod(birria, 'Término de la birria', 'Dorada'), c.mod(birria, 'Nivel de picante', 'Suave')],
-          allergyNote: 'Maní'
-        },
-        { productId: guaca.id, qty: 1, seat: null, modifierIds: [c.mod(guaca, 'Nivel de picante', 'Sin picante')] }
+        { productId: comal.id, qty: 2, seat: 1, quickNoteIds: c.note(comal, 'Poco dulce') },
+        { productId: margarita.id, qty: 1, seat: 2, modifierIds: [c.mod(margarita, 'Escarchado', 'Sal')] },
+        { productId: bud.id, qty: 2, seat: 3, modifierIds: [c.mod(bud, 'Cerveza', 'Michelada')] },
+        { productId: empanadas.id, qty: 1, seat: null, quickNoteIds: c.note(empanadas, 'Ají aparte'), allergyNote: 'Maní' }
       ])
       const sent = await sendOrder(ctx, order.id)
+      return { orderId: order.id, batchId: sent.batchId }
+    }
+    case 'cortesia': {
+      const order = await requireOrder(ctx)
+      if (order.status !== 'open') return { orderId: order.id, skipped: true }
+      const view = await getOrderView(ctx, order.id)
+      if (view.items.some((i) => i.comp && i.status !== 'void')) return { orderId: order.id, skipped: true }
+      // La promo entra como cualquier línea: va a la barra y se prepara, pero se cobra $0
+      const laguna = (await catalog(ctx)).product(SCRIPT_COMP_PRODUCT)
+      const sent = await sendOrder(ctx, order.id, {
+        itemIds: (await addItems(ctx, order.id, [{ productId: laguna.id, qty: 1, seat: 2, comp: { reason: 'promo', note: 'Martes: margarita + Laguna azul' } }])).itemIds
+      })
       return { orderId: order.id, batchId: sent.batchId }
     }
     case 'agotado': {
@@ -127,8 +133,8 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
     case 'recoger-parcial': {
       const order = await requireOrder(ctx)
       const view = await getOrderView(ctx, order.id)
-      // Los dos tacos al pastor salen primero: el ticket se encoge y queda «1 de 3»
-      const first = view.items.find((i) => i.status === 'sent' && !i.held && i.name === 'Tacos al pastor')
+      // Los dos Comal Azul salen primero: el ticket de la barra se encoge
+      const first = view.items.find((i) => i.status === 'sent' && !i.held && i.name === 'Comal Azul')
       if (!first) return { orderId: order.id, skipped: true }
       const r = await pickupItems(ctx, order.id, [first.id])
       return { orderId: order.id, itemIds: r.itemIds }
@@ -139,11 +145,18 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
       const r = await pickupItems(ctx, order.id)
       return { orderId: order.id, itemIds: r.itemIds }
     }
+    case 'cuenta': {
+      const order = await requireOrder(ctx)
+      if (order.status !== 'open' || order.billRequestedAt) return { orderId: order.id, skipped: true }
+      await requestBill(ctx, order.id)
+      return { orderId: order.id }
+    }
     case 'cobro': {
       const order = await requireOrder(ctx)
       if (order.status === 'closed') return { orderId: order.id, skipped: true, ...(await documentOf(ctx, order.id)) }
       if (!(await findOpenSession(ctx))) await openSession(ctx, 200_000)
-      // Dividida en dos partes iguales: una en efectivo con propina del 10 %, otra por Nequi
+      // Dividida en dos partes iguales: una en efectivo con propina del 10 %, otra por Nequi.
+      // La Laguna azul de cortesía no suma: el saldo ya viene sin ella
       const bill = await getBill(ctx, order.id)
       const balance = bill.order.totals.balance
       const half = Math.ceil(balance / 2)
