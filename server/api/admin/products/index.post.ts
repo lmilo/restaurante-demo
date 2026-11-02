@@ -15,6 +15,7 @@ const schema = z.object({
   sku: z.string().trim().max(30).nullish(),
   isAvailable: z.boolean().optional(),
   portionsLeft: z.number().int().min(0).max(10000).nullish(),
+  isDaily: z.boolean().optional(),
   modifierGroupIds: z.array(s.uuid).max(20).optional()
 })
 

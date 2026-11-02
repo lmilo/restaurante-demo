@@ -29,6 +29,13 @@
       "when": 1793572757707,
       "tag": "0003_estados_recogida",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793582583121,
+      "tag": "0004_plato_del_dia",
+      "breakpoints": true
     }
   ]
 }

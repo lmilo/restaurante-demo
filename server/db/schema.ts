@@ -194,6 +194,8 @@ export const products = pgTable(
     soldOutUntil: timestamp('sold_out_until', { withTimezone: true }),
     /** Porciones contadas ("platos del día"); null = sin contador. En 0 queda agotado */
     portionsLeft: integer('portions_left'),
+    /** Plato del día: la UI lo muestra como etiqueta, no va en el nombre */
+    isDaily: boolean('is_daily').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
   },

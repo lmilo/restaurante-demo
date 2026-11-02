@@ -28,6 +28,7 @@ const closeLabel = 'Cerrar'
         <UiMoney :value="shown.price" display :strike="!!sold" :class="['text-2xl', sold ? 'text-ink-muted' : 'text-brand']" />
         <UiStatusBadge v-if="sold" status="soldout" />
         <UiStatusBadge v-else-if="shown.portionsLeft !== null" status="portions" :count="shown.portionsLeft" />
+        <UiStatusBadge v-if="shown.isDaily" status="info" label="Del día" icon="chef-hat" />
       </div>
       <p v-if="shown.description" class="text-[15px] leading-relaxed text-ink">{{ shown.description }}</p>
       <section v-if="shown.allergens.length" aria-label="Alérgenos">

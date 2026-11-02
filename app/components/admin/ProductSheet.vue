@@ -14,7 +14,7 @@ const saving = ref(false)
 
 const blank = () => ({
   name: '', description: '', categoryId: (props.defaultCategoryId ?? null) as string | null, price: 0, taxCode: 'INC8' as AdminProduct['taxCode'],
-  stationId: '' as string, imageUrl: '', limited: false, portionsLeft: 10, sort: 0, allergens: '', modifierGroupIds: [] as string[], isAvailable: true, sku: ''
+  stationId: '' as string, imageUrl: '', limited: false, portionsLeft: 10, sort: 0, allergens: '', modifierGroupIds: [] as string[], isAvailable: true, sku: '', isDaily: false
 })
 const form = reactive(blank())
 
@@ -29,7 +29,7 @@ watch(
       Object.assign(form, {
         name: p.name, description: p.description ?? '', categoryId: p.categoryId as string | null, price: p.price, taxCode: p.taxCode, stationId: p.stationId ?? '',
         imageUrl: p.imageUrl ?? '', limited: p.portionsLeft != null, portionsLeft: p.portionsLeft ?? 10, sort: p.sort,
-        allergens: p.allergens.join(', '), modifierGroupIds: [...p.modifierGroupIds], isAvailable: p.isAvailable, sku: p.sku ?? ''
+        allergens: p.allergens.join(', '), modifierGroupIds: [...p.modifierGroupIds], isAvailable: p.isAvailable, sku: p.sku ?? '', isDaily: p.isDaily
       })
     }
   },
@@ -63,7 +63,7 @@ async function save() {
     categoryId: form.categoryId, name: form.name.trim(), description: form.description.trim() || null,
     allergens: form.allergens.split(',').map((a) => a.trim()).filter(Boolean), price: form.price, taxCode: form.taxCode,
     ...(form.stationId ? { stationId: form.stationId } : {}), imageUrl: form.imageUrl.trim() || null, sort: form.sort,
-    sku: form.sku.trim() || null, isAvailable: form.isAvailable, portionsLeft: form.limited ? form.portionsLeft : null,
+    sku: form.sku.trim() || null, isAvailable: form.isAvailable, portionsLeft: form.limited ? form.portionsLeft : null, isDaily: form.isDaily,
     modifierGroupIds: form.modifierGroupIds
   }
   try {
@@ -112,6 +112,10 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
       <div class="grid grid-cols-2 gap-3">
         <UiField label="Orden en la categoría"><UiNumberInput v-model="form.sort" :min="0" /></UiField>
         <UiField label="Código interno (SKU)"><UiInput v-model="form.sku" /></UiField>
+      </div>
+      <div class="flex flex-col gap-2 rounded-card border border-line p-3">
+        <UiSwitch v-model="form.isDaily" label="Plato del día" />
+        <p class="text-sm text-ink-muted">Se muestra con la etiqueta «Del día» en la carta y en la app de mesera.</p>
       </div>
       <div class="flex flex-col gap-2 rounded-card border border-line p-3">
         <UiSwitch v-model="form.limited" label="Limitar porciones del día" />

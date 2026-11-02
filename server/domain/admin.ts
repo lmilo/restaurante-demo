@@ -89,6 +89,7 @@ export interface ProductInput {
   sku?: string | null
   isAvailable?: boolean
   portionsLeft?: number | null
+  isDaily?: boolean
   modifierGroupIds?: string[]
 }
 

@@ -144,8 +144,10 @@ export interface SeedProduct {
   groups?: string[]
   allergens?: string[]
   taxCode?: TaxCode
-  /** Plato del día con porciones contadas */
+  /** Porciones contadas (contador «quedan N») */
   portions?: number
+  /** Plato del día: etiqueta en la UI, fuera del nombre */
+  daily?: boolean
   /** Peso relativo de popularidad para el historial */
   weight: number
   /** Minutos de preparación típicos [min, max] */
@@ -209,14 +211,14 @@ export const DEMO_PRODUCTS: SeedProduct[] = [
   { sku: 'FUE-ERO', category: 'fuertes', name: 'Enchiladas rojas', description: 'Tres enchiladas de pollo en salsa de guajillo, crema, queso y cebolla morada.', price: 26000, groups: ['picante'], allergens: ['lácteos'], weight: 4, prep: [11, 17] },
   { sku: 'FUE-EMO', category: 'fuertes', name: 'Enchiladas de mole', description: 'Tres enchiladas de pollo bañadas en mole poblano y ajonjolí.', price: 28000, allergens: ['frutos secos', 'ajonjolí'], weight: 3, prep: [11, 17] },
   { sku: 'FUE-CHI', category: 'fuertes', name: 'Chilaquiles verdes', description: 'Totopos en salsa verde con huevo frito, crema, queso fresco y cebolla.', price: 22000, groups: ['picante'], allergens: ['lácteos', 'huevo'], weight: 4, prep: [8, 13] },
-  { sku: 'FUE-COC', category: 'fuertes', name: 'Cochinita pibil (plato del día)', description: 'Cerdo en achiote cocido lento, cebolla morada y tortillas.', price: 29000, portions: 12, weight: 4, prep: [8, 12] },
-  { sku: 'FUE-POZ', category: 'fuertes', name: 'Pozole rojo (plato del día)', description: 'Caldo de maíz pozolero con cerdo, rábano, lechuga y tostadas.', price: 26000, portions: 10, weight: 3, prep: [6, 10] },
+  { sku: 'FUE-COC', category: 'fuertes', name: 'Cochinita pibil', description: 'Cerdo en achiote cocido lento, cebolla morada y tortillas.', price: 29000, portions: 12, daily: true, weight: 4, prep: [8, 12] },
+  { sku: 'FUE-POZ', category: 'fuertes', name: 'Pozole rojo', description: 'Caldo de maíz pozolero con cerdo, rábano, lechuga y tostadas.', price: 26000, portions: 10, daily: true, weight: 3, prep: [6, 10] },
   // Sopas
   { sku: 'SOP-TOR', category: 'sopas', name: 'Sopa de tortilla', description: 'Caldo de jitomate, tiras de tortilla, aguacate, queso y crema.', price: 16000, allergens: ['lácteos'], weight: 4, prep: [5, 8] },
   // Postres
   { sku: 'POS-CHU', category: 'postres', name: 'Churros con cajeta', description: 'Cinco churros con azúcar y canela, cajeta para untar.', price: 12000, allergens: ['gluten', 'lácteos'], weight: 4, prep: [5, 8] },
   { sku: 'POS-FLA', category: 'postres', name: 'Flan napolitano', description: 'Flan casero de vainilla con caramelo.', price: 10000, allergens: ['lácteos', 'huevo'], weight: 3, prep: [2, 4] },
-  { sku: 'POS-TRE', category: 'postres', name: 'Pastel tres leches (del día)', description: 'Bizcocho bañado en tres leches con canela.', price: 12000, portions: 8, allergens: ['gluten', 'lácteos', 'huevo'], weight: 2, prep: [2, 4] },
+  { sku: 'POS-TRE', category: 'postres', name: 'Pastel tres leches', description: 'Bizcocho bañado en tres leches con canela.', price: 12000, portions: 8, daily: true, allergens: ['gluten', 'lácteos', 'huevo'], weight: 2, prep: [2, 4] },
   // Bebidas sin alcohol
   { sku: 'BEB-JAM', category: 'sin_alcohol', name: 'Agua de jamaica', description: 'Vaso de 16 oz.', price: 8000, weight: 7, prep: [1, 3] },
   { sku: 'BEB-HOR', category: 'sin_alcohol', name: 'Horchata', description: 'Arroz, canela y vainilla. Vaso de 16 oz.', price: 8000, allergens: ['lácteos'], weight: 6, prep: [1, 3] },
@@ -241,7 +243,6 @@ export const DEMO_QUICK_NOTES: { text: string; scope: 'global' | 'category' | 'p
   { text: 'Sin cebolla', scope: 'global' },
   { text: 'Sin cilantro', scope: 'global' },
   { text: 'Salsa aparte', scope: 'global' },
-  { text: 'Para llevar', scope: 'global' },
   { text: 'Bien dorados', scope: 'category', target: 'tacos' },
   { text: 'Doble tortilla', scope: 'category', target: 'tacos' },
   { text: 'Limón aparte', scope: 'category', target: 'tacos' },

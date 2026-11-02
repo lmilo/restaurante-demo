@@ -188,7 +188,8 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
       sort: pi + 1,
       sku: p.sku,
       imageUrl: DEMO_PHOTOS[p.name] ?? null,
-      portionsLeft: p.portions ?? null
+      portionsLeft: p.portions ?? null,
+      isDaily: p.daily ?? false
     })
     if (p.groups?.length) {
       await tx

@@ -86,6 +86,7 @@ function tapAdd(p: MenuProduct) {
           <span class="flex flex-wrap items-center gap-2">
             <UiStatusBadge v-if="!p.available" status="soldout" size="sm" />
             <UiStatusBadge v-else-if="p.portionsLeft !== null" status="portions" :count="p.portionsLeft" size="sm" />
+            <UiStatusBadge v-if="p.isDaily" status="info" label="Del día" icon="chef-hat" size="sm" />
             <span v-if="inCart[p.id]" class="inline-flex items-center gap-1 text-sm font-extrabold text-action">
               <Icon name="lucide:check" class="size-4" aria-hidden="true" />{{ inCart[p.id] }} en el pedido
             </span>

@@ -14,6 +14,7 @@ import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { badRequest, notFound } from './errors'
 import { nextLocalMidnight } from './time'
+import { thumbUrl } from '../../shared/utils/image'
 
 type ProductRow = typeof products.$inferSelect
 
@@ -122,6 +123,8 @@ export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
       allergens: p.allergens,
       price: p.price,
       imageUrl: p.imageUrl,
+      thumbUrl: thumbUrl(p.imageUrl),
+      isDaily: p.isDaily,
       sort: p.sort,
       available: a.available,
       unavailableReason: a.unavailableReason,
