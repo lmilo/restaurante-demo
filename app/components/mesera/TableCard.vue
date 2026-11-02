@@ -36,8 +36,11 @@ const view = computed(() => {
   if (t.state === 'en_cocina') {
     const done = counts.value?.pickedUp ?? 0
     const all = (counts.value?.inKitchen ?? 0) + done
-    const mins = kitchenMin.value !== null ? ` · ${kitchenMin.value} min` : ''
-    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: `En cocina${mins}`, sub: done ? `${done} de ${all} recogidos` : `${all} ${all === 1 ? 'plato' : 'platos'}` }
+    // Minutos primero y corto: la tarjeta mide 104 px y no debe crecer más que sus vecinas
+    // Espacios duros: si no cabe, corta en el «·» y no en medio de «1 de 3»
+    const mins = kitchenMin.value !== null ? `${kitchenMin.value}\u00a0min · ` : ''
+    const count = done ? `${done}\u00a0de\u00a0${all}` : `${all}\u00a0${all === 1 ? 'plato' : 'platos'}`
+    return { key: 'kitchen', bg: 'bg-table-kitchen', border: 'border-2 border-warning-fg', icon: 'chef-hat', text: 'En cocina', sub: `${mins}${count}` }
   }
   if (t.state === 'ocupada') return { key: 'busy', bg: 'bg-table-busy', border: 'border-2 border-action', icon: 'users', text: guests.value ? `Ocupada · ${guests.value} pers.` : 'Ocupada', sub: '' }
   return { key: 'free', bg: 'bg-table-free', border: 'border border-line-strong', icon: '', text: 'Libre', sub: '' }
@@ -64,7 +67,7 @@ const view = computed(() => {
       </span>
     </span>
     <span class="flex flex-col gap-0.5 text-[14px] font-bold leading-tight">
-      <span class="inline-flex items-center gap-1.5">
+      <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
         <Icon v-if="view.icon" :name="`lucide:${view.icon}`" class="size-4 shrink-0" aria-hidden="true" />
         {{ view.text }}
       </span>
