@@ -24,7 +24,7 @@ async function populate(t: TestTenant) {
     })
   )
   await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000 }] }))
-  const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000 }] }))
+  const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000, reference: 'REF-0001' }] }))
   expect(res.closed).toBe(true)
   // Un PIN errado deja filas en el freno de login
   await expect(loginWithPin({ tenantId: t.id, userId: t.users.mesera, pin: '0000', ip: 'rls-test' })).rejects.toMatchObject({ code: 'invalid_pin' })

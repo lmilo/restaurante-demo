@@ -136,7 +136,7 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
     const sent = await t.as('mesera', (ctx) => sendOrder(ctx, o.id))
     await t.as('admin', ({ tx }) => tx.update(orderItems).set({ sentAt: sql`now() - interval '12 minutes'` }).where(eq(orderItems.id, sent.sent[0]!)))
     await t.as('mesera', (ctx) => pickupItems(ctx, o.id))
-    await t.as('cajero', (ctx) => chargeOrder(ctx, o.id, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 8000 }] }))
+    await t.as('cajero', (ctx) => chargeOrder(ctx, o.id, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 8000, reference: 'REF-0001' }] }))
     const d = await t.as('admin', (ctx) => dashboardToday(ctx))
     const tamarindo = d.kitchen.sentToPickupMinutes.byProduct.find((p) => p.name === 'Agua de tamarindo')!
     expect(tamarindo.averageMinutes).toBeCloseTo(12, 0)

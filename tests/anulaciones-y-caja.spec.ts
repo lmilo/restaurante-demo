@@ -35,7 +35,7 @@ describe('anulaciones: saldo, porciones y aprobación', () => {
   it('no deja anular por debajo de lo ya abonado (la orden quedaría sin poder cerrarse)', async () => {
     const { orderId, cochinita } = await sentOrder(t)
     // Total 66.000; abono de 50.000: anular 58.000 dejaría saldo negativo
-    await t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 50_000 }] }))
+    await t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 50_000, reference: 'REF-0001' }] }))
     await expect(t.as('mesera', (ctx) => voidItem(ctx, orderId, cochinita, 'cliente cambió', { role: 'mesero' }))).rejects.toMatchObject({
       code: 'void_below_paid',
       data: { paid: 50_000, totalAfter: 8_000 }
@@ -120,10 +120,10 @@ describe('turno de caja bajo concurrencia', () => {
       tx.update(tenants).set({ fiscalConfig: sql`jsonb_set(${tenants.fiscalConfig}, '{validTo}', '"2020-12-31"')` }).where(eq(tenants.id, t.id))
     )
     await expect(
-      t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 66_000 }] }))
+      t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 66_000, reference: 'REF-0001' }] }))
     ).rejects.toMatchObject({ code: 'fiscal_resolution_expired' })
     // Un abono que no cierra sí pasa: no hay documento que emitir todavía
-    await t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 10_000 }] }))
+    await t.as('cajero', (ctx) => chargeOrder(ctx, orderId, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 10_000, reference: 'REF-0001' }] }))
     expect((await t.as('cajero', (ctx) => getOrderView(ctx, orderId))).totals.paid).toBe(10_000)
   })
 })

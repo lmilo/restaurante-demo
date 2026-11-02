@@ -19,6 +19,9 @@ import { lineAmounts } from './money'
 
 export const BILLABLE: ItemStatus[] = ['sent', 'picked_up']
 
+/** Unidades vivas por orden: freno a un teclado atascado o un doble toque (qty por línea ya es ≤ 50) */
+export const MAX_UNITS_PER_ORDER = 300
+
 type OrderRow = typeof orders.$inferSelect
 type ItemRow = typeof orderItems.$inferSelect
 
@@ -209,7 +212,7 @@ export async function createOrder(
     tableId: input.tableId ?? null,
     channel: input.channel,
     guests: input.guests ?? null,
-    note: input.note ?? null,
+    note: input.note?.trim() || null,
     openedBy: ctx.actorId!
   })
   ctx.emit({
@@ -274,6 +277,15 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
     ? await ctx.tx.select().from(quickNotes).where(and(inArray(quickNotes.id, noteIds), eq(quickNotes.active, true)))
     : []
 
+  const live = await ctx.tx
+    .select({ qty: orderItems.qty })
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, orderId), inArray(orderItems.status, ['draft', 'sent', 'picked_up'])))
+  const units = live.reduce((a, i) => a + i.qty, 0) + fresh.reduce((a, i) => a + (Number.isInteger(i.qty) ? i.qty : 0), 0)
+  if (units > MAX_UNITS_PER_ORDER) {
+    throw conflict('order_too_large', `La orden superaría ${MAX_UNITS_PER_ORDER} unidades; divide la cuenta`, { units, max: MAX_UNITS_PER_ORDER })
+  }
+
   const created: string[] = []
   for (const input of fresh) {
     const p = byId.get(input.productId)
@@ -283,6 +295,9 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
     const modIds = validateModifiers(p.name, groups, input.modifierIds ?? [])
     const chosen = groups.flatMap((g) => g.modifiers.filter((m) => modIds.includes(m.id)).map((m) => ({ ...m, group: g })))
     const amounts = lineAmounts(p.price, chosen.map((m) => m.priceDelta), input.qty, p.taxCode)
+    if (amounts.unitWithMods < 0) {
+      throw badRequest('negative_price', `Los descuentos elegidos dejan ${p.name} con precio negativo`, { productId: p.id })
+    }
     const itemNotes = (input.quickNoteIds ?? []).map((nid) => {
       const n = notes.find((x) => x.id === nid)
       if (!n || !quickNoteApplies(n, p)) throw badRequest('invalid_quick_note', `Nota rápida que no aplica a ${p.name}`, { quickNoteId: nid })
@@ -302,7 +317,7 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
       taxRateBps: amounts.taxRateBps,
       lineTotal: amounts.lineTotal,
       taxAmount: amounts.taxAmount,
-      notes: input.notes ?? null,
+      notes: input.notes?.trim() || null,
       quickNotes: [...new Set(itemNotes.map((n) => n.text))],
       hasAllergy: input.hasAllergy ?? allergyNote !== null,
       allergyNote,
@@ -331,7 +346,8 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
   if (created.length) {
     ctx.emit({ type: 'order.items_added', orderId, channels: [CH.waiter], payload: { orderId, itemIds: created } })
   }
-  return { itemIds: created, skipped: [...skip], order: await getOrderView(ctx, orderId) }
+  const billReopened = created.length ? await reopenBillIfRequested(ctx, order, 'items_added') : false
+  return { itemIds: created, skipped: [...skip], billReopened, order: await getOrderView(ctx, orderId) }
 }
 
 /** Una nota rápida aplica a toda la carta, a la categoría del producto o al producto */
@@ -344,6 +360,22 @@ export function quickNoteApplies(
 
 async function bumpVersion(ctx: TenantCtx, orderId: string) {
   await ctx.tx.update(orders).set({ version: sql`${orders.version} + 1` }).where(eq(orders.id, orderId))
+}
+
+/**
+ * La pre-cuenta que el cliente ya vio deja de ser válida si cambia lo facturable:
+ * se limpia billRequestedAt y se avisa a mesera y caja para que la pidan de nuevo.
+ */
+async function reopenBillIfRequested(ctx: TenantCtx, order: OrderRow, trigger: 'items_added' | 'sent') {
+  if (!order.billRequestedAt) return false
+  await ctx.tx.update(orders).set({ billRequestedAt: null }).where(eq(orders.id, order.id))
+  ctx.emit({
+    type: 'order.bill_reopened',
+    orderId: order.id,
+    channels: [CH.waiter, CH.cashier],
+    payload: { orderId: order.id, tableId: order.tableId, trigger }
+  })
+  return true
 }
 
 /**
@@ -361,6 +393,14 @@ export async function sendOrder(
 ) {
   const order = await lockOrder(ctx, orderId)
   assertOpen(order)
+  if (opts.itemIds?.length) {
+    // Un id que no es de esta orden es un error del cliente; uno ya enviado sí se tolera (reintento de la cola offline)
+    const known = new Set(
+      (await ctx.tx.select({ id: orderItems.id }).from(orderItems).where(and(eq(orderItems.orderId, orderId), inArray(orderItems.id, opts.itemIds)))).map((r) => r.id)
+    )
+    const unknown = opts.itemIds.filter((id) => !known.has(id))
+    if (unknown.length) throw badRequest('unknown_items', 'Hay ítems que no pertenecen a esta orden', { itemIds: unknown })
+  }
   const drafts = (
     await ctx.tx
       .select()
@@ -371,7 +411,7 @@ export async function sendOrder(
 
   const batchId = uuidv7()
   if (drafts.length === 0) {
-    return { orderId, batchId: null, sent: [] as string[], rejected: [], order: await getOrderView(ctx, orderId) }
+    return { orderId, batchId: null, sent: [] as string[], rejected: [], billReopened: false, order: await getOrderView(ctx, orderId) }
   }
 
   const productIds = [...new Set(drafts.map((d) => d.productId))].sort()
@@ -385,13 +425,20 @@ export async function sendOrder(
   const now = new Date()
 
   const sent: ItemRow[] = []
-  const rejected: { itemId: string; productId: string; reason: string }[] = []
+  const rejected: { itemId: string; productId: string; reason: string; portionsLeft?: number | null }[] = []
   for (const item of drafts) {
     const p = stock.get(item.productId)!
     const a = availability(p, now)
     const enough = p.portionsLeft === null || p.portionsLeft >= item.qty
     if (!a.available || !enough) {
-      rejected.push({ itemId: item.id, productId: item.productId, reason: a.unavailableReason ?? 'portions_exhausted' })
+      // Con porciones pero no las suficientes: motivo propio y cuántas quedan, para que la mesera ajuste la cantidad
+      const short = a.available && !enough
+      rejected.push({
+        itemId: item.id,
+        productId: item.productId,
+        reason: short ? 'portions_insufficient' : (a.unavailableReason ?? 'portions_exhausted'),
+        portionsLeft: p.portionsLeft
+      })
       continue
     }
     if (p.portionsLeft !== null) p.portionsLeft -= item.qty
@@ -420,6 +467,7 @@ export async function sendOrder(
       .where(inArray(orderItems.id, rejected.map((r) => r.itemId)))
   }
   await bumpVersion(ctx, orderId)
+  const billReopened = sent.length ? await reopenBillIfRequested(ctx, order, 'sent') : false
 
   if (sent.length) {
     const stationIds = [...new Set(sent.map((i) => i.stationId))]
@@ -451,6 +499,7 @@ export async function sendOrder(
     batchId: sent.length ? batchId : null,
     sent: sent.map((i) => i.id),
     rejected,
+    billReopened,
     order: await getOrderView(ctx, orderId)
   }
 }
@@ -578,7 +627,9 @@ export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, 
 export async function pickupItems(ctx: TenantCtx, orderId: string, itemIds?: string[]) {
   const order = await lockOrder(ctx, orderId)
   assertOpen(order)
-  if (itemIds?.length) {
+  // Lista vacía no significa «todo»: solo `undefined` recoge todo lo enviado
+  if (itemIds && itemIds.length === 0) throw badRequest('no_items', 'Indica al menos un ítem para recoger')
+  if (itemIds) {
     const rows = await ctx.tx.select().from(orderItems).where(and(eq(orderItems.orderId, orderId), inArray(orderItems.id, itemIds)))
     if (rows.length !== new Set(itemIds).size) throw notFound('Ítem')
     for (const r of rows) {
@@ -587,7 +638,7 @@ export async function pickupItems(ctx: TenantCtx, orderId: string, itemIds?: str
     }
   }
   const conds = [eq(orderItems.orderId, orderId), eq(orderItems.status, 'sent'), eq(orderItems.held, false)]
-  if (itemIds?.length) conds.push(inArray(orderItems.id, itemIds))
+  if (itemIds) conds.push(inArray(orderItems.id, itemIds))
   const picked = await ctx.tx.update(orderItems).set({ status: 'picked_up', pickedUpAt: new Date() }).where(and(...conds)).returning()
   if (picked.length) {
     await bumpVersion(ctx, orderId)
@@ -656,6 +707,12 @@ export async function updateOrder(ctx: TenantCtx, orderId: string, input: { note
 export async function requestBill(ctx: TenantCtx, orderId: string) {
   const order = await lockOrder(ctx, orderId)
   assertOpen(order)
+  // Idempotente: conserva la hora de la primera petición (mide la espera del cliente)
+  if (order.billRequestedAt) return getOrderView(ctx, orderId)
+  const { items } = await loadOrderParts(ctx, orderId)
+  if (!items.some((i) => BILLABLE.includes(i.status))) {
+    throw conflict('nothing_to_bill', 'La orden no tiene platos enviados para pedir la cuenta')
+  }
   await ctx.tx.update(orders).set({ billRequestedAt: new Date(), version: sql`${orders.version} + 1` }).where(eq(orders.id, orderId))
   ctx.emit({
     type: 'order.bill_requested',

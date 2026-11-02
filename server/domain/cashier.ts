@@ -86,6 +86,13 @@ async function requireOpenSession(ctx: TenantCtx) {
 
 export async function addMovement(ctx: TenantCtx, input: { type: 'in' | 'out'; amount: number; reason: string }) {
   const s = await requireOpenSession(ctx)
+  if (input.type === 'out') {
+    // El turno está bloqueado FOR UPDATE: la comparación no se cruza con otro movimiento ni con un cobro
+    const { expectedCash } = await sessionSummary(ctx, s.id)
+    if (input.amount > expectedCash) {
+      throw conflict('cash_out_exceeds_expected', 'La salida supera el efectivo esperado en caja', { expectedCash, amount: input.amount })
+    }
+  }
   await ctx.tx.insert(cashMovements).values({ tenantId: ctx.tenantId, cashSessionId: s.id, ...input, actorId: ctx.actorId! })
   ctx.emit({ type: 'cash.movement', channels: [CH.cashier, CH.dashboard], payload: { sessionId: s.id, type: input.type } })
   return sessionSummary(ctx, s.id)
@@ -95,6 +102,9 @@ export async function closeSession(ctx: TenantCtx, input: { countedCash: number;
   const s = await requireOpenSession(ctx)
   const summary = await sessionSummary(ctx, s.id)
   const difference = input.countedCash - summary.expectedCash
+  if (difference !== 0 && (input.notes?.trim().length ?? 0) < 3) {
+    throw badRequest('difference_note_required', 'Explica la diferencia del arqueo (mínimo 3 caracteres)', { difference })
+  }
   await ctx.tx
     .update(cashSessions)
     .set({
@@ -199,6 +209,12 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
   const totals = computeTotals(items, pays)
   if (totals.balance <= 0) throw conflict('nothing_to_charge', 'La orden no tiene saldo pendiente')
   if (input.tenders.length === 0) throw badRequest('no_tenders', 'Indica al menos un medio de pago')
+  // El comprobante electrónico es lo único que permite conciliar el pago: la UI lo exige y el servidor también
+  for (const t of input.tenders) {
+    if (t.method !== 'efectivo' && (t.reference?.trim().length ?? 0) < 4) {
+      throw badRequest('reference_required', `Falta la referencia de ${t.method} (mínimo 4 caracteres)`, { method: t.method })
+    }
+  }
 
   // Valor a cobrar y, si aplica, asignación por ítem
   let due: number
@@ -272,7 +288,7 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
         tipAmount: tip,
         receivedAmount: received,
         changeAmount: change,
-        reference: t.reference ?? null,
+        reference: t.reference?.trim() || null,
         createdBy: ctx.actorId!
       })
       .returning()

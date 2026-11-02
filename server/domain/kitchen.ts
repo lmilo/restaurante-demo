@@ -86,7 +86,7 @@ export async function getTickets(ctx: TenantCtx, stationId?: string) {
         sentAt: first.item.sentAt!.toISOString(),
         startedAt: start.toISOString(),
         ageSeconds: Math.floor(ageMin * 60),
-        urgency: ageMin >= lateMin ? 'late' : ageMin >= warnMin ? 'warn' : 'ok',
+        urgency: active.length === 0 ? 'ok' : ageMin >= lateMin ? 'late' : ageMin >= warnMin ? 'warn' : 'ok',
         allHeld: active.length === 0,
         hasAllergy: group.some((r) => r.item.hasAllergy),
         items: group.map((r) => ({

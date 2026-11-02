@@ -17,12 +17,16 @@ export default defineStaffHandler(['mesero', 'admin', 'cajero'], async (event, c
   const input = await body(event, schema)
   const { result, replayed } = await withIdempotency(ctx, idempotencyKey(event), `send:${orderId}`, input, async () => {
     let itemIds = input.itemIds
+    let reopenedByAdd = false
     if (input.items?.length) {
       const added = await addItems(ctx, orderId, input.items)
       // Solo lo que llegó en esta petición (más itemIds explícitos): los borradores de otro dispositivo no se envían
       itemIds = [...(itemIds ?? []), ...added.itemIds, ...added.skipped]
+      reopenedByAdd = added.billReopened
     }
-    return sendOrder(ctx, orderId, { itemIds, holdCourses: input.holdCourses })
+    const sent = await sendOrder(ctx, orderId, { itemIds, holdCourses: input.holdCourses })
+    // Agregar y enviar en una sola petición: la cuenta se reabrió en el primer paso
+    return { ...sent, billReopened: sent.billReopened || reopenedByAdd }
   })
   if (replayed) setHeader(event, 'Idempotent-Replayed', 'true')
   return { ...result, replayed }

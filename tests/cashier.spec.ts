@@ -43,7 +43,7 @@ describe('caja: cobros divididos, propina y arqueo', () => {
       chargeOrder(ctx, o1, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000, tip: 2000, received: 30000 }] })
     )
     expect(c1.change).toBe(7000)
-    const c2 = await t.as('cajero', (ctx) => chargeOrder(ctx, o1, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 40000, reference: 'NQ1' }] }))
+    const c2 = await t.as('cajero', (ctx) => chargeOrder(ctx, o1, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 40000, reference: 'NQ-001' }] }))
     expect(c2.closed).toBe(true)
     expect(c2.fiscalDocument?.number).toMatch(/^DEMO\d+$/)
 
@@ -59,7 +59,7 @@ describe('caja: cobros divididos, propina y arqueo', () => {
           split: { kind: 'equal', parts: 3 },
           tenders: [
             { method: 'efectivo', amount: half },
-            { method: 'datafono', amount: amount - half, reference: `V${i}` }
+            { method: 'datafono', amount: amount - half, reference: `VC-00${i}` }
           ]
         })
       )
@@ -83,9 +83,9 @@ describe('caja: cobros divididos, propina y arqueo', () => {
     const o = await sentOrder(t)
     const view = (await t.as('cajero', (ctx) => getBill(ctx, o))).order
     const jamaica = view.items.find((i) => i.name === 'Agua de jamaica')!
-    await t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'items', itemIds: [jamaica.id] }, tenders: [{ method: 'breb', amount: 16000 }] }))
+    await t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'items', itemIds: [jamaica.id] }, tenders: [{ method: 'breb', amount: 16000, reference: 'REF-0001' }] }))
     await expect(
-      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'items', itemIds: [jamaica.id] }, tenders: [{ method: 'breb', amount: 16000 }] }))
+      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'items', itemIds: [jamaica.id] }, tenders: [{ method: 'breb', amount: 16000, reference: 'REF-0001' }] }))
     ).rejects.toMatchObject({ code: 'invalid_items' })
     const after = (await t.as('cajero', (ctx) => getBill(ctx, o))).order
     expect(after.items.find((i) => i.id === jamaica.id)!.paidAmount).toBe(16000)
@@ -95,14 +95,14 @@ describe('caja: cobros divididos, propina y arqueo', () => {
   it('propina: tope del 10 % y rechazo si el tenant no la tiene activa', async () => {
     const o = await sentOrder(t)
     await expect(
-      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 61000, tip: 10000 }] }))
+      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 61000, tip: 10000, reference: 'REF-0001' }] }))
     ).rejects.toMatchObject({ code: 'tip_over_cap' })
     await t.as('admin', async ({ tx }) => {
       const [row] = await tx.select().from(tenants).where(eq(tenants.id, t.id))
       await tx.update(tenants).set({ settings: { ...row!.settings, tipsEnabled: false } }).where(eq(tenants.id, t.id))
     })
     await expect(
-      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 61000, tip: 1000 }] }))
+      t.as('cajero', (ctx) => chargeOrder(ctx, o, { split: { kind: 'full' }, tenders: [{ method: 'datafono', amount: 61000, tip: 1000, reference: 'REF-0001' }] }))
     ).rejects.toMatchObject({ code: 'tips_disabled' })
   })
 
