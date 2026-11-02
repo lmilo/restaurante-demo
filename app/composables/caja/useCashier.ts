@@ -1,0 +1,153 @@
+import type { BillResponse, CashSessionResponse, OpenOrderSummary, OrderView } from '~~/shared/types/api'
+import type { PosDocumentView } from './types'
+
+export type SessionSummary = NonNullable<CashSessionResponse['session']>
+export type DocumentRow = { id: string; orderId: string; number: string; status: string; total: number | null; issuedAt: string }
+
+/**
+ * Estado de la pantalla de caja: turno, cuentas abiertas y la cuenta seleccionada.
+ * Una instancia por página; los componentes la reciben por provide/inject (`useCashierState`).
+ */
+export function createCashier() {
+  const { api } = useApi()
+
+  const session = ref<SessionSummary | null>(null)
+  const sessionLoaded = ref(false)
+  const orders = ref<OpenOrderSummary[]>([])
+  const ordersStatus = ref<'loading' | 'ready' | 'error'>('loading')
+  const selectedId = ref<string | null>(null)
+  const order = ref<OrderView | null>(null)
+  const bill = ref<BillResponse | null>(null)
+  const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const documents = ref<DocumentRow[]>([])
+  const documentsStatus = ref<'loading' | 'ready' | 'error'>('loading')
+  const lastClosed = ref<SessionSummary | null>(null)
+
+  async function fetchSession() {
+    const r = await api('/api/cashier/session', { toast: false })
+    return r
+  }
+  async function fetchOrders() {
+    const r = await api('/api/cashier/orders', { toast: false })
+    return r
+  }
+  async function fetchBill(id: string) {
+    const r = await api(`/api/orders/${id}/bill`, { toast: false })
+    return r
+  }
+  async function fetchDocuments() {
+    const r = await api('/api/fiscal/documents', { query: { limit: 100 }, toast: false })
+    return r
+  }
+
+  async function loadSession() {
+    const r = await fetchSession()
+    session.value = r.session
+    sessionLoaded.value = true
+  }
+
+  async function loadOrders() {
+    try {
+      const r = await fetchOrders()
+      orders.value = r
+      ordersStatus.value = 'ready'
+      if (selectedId.value && !r.some((o) => o.id === selectedId.value)) selectedId.value = null
+    } catch {
+      ordersStatus.value = ordersStatus.value === 'ready' ? 'ready' : 'error'
+    }
+  }
+
+  async function loadDetail(silent = false) {
+    const id = selectedId.value
+    if (!id) {
+      order.value = null
+      bill.value = null
+      detailStatus.value = 'idle'
+      return
+    }
+    if (!silent) detailStatus.value = 'loading'
+    try {
+      const b = await fetchBill(id)
+      if (selectedId.value !== id) return
+      bill.value = b
+      order.value = b.order
+      detailStatus.value = 'ready'
+    } catch {
+      if (selectedId.value === id) detailStatus.value = 'error'
+    }
+  }
+
+  async function loadDocuments() {
+    try {
+      documents.value = await fetchDocuments()
+      documentsStatus.value = 'ready'
+    } catch {
+      documentsStatus.value = documentsStatus.value === 'ready' ? 'ready' : 'error'
+    }
+  }
+
+  /** Documentos del turno abierto (la API los lista por fecha; el turno los acota) */
+  const shiftDocuments = computed(() => {
+    const from = session.value ? Date.parse(session.value.openedAt) : null
+    return from === null ? documents.value : documents.value.filter((d) => Date.parse(d.issuedAt) >= from)
+  })
+
+  async function refreshAll() {
+    await Promise.all([loadSession(), loadOrders(), loadDetail(true), loadDocuments()])
+  }
+
+  function select(id: string | null) {
+    selectedId.value = id
+    return loadDetail()
+  }
+
+  /** Cuentas con "pidió cuenta" primero (la más antigua arriba), luego por apertura */
+  const sortedOrders = computed(() =>
+    [...orders.value].sort((a, b) => {
+      if (!!a.billRequestedAt !== !!b.billRequestedAt) return a.billRequestedAt ? -1 : 1
+      const ta = Date.parse(a.billRequestedAt ?? a.openedAt)
+      const tb = Date.parse(b.billRequestedAt ?? b.openedAt)
+      return ta - tb
+    })
+  )
+
+  async function openShift(openingFloat: number) {
+    const r = await api('/api/cashier/session/open', { method: 'POST', body: { openingFloat } })
+    session.value = r
+    lastClosed.value = null
+    await refreshAll()
+  }
+  async function addMovement(type: 'in' | 'out', amount: number, reason: string) {
+    const r = await api('/api/cashier/session/movements', { method: 'POST', body: { type, amount, reason } })
+    session.value = r
+  }
+  async function closeShift(countedCash: number, notes?: string) {
+    const r = await api('/api/cashier/session/close', { method: 'POST', body: { countedCash, ...(notes ? { notes } : {}) } })
+    lastClosed.value = r
+    session.value = null
+    await Promise.all([loadOrders(), loadDocuments()])
+    return r
+  }
+
+  async function fetchDocument(id: string) {
+    const r = await api(`/api/fiscal/documents/${id}`)
+    return r as unknown as PosDocumentView
+  }
+
+  return {
+    session, sessionLoaded, orders, ordersStatus, sortedOrders, selectedId, order, bill, detailStatus,
+    documents, documentsStatus, shiftDocuments, lastClosed,
+    loadSession, loadOrders, loadDetail, loadDocuments, refreshAll, select, openShift, addMovement, closeShift, fetchDocument
+  }
+}
+
+export type Cashier = ReturnType<typeof createCashier>
+const KEY: InjectionKey<Cashier> = Symbol('cashier')
+export function provideCashier(c: Cashier) {
+  provide(KEY, c)
+}
+export function useCashierState(): Cashier {
+  const c = inject(KEY)
+  if (!c) throw new Error('useCashierState fuera de la página de caja')
+  return c
+}
