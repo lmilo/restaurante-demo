@@ -33,7 +33,8 @@ useHead({ title: pageTitle })
         <h1 v-if="pageTitle" class="hidden truncate text-lg font-extrabold sm:block">{{ pageTitle }}</h1>
         <div class="ml-auto flex items-center gap-2 md:gap-3">
           <slot name="actions" />
-          <UiOnlineIndicator v-if="connection.active" v-bind="connection" variant="badge" class="hidden md:inline-flex" />
+          <!-- Envuelto: el inline-flex propio del indicador pisaba el `hidden` heredado y salía en celular -->
+          <div v-if="connection.active" class="hidden md:block"><UiOnlineIndicator v-bind="connection" variant="badge" /></div>
           <div v-if="session.user.value" class="hidden items-center gap-2 border-l border-line pl-3 md:flex">
             <div class="text-right leading-tight">
               <p class="text-[15px] font-bold">{{ session.user.value.name }}</p>
