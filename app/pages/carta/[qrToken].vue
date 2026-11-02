@@ -10,7 +10,12 @@ type Product = PublicMenuResponse['categories'][number]['products'][number]
 
 definePageMeta({ layout: 'public' })
 const route = useRoute()
-const { menu, error, stream } = useCartaMenu(() => String(route.params.qrToken))
+const { menu, error, stream, ready } = useCartaMenu(() => String(route.params.qrToken))
+await ready
+// QR inválido o mesa retirada: 404 de verdad (escáneres y cachés), con la página de error de la marca
+if (error.value && (error.value.statusCode === 404 || error.value.statusCode === 400)) {
+  throw createError({ statusCode: 404, statusMessage: 'Mesa no encontrada', fatal: true })
+}
 const brand = useTenantBrand()
 
 useHead(() => ({ title: brand.name.value || 'Carta', meta: [{ name: 'robots', content: 'noindex' }] }))

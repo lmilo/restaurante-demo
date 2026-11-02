@@ -24,7 +24,8 @@ export function useCartaMenu(qrToken: MaybeRefOrGetter<string>) {
     const r = await api(`/api/public/menu/${toValue(qrToken)}`, { toast: false })
     return r
   }
-  const { data: menu, error, refresh } = useAsyncData(`carta-${toValue(qrToken)}`, load)
+  const asyncMenu = useAsyncData(`carta-${toValue(qrToken)}`, load)
+  const { data: menu, error, refresh } = asyncMenu
 
   watch(
     () => menu.value?.tenant.brand,
@@ -68,5 +69,6 @@ export function useCartaMenu(qrToken: MaybeRefOrGetter<string>) {
     else watch(menu, (m) => m && stream.connect(), { once: true })
   })
 
-  return { menu, error, refresh, stream }
+  /** Se espera en SSR para decidir el código HTTP: un QR inválido responde 404 real, no 200 con un mensaje */
+  return { menu, error, refresh, stream, ready: asyncMenu.then(() => undefined) }
 }
