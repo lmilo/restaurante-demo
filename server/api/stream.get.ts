@@ -10,6 +10,9 @@ export default defineEventHandler(async (event) => {
   const auth = await requireAuth(event)
   const q = query(event, schema)
   const channels = [...new Set(q.channels.split(',').map((c) => c.trim()).filter(Boolean))]
+  if (!channels.length) {
+    throw createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Indica al menos un canal', data: { code: 'validation_error' } })
+  }
   const denied = channels.filter((c) => !allowedChannel(auth.role, c))
   if (denied.length) {
     throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'Canal no permitido', data: { code: 'channel_forbidden', channels: denied } })

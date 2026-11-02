@@ -10,6 +10,15 @@ const schema = z.object({
 
 export default defineStaffHandler(null, async (event, ctx, auth) => {
   const q = query(event, schema)
-  const channels = q.channels.split(',').map((c) => c.trim()).filter((c) => c && allowedChannel(auth.role, c))
+  const wanted = [...new Set(q.channels.split(',').map((c) => c.trim()).filter(Boolean))]
+  if (!wanted.length) {
+    throw createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Indica al menos un canal', data: { code: 'validation_error' } })
+  }
+  // Igual que el stream: pedir un canal ajeno es 403, no un resultado vacío en silencio
+  const denied = wanted.filter((c) => !allowedChannel(auth.role, c))
+  if (denied.length) {
+    throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'Canal no permitido', data: { code: 'channel_forbidden', channels: denied } })
+  }
+  const channels = wanted
   return eventsAfter(ctx, q.after, channels, q.limit)
 })

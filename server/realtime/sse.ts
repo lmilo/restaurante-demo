@@ -127,5 +127,7 @@ export async function streamEvents(event: H3Event, tenantId: string, channels: s
 /** Canales que puede escuchar cada rol */
 export function allowedChannel(role: string, channel: string) {
   if (channel === 'cashier' || channel === 'dashboard') return role === 'admin' || role === 'cajero'
-  return channel === 'waiter' || channel === 'menu' || channel === 'kitchen' || /^kitchen:[0-9a-f-]{36}$/.test(channel)
+  // El canal waiter lleva ids de orden y mesa: la cocina (TV) usa solo kitchen:* y menu
+  if (channel === 'waiter') return role !== 'cocina'
+  return channel === 'menu' || channel === 'kitchen' || /^kitchen:[0-9a-f-]{36}$/.test(channel)
 }

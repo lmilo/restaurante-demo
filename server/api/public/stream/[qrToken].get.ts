@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { resolveQr } from '../../../domain/auth'
 import { resumeFrom, STREAM_LIMITS, streamEvents } from '../../../realtime/sse'
 
@@ -10,7 +11,8 @@ export default defineEventHandler(async (event) => {
   const qr = /^[\w-]{10,64}$/.test(token) ? await resolveQr(token) : null
   if (!qr) throw createError({ statusCode: 404, statusMessage: 'not_found', message: 'Mesa no encontrada', data: { code: 'not_found' } })
   try {
-    return await streamEvents(event, qr.tenantId, ['menu'], resumeFrom(event), {
+    const { after } = query(event, z.object({ after: z.coerce.number().int().min(0).optional() }))
+    return await streamEvents(event, qr.tenantId, ['menu'], resumeFrom(event, after), {
       audience: 'public',
       limits: [
         { key: `public-ip:${qr.tenantId}:${clientIp(event)}`, max: STREAM_LIMITS.publicPerIp },

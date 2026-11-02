@@ -39,6 +39,20 @@ describe('permisos por rol', () => {
     })
   }
 
+  it('S4: cocina no lee órdenes, cuentas ni mesas (dinero y comensales ajenos)', () => {
+    for (const rel of ['orders/index.get.ts', 'orders/[id]/index.get.ts', 'orders/[id]/bill.get.ts', 'tables/index.get.ts']) {
+      const roles = readFileSync(join(API, rel), 'utf8').match(/defineStaffHandler\(\s*(\[[^\]]*\]|null)/)?.[1]
+      expect(roles, rel).toBeDefined()
+      expect(roles, rel).not.toBe('null')
+      expect(roles, rel).not.toContain('cocina')
+    }
+  })
+
+  it('S6: /api/health solo publica sseSubscribers con sesión', () => {
+    const src = readFileSync(join(API, 'health.get.ts'), 'utf8')
+    expect(src).toMatch(/session\.user \? \{ ok: true, sseSubscribers/)
+  })
+
   it('cocina puede leer sus tickets y el all-day (solo lectura)', () => {
     for (const rel of ['kitchen/tickets/index.get.ts', 'kitchen/all-day.get.ts', 'kitchen/stations.get.ts']) {
       expect(readFileSync(join(API, rel), 'utf8')).toMatch(/defineStaffHandler\(null/)
