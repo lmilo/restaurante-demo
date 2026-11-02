@@ -59,7 +59,13 @@ export function useCartaMenu(qrToken: MaybeRefOrGetter<string>) {
     onEvent: (e: DomainEvent) => {
       if (e.type === 'product.availability_changed') applyAvailability((e.payload.products ?? []) as AvailabilityPatch[])
       else if (e.type === 'menu.updated') void refresh()
-    }
+    },
+    // Con un QR inválido (404) no hay carta que mantener viva: el stream no se abre ni reintenta
+    immediate: false
+  })
+  onMounted(() => {
+    if (menu.value) stream.connect()
+    else watch(menu, (m) => m && stream.connect(), { once: true })
   })
 
   return { menu, error, refresh, stream }

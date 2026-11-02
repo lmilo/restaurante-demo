@@ -143,14 +143,14 @@ function onToggle(p: AdminProduct, on: boolean) {
         <div v-if="loading" class="p-4"><UiSkeleton :lines="6" /></div>
         <UiEmptyState v-else-if="!rows.length" icon="book-open" :title="prods.items.value.length ? 'Ningún plato coincide.' : 'Tu carta está vacía.'" :description="prods.items.value.length ? 'Cambia el filtro o la búsqueda.' : 'Crea el primer plato para que aparezca en la carta.'" />
         <div v-else class="overflow-x-auto">
-          <table class="w-full min-w-[760px] text-left text-[15px]">
+          <table class="w-full min-w-[640px] text-left text-[15px]">
             <caption class="sr-only">Platos de la carta</caption>
             <thead>
               <tr class="border-b border-line-strong text-sm text-ink-muted">
                 <th scope="col" class="px-4 py-2.5 font-bold">Plato</th>
                 <th scope="col" class="px-3 py-2.5 text-right font-bold">Precio</th>
                 <th scope="col" class="px-3 py-2.5 font-bold">Estación</th>
-                <th scope="col" class="px-3 py-2.5 font-bold">Impuesto</th>
+                <th scope="col" class="hidden px-3 py-2.5 font-bold 2xl:table-cell">Impuesto</th>
                 <th scope="col" class="px-3 py-2.5 font-bold">Porciones</th>
                 <th scope="col" class="px-4 py-2.5 font-bold">Activo</th>
               </tr>
@@ -171,7 +171,7 @@ function onToggle(p: AdminProduct, on: boolean) {
                 </td>
                 <td class="px-3 py-2 text-right"><UiMoney :value="p.price" class="font-bold" /></td>
                 <td class="px-3 py-2">{{ stationName(p.stationId, p.categoryId) }}</td>
-                <td class="px-3 py-2">{{ TAX_LABEL[p.taxCode] }}</td>
+                <td class="hidden px-3 py-2 2xl:table-cell">{{ TAX_LABEL[p.taxCode] }}</td>
                 <td class="tabular px-3 py-2">{{ p.portionsLeft == null ? 'Sin límite' : `Quedan ${p.portionsLeft}` }}</td>
                 <td class="px-4 py-2"><UiSwitch :model-value="p.isAvailable" :label="`Activo: ${p.name}`" hide-label @update:model-value="(v: boolean) => onToggle(p, v)" /></td>
               </tr>

@@ -34,6 +34,8 @@ const baseY = M.t + plotH
 const top = computed(() => niceMax(Math.max(...range.value.map((h) => Math.max(props.today[h]?.sales ?? 0, props.average[h]?.sales ?? 0)), 1)))
 const y = (v: number) => (v / top.value) * plotH
 const band = computed(() => plotW.value / range.value.length)
+// Con bandas angostas (celular) las horas se pisan: etiqueta cada 2 o 3 h, siempre la hora actual
+const labelEvery = computed(() => (band.value >= 24 ? 1 : band.value >= 14 ? 2 : 3))
 const barW = computed(() => Math.max(4, Math.min(14, (band.value - 8) / 2)))
 const yTicks = computed(() => ticks(top.value, 4))
 const peak = computed(() => {
@@ -68,7 +70,7 @@ const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
           </template>
         </g>
         <g v-for="(h, i) in range" :key="h">
-          <text :x="M.l + band * i + band / 2" :y="baseY + 20" text-anchor="middle" :class="['tabular text-[13px]', h === nowHour ? 'fill-ink font-bold' : 'fill-ink-muted']">{{ h }}</text>
+          <text v-if="h % labelEvery === 0 || h === nowHour" :x="M.l + band * i + band / 2" :y="baseY + 20" text-anchor="middle" :class="['tabular text-[13px]', h === nowHour ? 'fill-ink font-bold' : 'fill-ink-muted']">{{ h }}</text>
           <rect v-if="active === h" :x="M.l + band * i" :y="M.t" :width="band" :height="plotH" fill="var(--surface-2)" opacity="0.8" />
           <path :d="columnPath(M.l + band * i + band / 2 - barW - 1, baseY, barW, y(average[h]?.sales ?? 0))" fill="var(--line-strong)" />
           <path :d="columnPath(M.l + band * i + band / 2 + 1, baseY, barW, y(today[h]?.sales ?? 0))" fill="var(--brand-2)" />

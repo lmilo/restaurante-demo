@@ -24,11 +24,16 @@ const { level, visible, slots, spans, dense, limit, measuring } = fit
 // Posición de cada ticket: lo que aún no tiene lugar (o está en cola) se pinta oculto para poder medirlo
 // Un ticket que recién obtiene lugar no viaja desde la esquina: su primer posicionamiento va sin transición
 const settled = shallowRef(new Set<string>())
+let frame = 0
 watch(
   slots,
-  (m) => requestAnimationFrame(() => (settled.value = new Set(m.keys()))),
+  (m) => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => (settled.value = new Set(m.keys())))
+  },
   { flush: 'post' }
 )
+onBeforeUnmount(() => cancelAnimationFrame(frame))
 // El ancho sale de `spans` (lo que se está midiendo); un ticket partido en columnas ocupa varias
 function slotStyle(key: string) {
   const s = slots.value.get(key)
