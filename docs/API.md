@@ -26,7 +26,7 @@
 
 `data.code` es estable: decide la UI por el código, no por el texto. Códigos generales: `unauthenticated` (401), `session_revoked` (401), `forbidden` (403), `validation_error` (400, con `data.issues: [{path, message}]`), `not_found` (404), `invalid_id` (400), `conflict` (409), `invalid_reference` (400), `invalid_body` (400, JSON roto: ya no se trata como cuerpo vacío), `origin_mismatch` (403). Los códigos de dominio se listan en cada endpoint.
 
-**Errores de la base de datos** (`toHttpError`): se desenvuelve la causa de Postgres y se traduce, siempre sin SQL ni parámetros en el mensaje (en cualquier modo): `23505` → `409 conflict` con mensaje por entidad («Ya existe una categoría con ese nombre», «…un producto…», «…una estación…», «…una mesa con esa etiqueta», «…un usuario activo con ese nombre»); `23503` → `400 invalid_reference` («Referencia a un registro que no existe»); `23514` (CHECK) y `22003` (número fuera de rango) → `400 validation_error`; cualquier otro código de Postgres → `500 server_error` genérico.
+**Errores de la base de datos** (`toHttpError`): se desenvuelve la causa de Postgres y se traduce, siempre sin SQL ni parámetros en el mensaje (en cualquier modo): `23505` → `409 duplicate` con `data.field` (`name` o `label`) y mensaje por entidad («Ya existe una categoría con ese nombre», «…un producto…», «…una estación…», «…una mesa con esa etiqueta», «…un usuario activo con ese nombre»); `23503` → `400 invalid_reference` («Referencia a un registro que no existe»); `23514` (CHECK) y `22003` (número fuera de rango) → `400 validation_error`; cualquier otro código de Postgres → `500 server_error` genérico.
 
 **Validación**: los mensajes de `data.issues[].message` salen en español desde un traductor central (`server/utils/zodEs.ts`): «es obligatorio», «no puede estar vacío», «debe tener como máximo N caracteres», «no es un identificador válido», etc. `message` resume el primero: «Datos inválidos (name): no puede estar vacío». Los 404 concuerdan en género: «Categoría no encontrada», «Producto no encontrado».
 
@@ -272,7 +272,7 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
         "id": "01a1993e-…", "number": 1242, "guests": null, "openedAt": "2026-11-01T22:33:02.570Z",
         "billRequestedAt": null, "total": 0, "balance": 0, "note": "cliente con afán",
         "kitchenSince": "2026-11-01T22:40:11.300Z",
-        "counts": { "draft": 0, "inKitchen": 2, "pickedUp": 2, "overdue": 1 }
+        "counts": { "draft": 0, "inKitchen": 2, "pickedUp": 2, "inKitchenQty": 3, "pickedUpQty": 2, "overdue": 1 }
       }
     }
   ]

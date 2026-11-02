@@ -54,12 +54,12 @@ function pgError(err: unknown): PgError | null {
 }
 
 /** Mensaje de unicidad por índice; el SQL y los parámetros nunca llegan al cliente */
-const DUPLICATE_MESSAGES: Record<string, string> = {
-  categories_tenant_name_uq: 'Ya existe una categoría con ese nombre',
-  products_tenant_name_uq: 'Ya existe un producto con ese nombre',
-  stations_tenant_name_uq: 'Ya existe una estación con ese nombre',
-  tables_tenant_label_uq: 'Ya existe una mesa con esa etiqueta',
-  users_tenant_name_active_uq: 'Ya existe un usuario activo con ese nombre'
+const DUPLICATE_MESSAGES: Record<string, { message: string; field: string }> = {
+  categories_tenant_name_uq: { message: 'Ya existe una categoría con ese nombre', field: 'name' },
+  products_tenant_name_uq: { message: 'Ya existe un producto con ese nombre', field: 'name' },
+  stations_tenant_name_uq: { message: 'Ya existe una estación con ese nombre', field: 'name' },
+  tables_tenant_label_uq: { message: 'Ya existe una mesa con esa etiqueta', field: 'label' },
+  users_tenant_name_active_uq: { message: 'Ya existe un usuario activo con ese nombre', field: 'name' }
 }
 
 function pgToHttpError(pg: PgError) {
@@ -67,9 +67,9 @@ function pgToHttpError(pg: PgError) {
     case '23505':
       return createError({
         statusCode: 409,
-        statusMessage: 'conflict',
-        message: (pg.constraint && DUPLICATE_MESSAGES[pg.constraint]) || 'Ya existe un registro igual',
-        data: { code: 'conflict' }
+        statusMessage: 'duplicate',
+        message: (pg.constraint && DUPLICATE_MESSAGES[pg.constraint]?.message) || 'Ya existe un registro igual',
+        data: { code: 'duplicate', field: pg.constraint ? DUPLICATE_MESSAGES[pg.constraint]?.field : undefined }
       })
     case '23503':
       return createError({ statusCode: 400, statusMessage: 'invalid_reference', message: 'Referencia a un registro que no existe', data: { code: 'invalid_reference' } })

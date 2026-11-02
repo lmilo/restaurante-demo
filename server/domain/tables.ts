@@ -87,6 +87,9 @@ export async function listTables(ctx: TenantCtx) {
               draft: its.filter((i) => i.status === 'draft').length,
               inKitchen: its.filter((i) => i.status === 'sent').length,
               pickedUp: its.filter((i) => i.status === 'picked_up').length,
+              // Unidades (suma de qty): la tarjeta de cocina y el carrito cuentan platos, no líneas
+              inKitchenQty: its.filter((i) => i.status === 'sent').reduce((n, i) => n + i.qty, 0),
+              pickedUpQty: its.filter((i) => i.status === 'picked_up').reduce((n, i) => n + i.qty, 0),
               overdue: overdueCount(its, lateMin)
             }
           }
