@@ -19,9 +19,10 @@ export default defineEventHandler((event) => {
   }
   const user = readFrameToken(found.token)
   if (!user) throw invalid()
-  // Un marco no inicia ni cierra sesión: eso escribiría la cookie que comparte con /demo
+  // Un marco no inicia ni cierra sesión ni autoriza aparatos: eso escribiría las cookies que comparte con /demo.
+  // Tampoco necesita la cookie `device`: el token lo emitió un admin desde un aparato autorizado
   const path = event.path.split('?')[0]
-  if (path === '/api/auth/login' || path === '/api/auth/logout') {
+  if (path === '/api/auth/login' || path === '/api/auth/logout' || path === '/api/auth/device') {
     throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'En el modo presentación la sesión la maneja /demo', data: { code: 'demo_frame_session' } })
   }
   const { sessionVersion, demoEpoch, ...sessionUser } = user

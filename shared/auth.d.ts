@@ -17,6 +17,10 @@ declare module '#auth-utils' {
     v?: number
     /** Época de demo del token de marco: el reinicio de la demo la sube y revoca el token */
     demoEpoch?: number
+    /** devices.id del aparato autorizado donde se inició la sesión */
+    d?: string
+    /** Id de esta sesión: vale mientras sea devices.session_id (el logout lo borra) */
+    sid?: string
   }
 }
 

@@ -4,17 +4,24 @@
 // Uso:
 //   node scripts/shot.mjs --url http://localhost:3210/mesera --out docs/screens/x.png \
 //     [--pin 3333] [--user "Camila"] [--size 390x844] [--wait 800] [--full] [--theme dark] [--click "texto"]...
-//   --pin    inicia sesión con ese PIN antes de navegar (POST /api/auth/login en el mismo origen)
+//   --pin    autoriza el navegador como dispositivo y luego inicia sesión con ese PIN
+//   --device solo autoriza el navegador como dispositivo (sin sesión)
+//   El dispositivo se autoriza con un código directo en BD (pnpm device:code): requiere .env local
 //   --click  hace clic en el primer elemento con ese texto visible (repetible, en orden)
 //   --eval   ejecuta JS en la página después de los clics (para preparar estados)
 // Imprime errores de consola de la página para detectar fallos de hidratación.
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const args = process.argv.slice(2)
 const opt = { clicks: [] }
 for (let i = 0; i < args.length; i++) {
   const k = args[i].replace(/^--/, '')
   if (k === 'full') opt.full = true
+  else if (k === 'device') opt.device = true
   else if (k === 'click') opt.clicks.push(args[++i])
   else opt[k] = args[++i]
 }
@@ -35,15 +42,31 @@ const consoleErrors = []
 page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text()) })
 page.on('pageerror', e => consoleErrors.push(String(e)))
 
-if (opt.pin) {
+/** Autoriza este navegador como dispositivo: código directo en BD (pnpm device:code) y POST /api/auth/device */
+async function enrollDevice(origin, name = 'Capturas') {
+  const { code } = JSON.parse(execFileSync('pnpm', ['-s', 'device:code', '--json', '--name', name], { cwd: ROOT, encoding: 'utf8' }))
+  const res = await context.request.post(`${origin}/api/auth/device`, { data: { code } })
+  if (!res.ok()) {
+    console.error(`No se pudo autorizar el dispositivo: ${res.status()}`)
+    process.exit(1)
+  }
+}
+
+if (opt.pin || opt.device) {
   const origin = new URL(opt.url).origin
   // Nitro responde 503 mientras compila en frío: reintenta hasta ~30 s
   let res
   for (let i = 0; i < 30; i++) {
-    res = await context.request.get(`${origin}/api/auth/staff`)
+    res = await context.request.get(`${origin}/api/health`)
     if (res.status() !== 503) break
     await new Promise(r => setTimeout(r, 1000))
   }
+  await enrollDevice(origin)
+}
+
+if (opt.pin) {
+  const origin = new URL(opt.url).origin
+  let res = await context.request.get(`${origin}/api/auth/staff`)
   // El login exige userId: se elige por --user (nombre) o por el PIN conocido de la demo
   const DEMO_PIN_USER = { 1111: 'Andrea', 2222: 'Julián', 3333: 'Camila', 4444: 'Sofía', 5555: 'Ramiro' }
   const who = opt.user ?? DEMO_PIN_USER[opt.pin]

@@ -17,7 +17,8 @@ function files(dir: string): string[] {
   })
 }
 
-const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts']
+// device.post: canje del código de un solo uso (frenado por IP), antes de que exista sesión
+const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts']
 
 describe('permisos por rol', () => {
   const handlers = files(API).filter((f) => f.endsWith('.ts'))

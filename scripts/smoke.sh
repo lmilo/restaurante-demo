@@ -30,11 +30,34 @@ req() {
   echo "$out"
 }
 
-# El login exige userId (el teclado elige a la persona): se toma de la lista pública del personal
-STAFF=$(curl -s -S "$BASE/api/auth/staff")
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Cada rol es un aparato distinto (un tarro de cookies = un navegador = una sesión viva).
+# El primero se autoriza con un código directo en BD (pnpm device:code, primer arranque);
+# los demás, con códigos que emite el admin por la API. Los códigos no se imprimen.
+enroll_cli() {
+  local code
+  code=$(cd "$ROOT" && pnpm -s device:code --json --name "smoke $1" | jq -r .code)
+  req "$1" POST /api/auth/device "{\"code\":\"$code\"}" > /dev/null && ok "dispositivo $1 autorizado (código por terminal)"
+}
+enroll() {
+  local code
+  code=$(req admin POST /api/admin/devices/enroll-codes "{\"name\":\"smoke $1\"}" | jq -r .code)
+  req "$1" POST /api/auth/device "{\"code\":\"$code\"}" > /dev/null && ok "dispositivo $1 autorizado (código del admin)"
+}
+
+step "Dispositivos autorizados"
+NOAUTH=$(curl -s -w '\n%{http_code}' "$BASE/api/auth/staff")
+[[ "${NOAUTH##*$'\n'}" == 403 && $(echo "${NOAUTH%$'\n'*}" | jq -r '.data.code') == device_not_enrolled ]] && ok "sin dispositivo: /api/auth/staff -> 403 device_not_enrolled" || fail "lista del personal sin dispositivo"
+echo "${NOAUTH%$'\n'*}" | jq -e 'has("users") | not' > /dev/null && ok "sin dispositivo no se revela la lista" || fail "la lista se filtra sin dispositivo"
+enroll_cli admin
+
+# El login exige userId (el teclado elige a la persona): se toma de la lista del personal, ya desde un aparato autorizado
+STAFF=$(req admin GET /api/auth/staff)
 uid() { echo "$STAFF" | jq -r --arg n "$1" '.users[] | select(.name==$n) | .id'; }
 declare -A WHO=([admin]='Andrea (admin)' [cajero]='Julián (caja)' [mesera]='Camila' [cocina]='Ramiro (cocina)')
 login() { req "$1" POST /api/auth/login "{\"pin\":\"$2\",\"userId\":\"$(uid "${WHO[$1]}")\"}" > /dev/null && ok "login $1"; }
+C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"pin\":\"1111\",\"userId\":\"$(uid "${WHO[admin]}")\"}" "$BASE/api/auth/login")
+[[ "$C" == 403 ]] && ok "login sin dispositivo -> 403" || fail "login sin dispositivo -> $C"
 
 step "Reinicio de la demo"
 login admin 1111
@@ -45,14 +68,17 @@ echo "$RESET" | jq -r '"  semilla: \(.orders) órdenes históricas en \(.ms) ms"
 step "Seguridad: login, cabeceras y health"
 C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"pin":"1111"}' "$BASE/api/auth/login")
 [[ "$C" == 400 ]] && ok "login sin userId -> 400" || fail "login sin userId -> $C"
-C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -H 'x-forwarded-for: 9.9.9.9' \
+C=$(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/admin.jar" -H 'content-type: application/json' -H 'x-forwarded-for: 9.9.9.9' \
   -d "{\"pin\":\"0000\",\"userId\":\"$(uid 'Sofía')\"}" "$BASE/api/auth/login")
 [[ "$C" == 401 ]] && ok "PIN errado -> 401 (X-Forwarded-For no cambia la llave del freno)" || fail "PIN errado -> $C"
 HDRS=$(curl -s -D - -o /dev/null "$BASE/login")
 grep -qi '^x-frame-options: SAMEORIGIN' <<< "$HDRS" && grep -qi '^x-content-type-options: nosniff' <<< "$HDRS" && ok "cabeceras anti-clickjacking y nosniff" || fail "faltan cabeceras de seguridad"
 [[ $(curl -s "$BASE/api/health" | jq 'has("demoMode")') == false ]] && ok "health no publica el modo demo" || fail "health publica demoMode"
 
+[[ $(req admin GET /api/admin/devices | jq '[.[] | select(.current)] | length') == 1 ]] && ok "el reinicio conserva los dispositivos autorizados" || fail "el reinicio borró los dispositivos"
+
 step "Login por PIN"
+for r in mesera cocina cajero sofia otro; do enroll "$r"; done
 login mesera 3333
 login cocina 5555
 login cajero 2222
@@ -66,6 +92,28 @@ req admin PATCH "/api/admin/users/$(uid 'Sofía')" '{"pin":"4444"}' > /dev/null
 REVOKED=$(curl -s -D "$SMOKE_DIR/revoked.hdr" -b "$SMOKE_DIR/sofia.jar" -c "$SMOKE_DIR/sofia.jar" "$BASE/api/auth/me")
 [[ $(echo "$REVOKED" | jq -r '.data.code') == session_revoked ]] && ok "cambiar el PIN revoca la sesión vigente (401 session_revoked)" || fail "sesión no revocada"
 grep -qi '^set-cookie: nuxt-session=' "$SMOKE_DIR/revoked.hdr" && ok "la respuesta borra la cookie revocada" || fail "la cookie revocada no se borra"
+
+step "Logout de verdad y revocación de dispositivo"
+login sofia 4444
+cp "$SMOKE_DIR/sofia.jar" "$SMOKE_DIR/sofia-copia.jar"
+req sofia POST /api/auth/logout > /dev/null
+[[ $(curl -s -b "$SMOKE_DIR/sofia-copia.jar" "$BASE/api/auth/me" | jq -r '.data.code') == session_revoked ]] && ok "tras el logout, una copia de la cookie ya no sirve" || fail "la copia de la cookie sobrevivió al logout"
+login sofia 4444
+SOFIA_DEV=$(req admin GET /api/admin/devices | jq -r '[.[] | select(.name=="smoke sofia" and .revokedAt==null)] | max_by(.createdAt) | .id')
+[[ $(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/admin.jar" -X POST "$BASE/api/admin/devices/$(req admin GET /api/admin/devices | jq -r '.[] | select(.current) | .id')/revoke") == 409 ]] && ok "el admin no puede revocar su propio dispositivo" || fail "se revocó el dispositivo propio"
+req admin POST "/api/admin/devices/$SOFIA_DEV/revoke" > /dev/null
+REVOKED=$(curl -s -D "$SMOKE_DIR/dev-revoked.hdr" -b "$SMOKE_DIR/sofia.jar" -c "$SMOKE_DIR/sofia.jar" "$BASE/api/auth/me")
+[[ $(echo "$REVOKED" | jq -r '.data.code') == device_revoked ]] && ok "revocar el dispositivo tumba su sesión (401 device_revoked)" || fail "sesión viva en dispositivo revocado"
+grep -qi '^set-cookie: nuxt-session=' "$SMOKE_DIR/dev-revoked.hdr" && ok "y borra la cookie de sesión" || fail "la cookie no se borra al revocar"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/sofia.jar" "$BASE/api/auth/staff") == 403 ]] && ok "el dispositivo revocado ya no ve la lista" || fail "dispositivo revocado ve la lista"
+
+step "Freno por persona y dispositivo"
+for i in 1 2 3 4 5; do curl -s -o /dev/null -b "$SMOKE_DIR/otro.jar" -H 'content-type: application/json' -d "{\"pin\":\"0000\",\"userId\":\"$(uid 'Camila')\"}" "$BASE/api/auth/login"; done
+LOCK=$(curl -s -b "$SMOKE_DIR/otro.jar" -H 'content-type: application/json' -d "{\"pin\":\"3333\",\"userId\":\"$(uid 'Camila')\"}" "$BASE/api/auth/login")
+[[ $(echo "$LOCK" | jq -r '.data.code + ":" + .data.scope') == too_many_attempts:user_device ]] && ok "5 PIN errados frenan a Camila en ese dispositivo" || fail "sin freno por dispositivo"
+login mesera 3333 && ok "Camila sigue entrando desde su propio dispositivo"
+req admin POST "/api/admin/users/$(uid 'Camila')/unlock" > /dev/null
+req otro POST /api/auth/login "{\"pin\":\"3333\",\"userId\":\"$(uid 'Camila')\"}" > /dev/null && ok "el desbloqueo del admin limpia el freno"
 
 step "Mesas y carta"
 TABLES=$(req mesera GET /api/tables)
@@ -232,5 +280,11 @@ PUB_SSE="$SMOKE_DIR/sse-publico.txt"
 curl -s -N --max-time 3 -H 'Last-Event-ID: 0' "$BASE/api/public/stream/$QR" > "$PUB_SSE" || true
 grep -q 'event: ready' "$PUB_SSE" && ok "stream público listo con Last-Event-ID viejo (replay acotado)" || fail "stream público sin ready"
 ! grep -q '"actorId":"' "$PUB_SSE" && ok "el stream público no expone actorId" || fail "el stream público expone actorId"
+
+step "Limpieza"
+for d in $(req admin GET /api/admin/devices | jq -r '.[] | select((.name | startswith("smoke ")) and .revokedAt==null and (.current | not)) | .id'); do
+  req admin POST "/api/admin/devices/$d/revoke" > /dev/null
+done
+ok "dispositivos del smoke revocados (queda el del admin)"
 
 printf '\n\033[32mSmoke test completo.\033[0m Archivos en %s\n' "$SMOKE_DIR"

@@ -1,7 +1,9 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { products } from '../server/db/schema'
 import { stableId, seedTenant } from '../server/db/seed'
+import { loginWithPin } from '../server/domain/auth'
+import { createEnrollCode, enrollDevice, sha256 } from '../server/domain/devices'
 import { uuidv7, withTenant, type TenantCtx } from '../server/db/tenant'
 
 export interface TestTenant {
@@ -35,4 +37,26 @@ export async function createTenant(prefix = 't'): Promise<TestTenant> {
 
 export async function setPortions(t: TestTenant, sku: string, portions: number | null) {
   await t.as('admin', ({ tx }) => tx.update(products).set({ portionsLeft: portions }).where(eq(products.id, t.product(sku))))
+}
+
+export interface TestDevice {
+  id: string
+  name: string
+  /** Valor de la cookie `device` (en BD solo va su sha256) */
+  token: string
+  hash: string
+}
+
+/** Autoriza un aparato como lo haría el admin: código de un solo uso y canje (cada test, su propia IP) */
+export async function enrollTestDevice(tenantId: string, name = 'Tablet de prueba'): Promise<TestDevice> {
+  const { code } = await withTenant(tenantId, (ctx) => createEnrollCode(ctx, { name, createdBy: null }))
+  const { device, token } = await enrollDevice({ tenantId, code, ip: `enroll-${uuidv7()}` })
+  return { ...device, token, hash: sha256(token) }
+}
+
+/** Login por PIN desde un aparato autorizado; devuelve también el sid que quedó vivo en el aparato */
+export async function loginOn(device: TestDevice, input: { tenantId: string; userId: string; pin: string; ip?: string }) {
+  const sessionId = randomUUID()
+  const user = await loginWithPin({ ...input, ip: input.ip ?? `ip-${uuidv7()}`, deviceId: device.id, sessionId })
+  return { user, sessionId }
 }

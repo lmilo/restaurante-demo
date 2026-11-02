@@ -4,10 +4,10 @@ import { closeDb, useDb } from '../server/db/client'
 import { APPEND_ONLY_TABLES, TENANT_TABLES } from '../server/db/schema'
 import { withTenant } from '../server/db/tenant'
 import { addMovement, chargeOrder, openSession } from '../server/domain/cashier'
-import { loginWithPin, resolveQr } from '../server/domain/auth'
+import { resolveQr } from '../server/domain/auth'
 import { withIdempotency } from '../server/domain/idempotency'
 import { addItems, createOrder, sendOrder } from '../server/domain/orders'
-import { createTenant, type TestTenant } from './helpers'
+import { createTenant, enrollTestDevice, loginOn, type TestTenant } from './helpers'
 
 /** Llena todas las tablas del tenant con un flujo real: orden, envío, cobro dividido y documento POS */
 async function populate(t: TestTenant) {
@@ -26,8 +26,9 @@ async function populate(t: TestTenant) {
   await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'seat', seat: 1 }, tenders: [{ method: 'efectivo', amount: 21000 }] }))
   const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000, reference: 'REF-0001' }] }))
   expect(res.closed).toBe(true)
-  // Un PIN errado deja filas en el freno de login
-  await expect(loginWithPin({ tenantId: t.id, userId: t.users.mesera, pin: '0000', ip: 'rls-test' })).rejects.toMatchObject({ code: 'invalid_pin' })
+  // Un aparato autorizado (devices, device_enroll_codes) y un PIN errado desde él (login_throttle)
+  const device = await enrollTestDevice(t.id)
+  await expect(loginOn(device, { tenantId: t.id, userId: t.users.mesera, pin: '0000', ip: 'rls-test' })).rejects.toMatchObject({ code: 'invalid_pin' })
 }
 
 const appendOnly = (table: string) => (APPEND_ONLY_TABLES as readonly string[]).includes(table)

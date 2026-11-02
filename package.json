@@ -16,6 +16,7 @@
     "db:seed": "tsx --env-file=.env server/db/seed-cli.ts",
     "db:setup": "pnpm db:migrate && pnpm db:seed",
     "db:studio": "drizzle-kit studio",
+    "device:code": "tsx --env-file=.env scripts/device-code.mjs",
     "thumbs": "node scripts/thumbs.mjs",
     "smoke": "bash scripts/smoke.sh",
     "audit:prod": "pnpm audit --prod --audit-level=high"
