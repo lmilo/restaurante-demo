@@ -66,14 +66,19 @@ export default defineNuxtConfig({
   },
 
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    // Solo dev: deja entrar por un túnel rápido de cloudflared (probar desde el celular fuera de la red local)
+    server: { allowedHosts: ['.trycloudflare.com'] }
   },
 
   runtimeConfig: {
     // La sesión dura un turno completo: la mesera no debe reloguearse en pleno servicio
     session: {
       password: process.env.NUXT_SESSION_PASSWORD || '',
-      maxAge: 60 * 60 * 12
+      maxAge: 60 * 60 * 12,
+      // Secure solo en producción: en dev el celular entra por http://<ip-lan> y el navegador
+      // descartaría una cookie Secure (localhost es la única excepción)
+      cookie: { sameSite: 'lax', secure: process.env.NODE_ENV === 'production' }
     },
     // Se decide en runtime con NUXT_DEMO_MODE=true (nunca en el build): por defecto apagado
     demoMode: false,
