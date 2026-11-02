@@ -54,7 +54,7 @@ enroll_cli admin
 # El login exige userId (el teclado elige a la persona): se toma de la lista del personal, ya desde un aparato autorizado
 STAFF=$(req admin GET /api/auth/staff)
 uid() { echo "$STAFF" | jq -r --arg n "$1" '.users[] | select(.name==$n) | .id'; }
-declare -A WHO=([admin]='Andrea (admin)' [cajero]='Julián (caja)' [mesera]='Camila' [cocina]='Ramiro (cocina)')
+declare -A WHO=([admin]='Andrea (admin)' [cajero]='Julián (caja)' [mesera]='Camila' [cocina]='Ramiro (barra)')
 login() { req "$1" POST /api/auth/login "{\"pin\":\"$2\",\"userId\":\"$(uid "${WHO[$1]}")\"}" > /dev/null && ok "login $1"; }
 C=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"pin\":\"1111\",\"userId\":\"$(uid "${WHO[admin]}")\"}" "$BASE/api/auth/login")
 [[ "$C" == 403 ]] && ok "login sin dispositivo -> 403" || fail "login sin dispositivo -> $C"
@@ -130,8 +130,8 @@ code() {
   [[ -z "$body" ]] && body='{}'
   curl -s -o /dev/null -w '%{http_code}' -X "$2" -b "$SMOKE_DIR/$1.jar" -H 'content-type: application/json' -d "$body" "$BASE$3"
 }
-PASTOR=$(pid 'Tacos al pastor'); BIRRIA=$(pid 'Tacos de birria'); JAMAICA=$(pid 'Agua de jamaica')
-CERVEZA=$(pid 'Cerveza nacional'); HORCHATA=$(pid 'Horchata')
+CHORIZO=$(pid 'Chorizo con papitas'); MARGARITA=$(pid 'Margarita'); LIMONADA=$(pid 'Limonada natural')
+CERVEZA=$(pid 'Budweiser'); MANDARINA=$(pid 'Jugo de mandarina'); HEINEKEN=$(pid 'Heineken')
 ok "carta con $(echo "$MENU" | jq '[.categories[].products[]] | length') productos"
 COCINA_ID=$(echo "$MENU" | jq -r '.stations[] | select(.name=="Cocina") | .id')
 
@@ -149,23 +149,23 @@ ORDER=$(req mesera POST "/api/tables/$TABLE_ID/open" '{"guests":2}')
 ORDER_ID=$(echo "$ORDER" | jq -r '.id')
 ok "orden #$(echo "$ORDER" | jq -r '.number') abierta"
 req mesera PATCH "/api/orders/$ORDER_ID" '{"note":"cliente con afán"}' | jq -r '"  nota de la orden: \(.note)"'
-ITEMS=$(jq -nc --arg pastor "$PASTOR" --arg birria "$BIRRIA" --arg jamaica "$JAMAICA" --arg cerveza "$CERVEZA" \
-  --arg maiz "$(mid 'Tacos al pastor' 'Maíz')" --arg medio "$(mid 'Tacos al pastor' 'Medio')" \
-  --arg sincebolla "$(qid 'Tacos al pastor' 'Sin cebolla')" --arg pina "$(qid 'Tacos al pastor' 'Piña extra')" \
-  --arg bmaiz "$(mid 'Tacos de birria' 'Maíz')" --arg dorada "$(mid 'Tacos de birria' 'Dorada')" --arg bsuave "$(mid 'Tacos de birria' 'Suave')" \
+ITEMS=$(jq -nc --arg chorizo "$CHORIZO" --arg margarita "$MARGARITA" --arg limonada "$LIMONADA" --arg cerveza "$CERVEZA" \
+  --arg casero "$(mid 'Chorizo con papitas' 'Casero')" \
+  --arg aji "$(qid 'Chorizo con papitas' 'Ají aparte')" --arg sinpicante "$(qid 'Chorizo con papitas' 'Sin picante')" \
+  --arg sal "$(mid 'Margarita' 'Sal')" --arg michelada "$(mid 'Budweiser' 'Michelada')" \
   '{items: [
-    {productId: $pastor, qty: 1, seat: 1, modifierIds: [$maiz, $medio], quickNoteIds: [$sincebolla, $pina],
-     notes: "una con salsa verde", allergyNote: "alérgica al maní"},
-    {productId: $jamaica, qty: 1, seat: 1},
-    {productId: $birria, qty: 1, seat: 2, modifierIds: [$bmaiz, $dorada, $bsuave]},
-    {productId: $cerveza, qty: 2, seat: 2}
+    {productId: $chorizo, qty: 1, seat: 1, modifierIds: [$casero], quickNoteIds: [$aji, $sinpicante],
+     notes: "papitas bien doradas", allergyNote: "alérgica al maní"},
+    {productId: $limonada, qty: 1, seat: 1},
+    {productId: $margarita, qty: 1, seat: 2, modifierIds: [$sal]},
+    {productId: $cerveza, qty: 2, seat: 2, modifierIds: [$michelada]}
   ]}')
 req mesera POST "/api/orders/$ORDER_ID/items" "$ITEMS" | jq -r '"  \(.itemIds | length) ítems en borrador, total \(.order.totals.total)"'
 
 step "Validación de modificadores obligatorios"
 BAD=$(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/mesera.jar" -H 'content-type: application/json' \
-  -d "{\"items\":[{\"productId\":\"$BIRRIA\",\"qty\":1}]}" "$BASE/api/orders/$ORDER_ID/items")
-[[ "$BAD" == 400 ]] && ok "birria sin término -> 400" || fail "birria sin término -> 400"
+  -d "{\"items\":[{\"productId\":\"$MARGARITA\",\"qty\":1}]}" "$BASE/api/orders/$ORDER_ID/items")
+[[ "$BAD" == 400 ]] && ok "margarita sin escarchado -> 400" || fail "margarita sin escarchado -> 400"
 
 step "Enviar a cocina dos veces con la misma Idempotency-Key"
 KEY="smoke-$(date +%s)-$RANDOM"
@@ -186,7 +186,7 @@ step "Cocina (solo lectura): ticket con notas y alergia separadas, all-day"
 TICKETS=$(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID")
 echo "$TICKETS" | jq -r '.tickets[] | "  ticket #\(.orderNumber) mesa \(.tableLabel) (\(.orderNote)): \([.items[] | "\(.qty)x \(.name)"] | join(", ")) [\(.urgency)]"'
 [[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[] | select(.allergy) | .allergy.note') == "alérgica al maní" ]] && ok "alergia aparte en el ticket" || fail "alergia aparte en el ticket"
-[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Sin cebolla,Piña extra" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
+[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Ají aparte,Sin picante" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
 req cocina GET "/api/kitchen/all-day?stationId=$COCINA_ID" | jq -r '.items[] | "  all-day: \(.qty) \(.name)"'
 
 step "Ticket con mesera y mesa con minutos en cocina"
@@ -195,7 +195,7 @@ step "Ticket con mesera y mesa con minutos en cocina"
 [[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .order.kitchenSince // empty') != "" ]] && ok "mesa 3 con kitchenSince" || fail "mesa 3 sin kitchenSince"
 
 step "Cocina no puede escribir (cero clics)"
-for spec in "POST /api/kitchen/tickets/$BATCH/pickup" "POST /api/orders/$ORDER_ID/pickup" "POST /api/products/$HORCHATA/sold-out" "POST /api/orders/$ORDER_ID/fire {\"course\":2}"; do
+for spec in "POST /api/kitchen/tickets/$BATCH/pickup" "POST /api/orders/$ORDER_ID/pickup" "POST /api/products/$MANDARINA/sold-out" "POST /api/orders/$ORDER_ID/fire {\"course\":2}"; do
   read -r M P B <<< "$spec"
   C=$(code cocina "$M" "$P" "${B:-}")
   [[ "$C" == 403 ]] && ok "cocina $M $P -> 403" || fail "cocina $M $P -> $C"
@@ -209,7 +209,7 @@ grep -q '"type":"item.picked_up"' "$SSE_FILE" && ok "evento item.picked_up en co
 UNDO=$(req mesera GET "/api/orders/$ORDER_ID" | jq -r --arg b "$BATCH" --arg s "$COCINA_ID" '[.items[] | select(.status=="picked_up" and .sendBatchId==$b and .stationId==$s) | .id][0]')
 req mesera POST "/api/orders/$ORDER_ID/unpickup" "{\"itemIds\":[\"$UNDO\"]}" > /dev/null
 T_BACK=$(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID" | jq --arg o "$ORDER_ID" '[.tickets[] | select(.orderId==$o)][0]')
-[[ $(echo "$T_BACK" | jq '.items | length') == 1 && $(echo "$T_BACK" | jq '.pickedItems | length') -ge 1 ]] && ok "deshacer recogido: el plato vuelve al ticket con «ya salieron»" || fail "unpickup no devolvió el plato"
+[[ $(echo "$T_BACK" | jq '.items | length') == 1 ]] && ok "deshacer recogido: el chorizo vuelve al ticket de cocina" || fail "unpickup no devolvió el plato"
 req mesera POST "/api/orders/$ORDER_ID/pickup" "{\"itemIds\":[\"$UNDO\"]}" > /dev/null
 [[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state') == en_cocina ]] && ok "mesa 3: en_cocina (faltan las bebidas)" || fail "mesa 3 debería seguir en_cocina"
 BARRA_ITEMS=$(req mesera GET "/api/orders/$ORDER_ID" | jq -c '[.items[] | select(.status=="sent") | .id]')
@@ -219,10 +219,18 @@ STATE=$(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .s
 req mesera GET /api/pickups/pending | jq -r '"  recordatorio: \(.orders | length) órdenes con ítems sin recoger > \(.lateMin) min"'
 
 step "Agotado en vivo (lo marca la mesera)"
-req mesera POST "/api/products/$HORCHATA/sold-out" | jq -r '"  horchata: available=\(.available) hasta \(.soldOutUntil)"'
+req mesera POST "/api/products/$MANDARINA/sold-out" | jq -r '"  jugo de mandarina: available=\(.available) hasta \(.soldOutUntil)"'
 PUB=$(curl -s "$BASE/api/public/menu/$QR")
-[[ $(echo "$PUB" | jq -r '.categories[].products[] | select(.name=="Horchata") | .available') == false ]] && ok "menú público (QR) muestra horchata agotada" || fail "menú público (QR) muestra horchata agotada"
+[[ $(echo "$PUB" | jq -r '.categories[].products[] | select(.name=="Jugo de mandarina") | .available') == false ]] && ok "menú público (QR) muestra el jugo de mandarina agotado" || fail "menú público (QR) muestra el jugo de mandarina agotado"
 [[ $(echo "$PUB" | jq 'has("stations")') == false ]] && ok "menú público sin datos internos" || fail "menú público sin datos internos"
+
+step "Cortesía: la limonada va de promo (se preparó igual, se cobra \$0)"
+TOTAL_BEFORE=$(req mesera GET "/api/orders/$ORDER_ID" | jq '.totals.total')
+LIM_ITEM=$(req mesera GET "/api/orders/$ORDER_ID" | jq -r --arg p "$LIMONADA" '[.items[] | select(.productId==$p)][0].id')
+[[ $(code mesera POST "/api/orders/$ORDER_ID/items/$LIM_ITEM/comp" '{"reason":"otro"}') == 400 ]] && ok "cortesía «otro» sin motivo -> 400" || fail "cortesía otro sin motivo"
+COMPED=$(req mesera POST "/api/orders/$ORDER_ID/items/$LIM_ITEM/comp" '{"reason":"promo"}')
+[[ $(echo "$COMPED" | jq '.totals.comps.count') == 1 && $(echo "$COMPED" | jq '.totals.total') == $((TOTAL_BEFORE - 8000)) ]] && ok "cortesía: total baja 8.000 y queda aparte a precio de carta" || fail "cortesía no ajustó el total"
+[[ $(echo "$COMPED" | jq -r --arg i "$LIM_ITEM" '.items[] | select(.id==$i) | "\(.lineTotal):\(.taxAmount):\(.comp.byName)"') == "0:0:Camila" ]] && ok "línea en \$0 sin INC, la dio Camila" || fail "línea de cortesía mal"
 
 step "Pedir la cuenta"
 req mesera POST "/api/orders/$ORDER_ID/request-bill" > /dev/null
@@ -258,6 +266,16 @@ TOTAL=$(echo "$BILL" | jq '.order.totals.total')
 req admin GET /api/dashboard/today | jq -r '"  cocina hoy: enviado → recogido promedio \(.kitchen.sentToPickupMinutes.average) min, \(.kitchen.lateCount) tickets tarde"'
 req admin GET '/api/dashboard/compare?days=7' | jq -r '"  vs promedio 7 días hasta esta hora: \(.deltaPct.salesVsAvgUntilNow) %"'
 
+step "Cuenta en barra a nombre, sin mesa"
+TAB=$(req mesera POST /api/orders '{"channel":"barra","tabName":"Smoke barra"}')
+TAB_ID=$(echo "$TAB" | jq -r '.id')
+[[ $(code mesera POST /api/orders '{"channel":"barra","tabName":"smoke BARRA"}') == 409 ]] && ok "nombre repetido -> 409 tab_name_taken" || fail "nombre repetido aceptado"
+TAB_ITEMS=$(jq -nc --arg h "$HEINEKEN" --arg sola "$(mid 'Heineken' 'Sola')" '{items: [{productId: $h, qty: 1, modifierIds: [$sola]}]}')
+req mesera POST "/api/orders/$TAB_ID/send" "$TAB_ITEMS" "Idempotency-Key: $KEY-tab" > /dev/null
+[[ $(req mesera GET /api/tables | jq -r --arg o "$TAB_ID" '.tabs[] | select(.order.id==$o) | "\(.tabName):\(.state):\(.order.openedBy.name)"') == "Smoke barra:en_cocina:Camila" ]] && ok "la cuenta sale en la sección Barra del mapa" || fail "cuenta en barra fuera del mapa"
+[[ $(req cajero GET /api/cashier/orders | jq -r --arg o "$TAB_ID" '.[] | select(.id==$o) | .tabName') == "Smoke barra" ]] && ok "caja la ve con el nombre" || fail "caja sin la cuenta en barra"
+req cajero POST "/api/cashier/orders/$TAB_ID/charges" '{"split":{"kind":"full"},"tenders":[{"method":"efectivo","amount":9000}]}' "Idempotency-Key: $KEY-tabc" | jq -r '"  cuenta en barra cobrada: cerrada=\(.closed)"'
+
 step "Replay de eventos"
 req cocina GET "/api/events?after=0&channels=kitchen:$COCINA_ID" | jq -r '"  \(.events | length) eventos de cocina recuperables, lastSeq \(.lastSeq)"'
 
@@ -268,7 +286,7 @@ TOK=$(echo "$FRAMES" | jq -r '.frames.mesera.token')
 [[ $(curl -s -o /dev/null -w '%{http_code}' -H "x-demo-frame: ${TOK}x" "$BASE/api/auth/me") == 401 ]] && ok "token alterado -> 401" || fail "token alterado aceptado"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/auth/me?demoFrame=$TOK") == 200 ]] && ok "token en query vale para GET (documento del iframe, SSE)" || fail "token en query rechazado en GET"
 [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$BASE/api/orders/$ORDER_ID/request-bill?demoFrame=$TOK") == 401 ]] && ok "token en query no vale para escribir -> 401" || fail "token en query aceptado en POST"
-for s in pedido alergia agotado qr recoger-parcial recoger-todo cobro documento dashboard; do
+for s in pedido barra cortesia agotado qr recoger-parcial recoger-todo cuenta cobro documento dashboard; do
   req admin POST "/api/demo/script/$s" > /dev/null || fail "paso $s"
 done
 [[ $(req admin POST /api/demo/script/documento | jq -r '.fiscalNumber // empty') != "" ]] && ok "guion completo: mesa 4 cobrada con documento POS" || fail "guion sin documento"

@@ -39,13 +39,13 @@ pnpm exec nuxt dev --port 3211                                    # 3211, 3212, 
 
 ## 3. Estilos
 
-- Tailwind v4 (`@tailwindcss/vite`) + `app/assets/css/tokens.css` (copia de `_branding/tokens.css`). **Solo utilidades semánticas**: `bg-surface text-ink border-line`, `bg-action text-on-action`, `bg-soldout-bg text-soldout-fg`, `rounded-card`, `rounded-control`, `min-h-tap`, `min-h-tap-primary`. Nunca hex sueltos ni primitivos (`--terracota-600`) en componentes de rol.
-- Superficies: las fija el layout en `<html data-surface>`. `staff` (personal claro, `:root`), `carta` (crema), `cocina` (TV oscura). Los componentes `ui/` cambian solos con la superficie.
+- Tailwind v4 (`@tailwindcss/vite`) + `app/assets/css/tokens.css` (copia de `_branding/tokens.css`). **Solo utilidades semánticas**: `bg-surface text-ink border-line`, `bg-action text-on-action`, `bg-soldout-bg text-soldout-fg`, `rounded-card`, `rounded-control`, `min-h-tap`, `min-h-tap-primary`. Nunca hex sueltos ni primitivos (`--selva-600`) en componentes de rol (las excepciones están en `_branding/TOKENS.md` §Cómo se organizan).
+- Superficies: las fija el layout en `<html data-surface>`. `staff` (personal claro, `:root`), `carta` (arena), `cocina` (TV de barra y de cocina, oscura). Los componentes `ui/` cambian solos con la superficie.
 - Variantes por superficie: `carta:…` y `cocina:…` (y `dark:` para el personal oscuro, `data-theme="dark"`, hoy sin interruptor).
 - Cocina: tamaños `text-kds-meta|item|mod|allergy|order-note|head|allday`; colores `text-kds-mod-ink`, `text-kds-item-ink`, `text-kds-note`, `text-kds-hold`, `bg-kds-allergy-bg`, `bg-kds-order-note-bg`, `bg-kds-normal|attn|late`. **Ojo:** `text-kds-mod` es el tamaño; el color lleva `-ink` (antes chocaban y el texto salía invisible).
 - Cifras: dinero y tiempos con `data-money`, `data-timer` o `.tabular` (tabulares). `<UiMoney>` y `<UiElapsed>` ya lo hacen.
 - `.caps` (versalitas de estado), `.stripe` (trama diagonal de atención/tarde/agotado), `.pb-safe`.
-- Fuentes autoalojadas (`@nuxt/fonts`): `font-sans` Atkinson Hyperlegible Next (todo), `font-display` Young Serif (solo carta: nombres de plato, títulos, precio; y encabezado POS), `font-mono` Atkinson Hyperlegible Mono (cronómetros, arqueo). Young Serif nunca en botones, tablas ni en la TV.
+- Fuentes autoalojadas (`@nuxt/fonts`): `font-sans` Figtree (todo, también los nombres de producto de la carta), `font-display` Bebas Neue (títulos de categoría y precios grandes de la carta, encabezado POS; solo mayúsculas, sin `font-bold`), `font-script` Kaushan Script (**solo** el wordmark de `UiBrandLogo variant="name"` y el eslogan de la carta), `font-mono` Atkinson Hyperlegible Mono (cronómetros, arqueo).
 - Iconos: `<Icon name="lucide:shield-alert" class="size-5" aria-hidden="true" />` (`@nuxt/icon`, Lucide local, sin CDN). Tabla de iconos por concepto en `TOKENS.md §Iconografía`. Siempre con texto al lado, salvo `<UiIconButton>` (lleva `label`).
 - Motion: solo `transform` y `opacity`, duraciones `duration-(--dur-fast)` / `--dur-base`, `ease-out`. `prefers-reduced-motion` ya pone todo en 0.
 
@@ -55,7 +55,7 @@ pnpm exec nuxt dev --port 3211                                    # 3211, 3212, 
 |---|---|---|
 | `staff` | mesera, caja, dashboard, admin | Barra de 64 px: logo del tenant, título, `#actions`, indicador en línea (si hay stream), usuario + rol, salir. Barra ámbar fina al reconectar y aviso completo sin conexión. "Saltar al contenido". Contenido a 1440 px (`wide` para quitar el tope) |
 | `kitchen` | `/cocina` | Pantalla completa oscura, sin chrome, 24 px de overscan, wake lock, sin cursor. Tú pintas la barra de estado inferior con `<UiOnlineIndicator variant="bar">` |
-| `public` | `/carta/:qrToken` | Crema, franja de talavera de 14 px, columna de 560 px. Llama `useTenantBrand().setBrand(menu.tenant.brand)` |
+| `public` | `/carta/:qrToken` | Arena, guirnalda de bombillos de 16 px, columna de 560 px. Llama `useTenantBrand().setBrand(menu.tenant.brand)` |
 
 ```vue
 <script setup lang="ts">
@@ -176,7 +176,7 @@ import type { OrderView, KitchenTicket } from '~~/shared/types/api'
 |---|---|---|
 | `UiButton` | `variant` primary · secondary · danger · ghost · success · success-outline; `size` sm(40, solo escritorio) · md(48) · lg(56); `block`, `icon`, `iconRight`, `loading`, `loadingText`, `to` | Deshabilitado legible; di qué falta en el texto ("Falta el término"). `loading` no cambia el ancho |
 | `UiIconButton` | `icon`, `label` (obligatorio), `variant`, `size` md(48) · lg(56) | aria-label + title |
-| `UiChip` | `v-model:pressed`, `variant` note · category, `tone` danger, `count`, `icon` | Nota rápida 44 px (activa = talavera + check); `tone="danger"` para la caja de alergia; `category` 44 px (40 en carta) |
+| `UiChip` | `v-model:pressed`, `variant` note · category, `tone` danger, `count`, `icon` | Nota rápida 44 px (activa = hawai oscuro + check); `tone="danger"` para la caja de alergia; `category` 44 px (40 en carta) |
 | `UiStatusBadge` | `status` soldout · portions · allergen · allergy · held · ok · warn · late · success · warning · danger · info · neutral; `count`, `label`, `icon`, `size` | Texto por superficie: "Agotado" / "Agotado hoy" (carta) / "AGOTADO" (cocina). "Quedan N" de ancho fijo |
 | `UiCard` | `title`, `subtitle`, `padding`, `interactive`, slot `#actions` | Sin sombra en oscuro y cocina |
 | `UiSheet` | `v-model:open`, `title`, `description`, `side` bottom · right, slot `#footer` | Hoja inferior (asa para deslizar) o panel lateral 480 px (admin) |
@@ -189,7 +189,7 @@ import type { OrderView, KitchenTicket } from '~~/shared/types/api'
 | `UiSelect` | `v-model`, `options [{ value, label }]`, `placeholder` | Nativo |
 | `UiNumberInput` | `v-model`, `min`, `max`, `step`, `money` | Stepper − N +; `money` muestra miles |
 | `UiSwitch` | `v-model`, `label`, `tone` danger | 52×32; "Agotado" en rojo |
-| `UiMoney` | `value`, `display` (Young Serif, carta), `strike`, `compact`, `signed` | `data-money` tabular |
+| `UiMoney` | `value`, `display` (Bebas Neue, carta), `strike` (agotado o cortesía), `compact`, `signed` | `data-money` tabular |
 | `UiElapsed` | `start`, `thresholds`, `showIcon`; slot `{ label, urgency, minutes, seconds }` | Icono reloj/triángulo/octágono por urgencia |
 | `UiEmptyState` | `icon`, `title`, `description`, `size` md · kds | Copy de BRAND.md §Estados vacíos |
 | `UiSkeleton` | `lines`, `rounded`; tamaño por clase | |
@@ -200,20 +200,27 @@ import type { OrderView, KitchenTicket } from '~~/shared/types/api'
 | `UiSurface` | `surface` | Superficie anidada (galería, modo presentación) |
 | `UiSpinner` | `size` | Interno de botones |
 
+### Compartido entre roles: cortesías
+- `<SharedCompSheet :item="item" :order-id="id" @update:item @done="(o) => …" />`: hoja para dar o quitar cortesía a una línea ya pedida (`POST`/`DELETE /api/orders/:id/items/:itemId/comp`). La usan la mesera (detalle de la mesa) y caja (detalle de la cuenta). Traduce los `409` a texto (`item_paid`, `comp_below_paid`…).
+- `<SharedCompPicker v-model:reason v-model:note />`: los cuatro motivos (Promo del día · Partido · Cortesía de la casa · Otro + texto). Lo usa también la hoja del producto de la mesera (cortesía al agregar).
+- `<SharedCompBadge :reason :by />`: chip pola «Cortesía · motivo · quién» con `gift`.
+- `accountLabel(channel, label, number)` (`app/utils/text.ts`): «Mesa 4», «Barra · Juan», «Para llevar #L-12». Úsalo en vez de armar el texto a mano.
+
 ### Compartido entre roles: `<SharedAvailabilityList :stream="stream" />`
 Lista de disponibilidad (buscador sin tildes, filtro "Agotados", switch Agotado, stepper de porciones, toast con Deshacer). La usan **mesera y caja** dentro de su propia `<UiSheet title="Agotados">`. Con `stream` se actualiza en vivo con `product.availability_changed`.
 
 ## 8. Copy (de BRAND.md, obligatorio)
 
-- **Tuteo**, español colombiano neutro. Nada de "usted" ni voseo. Vocabulario mexicano solo en nombres de platos.
-- Botones de 1 a 3 palabras con verbo: "Enviar a cocina", "Cobrar $ 64.800", "Marcar agotado", "Recoger todo (5 platos)", "Pedir la cuenta".
+- **Tuteo**, español colombiano neutro. Nada de "usted" ni voseo.
+- **Producto, no plato**; **Preparando, no «en cocina»**: en Comal Azul casi todo sale de la barra.
+- Botones de 1 a 3 palabras con verbo: "Enviar", "Otra ronda", "Dar de cortesía", "Cobrar $ 64.800", "Marcar agotado", "Recoger todo (5 productos)", "Pedir la cuenta".
 - Dinero `$ 18.000` (usa `UiMoney`/`formatMoney`), sin decimales; di si incluye INC.
 - Errores: qué pasó y qué hacer, sin "¡Ups!" ni culpas. "Sin conexión. Tu pedido quedó guardado y se envía solo cuando vuelva el internet. No lo repitas."
 - **Sin emojis.** Estado = icono Lucide + palabra; nunca solo color. Alergia siempre con la palabra ALERGIA.
 - Agotado: carta "Agotado hoy" (nunca "No disponible"); mesera "Agotado"; cocina "AGOTADO". Porciones: "Quedan 3" / "QUEDAN 3".
 - Propina: "10 % · $ 6.000" / "Otro valor" / "Sin propina", mismo tamaño, **ninguno preseleccionado**.
 - Vacíos: "Todo tranquilo por ahora. Toca una mesa para abrir un pedido." · "Sin pedidos pendientes." · "Hoy todavía no hay ventas…" · "Esta sección vuelve pronto." · "Tu carta está vacía…".
-- La TV de cocina no tiene botones, foco, hover ni leyendas de teclas.
+- Las TV de barra y de cocina no tienen botones, foco, hover ni leyendas de teclas (la barra oculta de §13 es la única excepción). El título es el nombre de la estación en mayúsculas: **BARRA** o **COCINA**.
 
 ## 9. Accesibilidad mínima
 
@@ -282,5 +289,19 @@ Capturas en `docs/screens/en-vivo/`.
 - **Panel «En vivo»** (`DashboardLive`, en `/dashboard` entre las cifras y las gráficas; solo admin porque la página lo es). Dos pestañas con contador: Cocina y Salón. No abre otro stream: la página enchufa `stream.on('*')` del dashboard a `refreshSoon()` y los minutos corren con `useNow()`. Estados de carga con `UiSkeleton` y vacíos con copy propio, sin datos inventados.
   - Cocina: una tarjeta por estación con abiertos, más antiguo, atrasados (umbral `lateMin` de settings), promedio de hoy enviado→recogido y los 5 tickets más viejos (mesa o «Para llevar #n», mesera, platos, ALERGIA, minutos con `UiStatusBadge` ok/warn/late). «Ver TV» abre `/cocina/<slug>`.
   - Salón: «Pidieron la cuenta» (minutos desde `billRequestedAt`; color por umbrales), «Sentadas sin pedir» (desde `openedAt`, sin nada enviado), «Otra ronda» (`ANOTHER_ROUND_MIN` = 25 min desde el último envío, solo mesas con todo recogido) y «Carga por mesera». Cada fila va a `/mesera?mesa=<id>` (el mapa abre esa mesa; caja no tiene ruta por orden).
-  - Datos (`app/composables/dashboard/useLive.ts`): `/api/kitchen/tickets` (todas las estaciones), `/api/tables`, `/api/orders/:id` (mesera y último envío, cacheado por firma de la orden), `/api/auth/staff`, `/api/menu` (estación de cada plato, para el promedio por estación) y `dashboard/today` (promedios).
-  - Campos de backend que lo simplificarían: `order.openedBy` y `order.lastSentAt` en `GET /api/tables` (hoy una lectura de `/api/orders/:id` por mesa abierta) y promedio enviado→recogido por estación en `GET /api/dashboard/today` (hoy se pondera por plato con `/api/menu`).
+  - Datos (`app/composables/dashboard/useLive.ts`): `/api/kitchen/tickets` (todas las estaciones), `/api/tables` (desde 2026-11-02 trae `order.openedBy` y `order.lastSentAt` y la lista `tabs` de cuentas en barra: ya no se lee `/api/orders/:id` por mesa), `/api/menu` (estación de cada producto, para el promedio por estación) y `dashboard/today` (promedios). Las cuentas en barra salen como «Barra · nombre» y abren `/mesera?barra=<id>`.
+  - Pendiente del backend: promedio enviado→recogido por estación en `GET /api/dashboard/today` (hoy se pondera por producto con `/api/menu`).
+
+## 14. Comal Azul: marca, cortesías, barra y Otra ronda (2026-11-02)
+
+Capturas en `docs/screens/comal/`. Marca y tokens en `_branding/` (Comal Azul quedó en `_branding/_comal-azul/`).
+
+- **Marca**: selva `#1E4A2A` (principal), hawai oscuro `#1F6E8C` (acción del personal), pola `#F7CA50` (acento). Logo SVG propio en `public/brand/`. La TV pasa a verde noche; la carta a arena con guirnalda.
+- **Mesera**
+  - Mapa: 24 mesas en un solo salón, y arriba la sección **Barra · cuentas a nombre** (`GET /api/tables` → `tabs`). Abajo, **En barra** (hoja con el nombre del cliente; la cuenta se abre al enviar con `channel: "barra"` y `tabName`) y **Para llevar**. Rutas: `/mesera?barra=<orderId>`.
+  - Hoja del producto: «Cuándo sale» (Ya / Después, antes Entrada / Fuerte) y bloque **Cortesía** con interruptor y motivo; el carrito lleva `comp` y la cola offline lo manda en el ítem.
+  - Detalle: icono `gift` por línea (abre `SharedCompSheet`), chip de cortesía, «N de cortesía (no se cobra)» bajo el total y **Otra ronda (N)** cuando todo lo enviado ya se recogió: copia en borrador las líneas de la estación Barra (por nombre `/barra/i`; si no hay, todo el envío) del último envío con cortesías excluidas, y abre la confirmación.
+- **Caja**: la lista y el panel nombran «Barra · nombre»; la línea en cortesía muestra $ 0 con el precio de carta tachado, el chip con quién la dio y su `gift` para quitarla; «Cortesías (N) sin cobro ni INC» sobre el subtotal; en «Por ítem» la cortesía no es seleccionable. Saldo 0 con algo cobrable → **Cerrar sin cobro** (`POST /api/cashier/orders/:id/close`). El documento POS marca la línea «(cortesía)» y suma «Cortesías (N), no cobradas».
+- **TV**: título BARRA o COCINA (icono `martini` / `chef-hat`); la cuenta en barra sale con el nombre del cliente truncado.
+- **Carta QR**: eslogan en Kaushan, categorías en Bebas, nombres en Figtree 800, precios en Bebas; sin foto (o si la foto no carga) va el placeholder de marca; pie con «Precios de ejemplo…» (solo con `NUXT_DEMO_MODE=true`) y la leyenda de la Ley 124 de 1994.
+- **Dashboard**: KPI **Cortesías de hoy** (valor a precio de carta, unidades, cuentas y motivo principal) y canal «Cuentas en barra».

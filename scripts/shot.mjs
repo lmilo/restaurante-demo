@@ -173,7 +173,7 @@ if (opt.flow) {
       await waitServer(admin.ctx, base)
       await enrollDevice(admin.ctx, base, 'Presentador (capturas)')
       await loginAs(admin.ctx, base, 'Andrea', '1111')
-      await admin.page.goto(`${base}/demo`, { waitUntil: 'networkidle' })
+      await admin.page.goto(`${base}/demo`, { waitUntil: 'load', timeout: 90_000 })
       await admin.page.waitForTimeout(4000)
       await admin.page.keyboard.press('a')
       const steps = await admin.page.locator('.demo-step-n').innerText()

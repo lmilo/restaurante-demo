@@ -214,7 +214,7 @@ Páginas: `/login` (sin aparato: «Este dispositivo no está autorizado» + camp
 Marca del tenant para pintar el login antes de tener sesión (y para `useTenantBrand`).
 
 ```json
-{ "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } } }
+{ "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#1E4A2A", "secondary": "#1F6E8C", "accent": "#F7CA50" } } }
 ```
 
 ### `GET /api/auth/me` · Rol: staff
@@ -223,7 +223,7 @@ Marca del tenant para pintar el login antes de tener sesión (y para `useTenantB
 {
   "user": { "id": "dd323f0d-…", "tenantId": "a4d1a5de-…", "name": "Camila", "role": "mesero" },
   "settings": {
-    "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } },
+    "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#1E4A2A", "secondary": "#1F6E8C", "accent": "#F7CA50" } },
     "tipsEnabled": true,
     "kitchenThresholds": { "warnMin": 8, "lateMin": 15 },
     "timezone": "America/Bogota",
@@ -248,18 +248,18 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
   "stations": [ { "id": "d45b532a-…", "name": "Cocina" }, { "id": "d3523707-…", "name": "Barra" } ],
   "categories": [
     {
-      "id": "95dfa85b-…", "name": "Tacos", "sort": 1,
+      "id": "95dfa85b-…", "name": "Cócteles de la casa", "sort": 1,
       "products": [
         {
-          "id": "ac0d3038-…", "categoryId": "95dfa85b-…", "name": "Tacos de birria",
+          "id": "ac0d3038-…", "categoryId": "95dfa85b-…", "name": "Margarita",
           "description": "Orden de 3. Res en adobo de chiles secos, queso fundido y consomé para sumergir.",
-          "allergens": ["lácteos"], "price": 24000, "imageUrl": "/menu/tacos-de-birria.jpg",
-          "thumbUrl": "/menu/thumb/tacos-de-birria.webp", "isDaily": false, "sort": 3,
+          "allergens": [], "price": 23000, "imageUrl": "/fotos/comal/margarita.webp",
+          "thumbUrl": "/fotos/comal/thumb/margarita.webp", "isDaily": false, "sort": 3,
           "available": true, "unavailableReason": null, "portionsLeft": null,
           "modifierGroups": [
             { "id": "46a5583d-…", "name": "Tortilla", "minSelect": 1, "maxSelect": 1,
               "modifiers": [ { "id": "dfaf333d-…", "name": "Maíz", "priceDelta": 0 }, { "id": "33fe8171-…", "name": "Harina", "priceDelta": 0 } ] },
-            { "id": "b5fbb0c4-…", "name": "Término de la birria", "minSelect": 1, "maxSelect": 1, "modifiers": [ … ] }
+            { "id": "b5fbb0c4-…", "name": "Escarchado", "minSelect": 1, "maxSelect": 1, "modifiers": [ … ] }
           ],
           "quickNotes": [
             { "id": "…", "text": "Sin cebolla", "scope": "global" },
@@ -280,7 +280,7 @@ Carta con disponibilidad en vivo. Excluye productos retirados (`isAvailable=fals
 - `isDaily`: plato del día. Va como etiqueta («Del día»), nunca en el nombre. Se edita en admin (`isDaily` en el producto). La semilla marca cochinita pibil, pozole rojo y tres leches.
 - `thumbUrl`: miniatura de 416 px (webp, `pnpm thumbs` la genera desde `public/menu/`) para listas y filas; `imageUrl` (grande) solo en el detalle. Si la foto es una URL externa, `thumbUrl` = `imageUrl`. También viene en la carta pública.
 - `quickNotes` (solo en la carta de staff): notas rápidas que aplican al producto, en orden global → categoría → producto. Se mandan por id en `quickNoteIds` al pedir. No cambian el precio (para eso están los modificadores).
-- Grupo con `minSelect ≥ 1` es **obligatorio** (ej. «Término de la birria»). La UI debe exigirlo: el servidor responde `400 modifier_group_selection` si no se cumple.
+- Grupo con `minSelect ≥ 1` es **obligatorio** (ej. «Escarchado» de la margarita o «Cerveza del cubetazo»). La UI debe exigirlo: el servidor responde `400 modifier_group_selection` si no se cumple.
 
 ### `GET /api/public/menu/:qrToken` · Público
 
@@ -289,17 +289,19 @@ Igual que la carta de staff pero sin `stations`, `quickNotes`, `taxCode`, `stati
 ```json
 {
   "table": { "label": "1" },
-  "tenant": { "name": "Restaurante Demo", "brand": { … }, "tipsEnabled": true },
+  "tenant": { "name": "Comal Azul", "brand": { … }, "tipsEnabled": true },
   "categories": [ … ],
   "legal": {
     "tips": "La propina es voluntaria y se entrega a quienes te atienden. Puedes aceptarla, modificarla o rechazarla. Para quejas: Superintendencia de Industria y Comercio.",
-    "prices": "Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido."
+    "prices": "Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido.",
+    "alcohol": "Prohíbese el expendio de bebidas embriagantes a menores de edad. El exceso de alcohol es perjudicial para la salud.",
+    "samplePrices": "Precios de ejemplo para esta demostración: la carta real la confirma el local."
   },
   "generatedAt": "…"
 }
 ```
 
-`404 not_found` si el token no existe. Los agotados **se muestran marcados**, no se ocultan.
+`legal.alcohol` es la leyenda de la Ley 124 de 1994 (la carta la pinta en el pie). `legal.samplePrices` solo viene con `NUXT_DEMO_MODE=true` (en otro caso, `null`): en la demo de venta los precios no son del local. `404 not_found` si el token no existe. Los agotados **se muestran marcados**, no se ocultan.
 
 ## 4. Mesas
 
@@ -564,7 +566,7 @@ Tickets vivos (un ticket = ítems de una orden enviados juntos a una estación y
           "notes": "una con salsa verde",
           "allergy": { "note": "alérgica al maní" },
           "seat": 1, "course": 1, "held": false },
-        { "id": "01a19949-…", "name": "Tacos de birria", "qty": 1,
+        { "id": "01a19949-…", "name": "Margarita", "qty": 1,
           "modifiers": [ { "group": "Tortilla", "name": "Maíz" }, { "group": "Término de la birria", "name": "Dorada" }, { "group": "Nivel de picante", "name": "Suave" } ],
           "quickNotes": [], "notes": null, "allergy": null, "seat": 2, "course": 1, "held": false }
       ],
@@ -864,7 +866,7 @@ Nada se borra: para retirar algo usa `active: false` (o `isAvailable: false` en 
 {
   "name": "Restaurante Demo S.A.S.", "nit": "901999999-1", "taxRegime": "responsable_inc", "fiscalProvider": "simulated",
   "fiscalConfig": { "prefix": "DEMO", "resolutionNumber": "18760000000000 (ficticia)", "rangeFrom": 1, "rangeTo": 500000, "validFrom": "2026-01-01", "validTo": "2027-12-31", "softwareName": "Restaurante Demo POS", "softwareMaker": "Software de demostración", "softwareMakerNit": "900000000-0" },
-  "settings": { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#A8431F", "secondary": "#1F4E8C", "accent": "#F2B233" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 8, "lateMin": 15 }, "timezone": "America/Bogota", "payments": { "brebKey": "@comalazul", "brebQrUrl": null } }
+  "settings": { "brand": { "name": "Comal Azul", "logoUrl": "/brand/logo.svg", "colors": { "primary": "#1E4A2A", "secondary": "#1F6E8C", "accent": "#F7CA50" } }, "tipsEnabled": true, "kitchenThresholds": { "warnMin": 8, "lateMin": 15 }, "timezone": "America/Bogota", "payments": { "brebKey": "@comalazul", "brebQrUrl": null } }
 }
 ```
 
@@ -901,7 +903,7 @@ Tokens para los marcos: mesera (primer mesero activo), cocina, caja (primer caje
 ```json
 {
   "frames": {
-    "mesera": { "token": "eyJ1Ijoi…", "name": "Camila" }, "cocina": { "token": "…", "name": "Ramiro (cocina)" },
+    "mesera": { "token": "eyJ1Ijoi…", "name": "Camila" }, "cocina": { "token": "…", "name": "Ramiro (barra)" },
     "caja": { "token": "…", "name": "Julián (caja)" }, "admin": { "token": "…", "name": "Andrea (admin)" }
   },
   "table": { "id": "b3edb955-…", "label": "4", "qrToken": "…" }
@@ -914,11 +916,13 @@ Ejecuta un paso del guion de `/demo` («Hacerlo por mí» y «Automático») **c
 
 | `step` | Qué hace |
 |---|---|
-| `pedido` | Abre la mesa 4 (nota «Cliente con afán») y envía 2 tacos al pastor «Sin cebolla», tacos de birria con alergia «Maní» y un guacamole |
-| `alergia`, `qr`, `dashboard` | Nada (pasos para mirar) |
-| `agotado` | Marca agotada la gringa al pastor |
-| `recoger-parcial` | Recoge los tacos al pastor (el ticket queda «2 de 4») |
-| `recoger-todo` | Recoge lo que falta (el ticket sale de cocina) |
+| `pedido` | Abre la mesa 4 (nota «Llegan para el partido») y envía 2 Comal Azul «Poco dulce», una margarita escarchada con sal, 2 Budweiser en michelada y empanaditas con alergia «Maní» (barra y cocina) |
+| `barra`, `qr`, `dashboard` | Nada (pasos para mirar) |
+| `cortesia` | Agrega y envía una Laguna azul de cortesía (motivo `promo`, «Martes: margarita + Laguna azul») |
+| `agotado` | Marca agotado el mojito tropical |
+| `recoger-parcial` | Recoge los 2 Comal Azul (el ticket de la barra se encoge) |
+| `recoger-todo` | Recoge lo que falta (los tickets salen de las TV) |
+| `cuenta` | La mesera pide la cuenta |
 | `cobro` | Abre turno si no hay; cobra en 2 partes iguales: efectivo con propina sugerida y Nequi. Devuelve `fiscalDocumentId` |
 | `documento` | Devuelve `fiscalDocumentId` y `fiscalNumber` del cobro |
 
