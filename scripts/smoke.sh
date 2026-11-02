@@ -116,6 +116,11 @@ echo "$TICKETS" | jq -r '.tickets[] | "  ticket #\(.orderNumber) mesa \(.tableLa
 [[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Sin cebolla,Piña extra" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
 req cocina GET "/api/kitchen/all-day?stationId=$COCINA_ID" | jq -r '.items[] | "  all-day: \(.qty) \(.name)"'
 
+step "Ticket con mesera y mesa con minutos en cocina"
+[[ -n $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .waiterName // empty' | head -1) ]] && ok "ticket trae la mesera" || fail "ticket sin waiterName"
+[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '[.tickets[] | select(.orderId==$o) | .pickedItems | type] | unique | join(",")') == array ]] && ok "ticket trae pickedItems" || fail "ticket sin pickedItems"
+[[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .order.kitchenSince // empty') != "" ]] && ok "mesa 3 con kitchenSince" || fail "mesa 3 sin kitchenSince"
+
 step "Cocina no puede escribir (cero clics)"
 for spec in "POST /api/kitchen/tickets/$BATCH/pickup" "POST /api/orders/$ORDER_ID/pickup" "POST /api/products/$HORCHATA/sold-out" "POST /api/orders/$ORDER_ID/fire {\"course\":2}"; do
   read -r M P B <<< "$spec"
@@ -128,6 +133,11 @@ req mesera POST "/api/kitchen/tickets/$BATCH/pickup" "{\"stationId\":\"$COCINA_I
 for _ in $(seq 1 20); do grep -q '"type":"item.picked_up"' "$SSE_FILE" && break; sleep 0.25; done
 grep -q '"type":"item.picked_up"' "$SSE_FILE" && ok "evento item.picked_up en cocina (el ticket sale de la pantalla)" || fail "evento item.picked_up"
 [[ $(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID" | jq --arg o "$ORDER_ID" '[.tickets[] | select(.orderId==$o)] | length') == 0 ]] && ok "ticket fuera de la pantalla de cocina" || fail "ticket sigue en cocina"
+UNDO=$(req mesera GET "/api/orders/$ORDER_ID" | jq -r --arg b "$BATCH" --arg s "$COCINA_ID" '[.items[] | select(.status=="picked_up" and .sendBatchId==$b and .stationId==$s) | .id][0]')
+req mesera POST "/api/orders/$ORDER_ID/unpickup" "{\"itemIds\":[\"$UNDO\"]}" > /dev/null
+T_BACK=$(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID" | jq --arg o "$ORDER_ID" '[.tickets[] | select(.orderId==$o)][0]')
+[[ $(echo "$T_BACK" | jq '.items | length') == 1 && $(echo "$T_BACK" | jq '.pickedItems | length') -ge 1 ]] && ok "deshacer recogido: el plato vuelve al ticket con «ya salieron»" || fail "unpickup no devolvió el plato"
+req mesera POST "/api/orders/$ORDER_ID/pickup" "{\"itemIds\":[\"$UNDO\"]}" > /dev/null
 [[ $(req mesera GET /api/tables | jq -r '.tables[] | select(.label=="3") | .state') == en_cocina ]] && ok "mesa 3: en_cocina (faltan las bebidas)" || fail "mesa 3 debería seguir en_cocina"
 BARRA_ITEMS=$(req mesera GET "/api/orders/$ORDER_ID" | jq -c '[.items[] | select(.status=="sent") | .id]')
 req mesera POST "/api/orders/$ORDER_ID/pickup" "{\"itemIds\":$BARRA_ITEMS}" | jq -r '"  bebidas recogidas por ítem: \(.itemIds | length)"'
@@ -165,6 +175,9 @@ DOC_ID=$(echo "$C2" | jq -r '.fiscalDocument.id')
 step "Documento equivalente POS simulado"
 req cajero GET "/api/fiscal/documents/$DOC_ID" | jq -r '"  \(.number) · total \(.document.total) · INC \(.document.taxTotal) · propina \(.document.tip.amount) · CUDE \(.cude[0:16])… · simulado=\(.document.simulated)"'
 
+[[ $(req cajero GET "/api/fiscal/documents?sessionId=$(req cajero GET /api/cashier/session | jq -r '.session.id')" | jq --arg d "$DOC_ID" '[.[] | select(.id==$d)] | length') == 1 ]] && ok "documento listado en los del turno" || fail "documento fuera del filtro por turno"
+[[ $(req cajero GET /api/auth/me | jq -r '.settings.payments.brebKey') == "@comalazul" ]] && ok "llave Bre-B en settings" || fail "sin llave Bre-B"
+
 step "Dashboard refleja la venta"
 DASH_AFTER=$(req admin GET /api/dashboard/today | jq '.sales')
 TOTAL=$(echo "$BILL" | jq '.order.totals.total')
@@ -174,5 +187,16 @@ req admin GET '/api/dashboard/compare?days=7' | jq -r '"  vs promedio 7 días ha
 
 step "Replay de eventos"
 req cocina GET "/api/events?after=0&channels=kitchen:$COCINA_ID" | jq -r '"  \(.events | length) eventos de cocina recuperables, lastSeq \(.lastSeq)"'
+
+step "Modo presentación: sesión por marco y guion"
+FRAMES=$(req admin POST /api/demo/frames)
+TOK=$(echo "$FRAMES" | jq -r '.frames.mesera.token')
+[[ $(curl -s -b "$SMOKE_DIR/admin.jar" -H "x-demo-frame: $TOK" "$BASE/api/auth/me" | jq -r '.user.role') == mesero ]] && ok "el marco de mesera usa su sesión aunque haya cookie de admin" || fail "token de marco ignorado"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -H "x-demo-frame: ${TOK}x" "$BASE/api/auth/me") == 401 ]] && ok "token alterado -> 401" || fail "token alterado aceptado"
+for s in pedido alergia agotado qr recoger-parcial recoger-todo cobro documento dashboard; do
+  req admin POST "/api/demo/script/$s" > /dev/null || fail "paso $s"
+done
+[[ $(req admin POST /api/demo/script/documento | jq -r '.fiscalNumber // empty') != "" ]] && ok "guion completo: mesa 4 cobrada con documento POS" || fail "guion sin documento"
+req admin POST /api/demo/reset > /dev/null && ok "demo reiniciada al terminar"
 
 printf '\n\033[32mSmoke test completo.\033[0m Archivos en %s\n' "$SMOKE_DIR"
