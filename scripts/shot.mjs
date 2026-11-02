@@ -3,7 +3,7 @@
 //
 // Uso:
 //   node scripts/shot.mjs --url http://localhost:3210/mesera --out docs/screens/x.png \
-//     [--pin 3333] [--size 390x844] [--wait 800] [--full] [--theme dark] [--click "texto"]...
+//     [--pin 3333] [--user "Camila"] [--size 390x844] [--wait 800] [--full] [--theme dark] [--click "texto"]...
 //   --pin    inicia sesión con ese PIN antes de navegar (POST /api/auth/login en el mismo origen)
 //   --click  hace clic en el primer elemento con ese texto visible (repetible, en orden)
 //   --eval   ejecuta JS en la página después de los clics (para preparar estados)
@@ -40,10 +40,20 @@ if (opt.pin) {
   // Nitro responde 503 mientras compila en frío: reintenta hasta ~30 s
   let res
   for (let i = 0; i < 30; i++) {
-    res = await context.request.post(`${origin}/api/auth/login`, { data: { pin: opt.pin } })
+    res = await context.request.get(`${origin}/api/auth/staff`)
     if (res.status() !== 503) break
     await new Promise(r => setTimeout(r, 1000))
   }
+  // El login exige userId: se elige por --user (nombre) o por el PIN conocido de la demo
+  const DEMO_PIN_USER = { 1111: 'Andrea', 2222: 'Julián', 3333: 'Camila', 4444: 'Sofía', 5555: 'Ramiro' }
+  const who = opt.user ?? DEMO_PIN_USER[opt.pin]
+  const staff = res.ok() ? (await res.json()).users : []
+  const user = staff.find(u => who && u.name.startsWith(who))
+  if (!user) {
+    console.error(`No encontré usuario para el PIN dado; usa --user "<nombre>"`)
+    process.exit(1)
+  }
+  res = await context.request.post(`${origin}/api/auth/login`, { data: { pin: opt.pin, userId: user.id } })
   if (!res.ok()) {
     console.error(`Login falló: ${res.status()}`)
     process.exit(1)
