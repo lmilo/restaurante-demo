@@ -6,21 +6,36 @@ import type { Ref } from 'vue'
  * nuevos entran al final. Posiciones absolutas con `transform`, así los demás se reacomodan con
  * transición (FLIP) cuando uno sale.
  *
- * Si no cabe: compacta en pasos sin bajar la letra (nivel 0 → 1 → 2) y lo que aún no cabe pasa a la
- * cola; la cola siempre es el final de la fila (orden estricto). El tanteo ocurre en microtareas,
- * antes de pintar: no se ve.
+ * Un ticket nunca pierde platos: si es más alto que la pantalla toma 2, 3… columnas contiguas y sus
+ * platos fluyen entre ellas (`span`). Si aun ocupando todas no cabe (pedido enorme en una TV de
+ * 1366×768), se marca `clipped`: el ticket se corta a la altura de la pantalla y lista al pie los
+ * platos que siguen, por nombre. Nada desaparece en silencio.
+ *
+ * Si no caben todos: compacta en pasos sin bajar la letra (nivel 0 → 1 → 2) y lo que aún no cabe
+ * pasa a la cola; la cola siempre es el final de la fila (orden estricto). El tanteo ocurre en
+ * microtareas, antes de pintar: no se ve.
  */
 export interface Slot {
   x: number
   y: number
+  span: number
+  dense: boolean
+  clipped: boolean
 }
 
 export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>, minColumn = 290, gap = 18) {
   const level = ref<0 | 1 | 2>(0)
   const columns = ref(4)
   const colWidth = ref(minColumn)
+  const limit = ref(0)
   const slots = shallowRef(new Map<string, Slot>())
+  /** Columnas que toma cada ticket mientras se mide (el render las usa para medir la altura real) */
+  const spans = shallowRef(new Map<string, number>())
+  /** Tickets que ni en todas las columnas caben: modificadores a la letra del plato, sin versalitas */
+  const dense = shallowRef(new Set<string>())
   const visible = ref(Number.POSITIVE_INFINITY)
+  /** Mientras mide, nadie se recorta: la altura medida tiene que ser la natural */
+  const measuring = ref(false)
 
   let running = false
   let again = false
@@ -30,6 +45,11 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
     if (!w) return
     columns.value = Math.max(1, Math.min(6, Math.floor((w + gap) / (minColumn + gap))))
     colWidth.value = Math.floor((w - gap * (columns.value - 1)) / columns.value)
+    limit.value = area.value?.clientHeight ?? 0
+  }
+
+  function widthOf(span: number) {
+    return span * colWidth.value + (span - 1) * gap
   }
 
   function heights() {
@@ -39,24 +59,40 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
   }
 
   function place() {
-    const limit = (area.value?.clientHeight ?? 0) + 1
+    const max = limit.value + 1
     const h = heights()
     const colH = Array.from({ length: columns.value }, () => 0)
     const next = new Map<string, Slot>()
+    const grow = new Map<string, number>()
+    const densify = new Set<string>()
     let cut = keys.value.length
     for (const [i, key] of keys.value.entries()) {
       const height = h.get(key) ?? 0
-      const col = colH.indexOf(Math.min(...colH))
-      const y = colH[col]!
-      // Un ticket más alto que toda la pantalla no cabe nunca: si tiene una columna vacía se queda ahí (recortado) en vez de bloquear la cola
-      if (y + height > limit && !(y === 0 && height > limit)) {
+      const span = Math.min(spans.value.get(key) ?? 1, columns.value)
+      // Más alto que la pantalla: pide más columnas (el contenido total se reparte entre ellas)
+      if (height > max && span < columns.value) {
+        grow.set(key, Math.min(columns.value, Math.max(span + 1, Math.ceil((height * span) / max))))
+      }
+      // La primera franja de `span` columnas contiguas que quede más arriba (empate: la izquierda)
+      let col = 0
+      let y = Number.POSITIVE_INFINITY
+      for (let c = 0; c + span <= columns.value; c++) {
+        const top = Math.max(...colH.slice(c, c + span))
+        if (top < y) {
+          y = top
+          col = c
+        }
+      }
+      const tooTall = height > max
+      if (tooTall && span >= columns.value && !dense.value.has(key)) densify.add(key)
+      if (y + height > max && !(y === 0 && tooTall)) {
         cut = i
         break
       }
-      next.set(key, { x: col * (colWidth.value + gap), y })
-      colH[col] = y + height + gap
+      next.set(key, { x: col * (colWidth.value + gap), y, span, dense: dense.value.has(key), clipped: tooTall && span >= columns.value && dense.value.has(key) })
+      for (let c = col; c < col + span; c++) colH[c] = y + height + gap
     }
-    return { next, cut }
+    return { next, cut, grow, densify }
   }
 
   async function fit() {
@@ -65,6 +101,7 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
       return
     }
     running = true
+    measuring.value = true
     try {
       do {
         again = false
@@ -73,16 +110,29 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
         let result = place()
         for (const lv of [0, 1, 2] as const) {
           level.value = lv
-          await nextTick()
-          result = place()
-          if (result.cut === keys.value.length) break
+          spans.value = new Map()
+          dense.value = new Set()
+          // Ensancha los tickets que no caben en alto hasta que quepan (como mucho, todas las columnas);
+          // si ni así, los condensa una vez más antes de recortarlos
+          for (let round = 0; round <= columns.value + 1; round++) {
+            await nextTick()
+            result = place()
+            if (!result.grow.size && !result.densify.size) break
+            spans.value = new Map([...spans.value, ...result.grow])
+            dense.value = new Set([...dense.value, ...result.densify])
+          }
+          // Compacta también si hay un ticket recortado, no solo si hay cola
+          if (result.cut === keys.value.length && ![...result.next.values()].some((s) => s.clipped)) break
         }
+        spans.value = new Map([...result.next].map(([k, s]) => [k, s.span]))
+        dense.value = new Set([...result.next].filter(([, s]) => s.dense).map(([k]) => k))
         slots.value = result.next
         visible.value = result.cut
         await nextTick()
       } while (again)
     } finally {
       running = false
+      measuring.value = false
     }
   }
 
@@ -116,5 +166,5 @@ export function useTicketFit(area: Ref<HTMLElement | null>, keys: Ref<string[]>,
   })
   watch(() => keys.value.join(), schedule, { flush: 'post' })
 
-  return { level, columns, colWidth, slots, visible, fit, schedule }
+  return { level, columns, colWidth, limit, slots, spans, dense, visible, measuring, widthOf, fit, schedule }
 }

@@ -19,7 +19,7 @@ const clock = useClock(() => session.settings.value?.timezone ?? 'America/Bogota
 const area = ref<HTMLElement | null>(null)
 const keys = computed(() => tickets.value.map(ticketKey))
 const fit = useTicketFit(area, keys)
-const { level, visible, colWidth, slots } = fit
+const { level, visible, slots, spans, dense, limit, measuring } = fit
 
 // Posición de cada ticket: lo que aún no tiene lugar (o está en cola) se pinta oculto para poder medirlo
 // Un ticket que recién obtiene lugar no viaja desde la esquina: su primer posicionamiento va sin transición
@@ -29,11 +29,13 @@ watch(
   (m) => requestAnimationFrame(() => (settled.value = new Set(m.keys()))),
   { flush: 'post' }
 )
+// El ancho sale de `spans` (lo que se está midiendo); un ticket partido en columnas ocupa varias
 function slotStyle(key: string) {
   const s = slots.value.get(key)
+  const width = `${fit.widthOf(spans.value.get(key) ?? 1)}px`
   return s
-    ? { width: `${colWidth.value}px`, transform: `translate(${s.x}px, ${s.y}px)`, ...(settled.value.has(key) ? {} : { transition: 'none' }) }
-    : { width: `${colWidth.value}px`, visibility: 'hidden' as const, pointerEvents: 'none' as const }
+    ? { width, transform: `translate(${s.x}px, ${s.y}px)`, ...(settled.value.has(key) ? {} : { transition: 'none' }) }
+    : { width, visibility: 'hidden' as const, pointerEvents: 'none' as const }
 }
 
 // Un plato recogido encoge el ticket sin cambiar la lista: vuelve a medir
@@ -78,6 +80,9 @@ onMounted(() => void session.loadMe().catch(() => {}))
             :thresholds="thresholds"
             :extra="extras.get(ticketKey(t))"
             :level="level"
+            :span="spans.get(ticketKey(t)) ?? 1"
+            :dense="dense.has(ticketKey(t))"
+            :max-height="!measuring && slots.get(ticketKey(t))?.clipped ? limit : null"
           />
         </TransitionGroup>
 
