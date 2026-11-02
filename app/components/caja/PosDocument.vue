@@ -27,6 +27,12 @@ async function load() {
 }
 watch(() => [open.value, props.documentId] as const, ([o]) => { if (o) load() }, { immediate: true })
 
+// El CSS de impresión de abajo es global y queda cargado al salir de caja (SPA): solo actúa
+// mientras el recibo está abierto, si no, dejaría en blanco cualquier otra hoja (la de QR)
+const printable = computed(() => open.value && !!doc.value)
+watch(printable, (on) => document.documentElement.classList.toggle('printing-pos', on))
+onBeforeUnmount(() => document.documentElement.classList.remove('printing-pos'))
+
 function print() {
   window.print()
 }
@@ -54,11 +60,12 @@ function print() {
 </template>
 
 <style>
-.pos-print-root { display: none; }
-@page { size: 80mm auto; margin: 0; }
+/* Página con nombre: el tamaño de 80 mm solo aplica al recibo, no a otras hojas que se impriman */
+.pos-print-root { display: none; page: pos-ticket; }
+@page pos-ticket { size: 80mm auto; margin: 0; }
 @media print {
-  body > *:not(.pos-print-root) { display: none !important; }
-  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
-  .pos-print-root { display: block !important; }
+  html.printing-pos body > *:not(.pos-print-root) { display: none !important; }
+  html.printing-pos, html.printing-pos body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  html.printing-pos .pos-print-root { display: block !important; }
 }
 </style>
