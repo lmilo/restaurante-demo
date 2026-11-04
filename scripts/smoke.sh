@@ -299,6 +299,30 @@ curl -s -N --max-time 3 -H 'Last-Event-ID: 0' "$BASE/api/public/stream/$QR" > "$
 grep -q 'event: ready' "$PUB_SSE" && ok "stream público listo con Last-Event-ID viejo (replay acotado)" || fail "stream público sin ready"
 ! grep -q '"actorId":"' "$PUB_SSE" && ok "el stream público no expone actorId" || fail "el stream público expone actorId"
 
+step "Tenant demo-simple (sin caja, una estación, QR y carta pública)"
+SC=$(cd "$ROOT" && pnpm -s device:code --json --tenant demo-simple --name "smoke simple" | jq -r .code)
+req simple POST /api/auth/device "{\"code\":\"$SC\",\"tenant\":\"demo-simple\"}" > /dev/null && ok "dispositivo autorizado en demo-simple"
+# El aparato recuerda su tenant: la lista del personal sale sin ?tenant=, y es la de demo-simple (no la de Comal Azul)
+SSTAFF=$(req simple GET /api/auth/staff)
+[[ $(echo "$SSTAFF" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 && $(echo "$SSTAFF" | jq '.users | length') == 2 ]] && ok "login del aparato usa su tenant (sin ?tenant=) y no lista a Comal Azul" || fail "lista de personal de demo-simple"
+# Un aparato de demo-simple no entra a Comal Azul aunque lo pida
+[[ $(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/simple.jar" "$BASE/api/auth/staff?tenant=demo") == 403 ]] && ok "el aparato de demo-simple no lista a Comal Azul -> 403" || fail "aparato cruzado entre tenants"
+SADMIN=$(echo "$SSTAFF" | jq -r '.users[] | select(.role=="admin") | .id')
+req simple POST /api/auth/login "{\"pin\":\"1111\",\"userId\":\"$SADMIN\"}" > /dev/null && ok "login admin de demo-simple"
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/public/menu/by-slug/demo-simple") == 200 ]] && ok "carta pública por slug -> 200" || fail "carta pública por slug"
+STABLES=$(req simple GET /api/tables)
+SQR=$(echo "$STABLES" | jq -r '.tables[0].qrToken')
+SMENU=$(req simple GET /api/menu)
+SPROD=$(echo "$SMENU" | jq -r '.categories[0].products[0].id')
+SORDER=$(curl -s -w '\n%{http_code}' -X POST -H "origin: $BASE" -H 'content-type: application/json' \
+  -d "{\"items\":[{\"productId\":\"$SPROD\",\"qty\":1}],\"idempotencyKey\":\"smoke-simple-$(date +%s%N)\"}" "$BASE/api/public/orders/$SQR")
+[[ "${SORDER##*$'\n'}" == 200 ]] && ok "pedido QR en demo-simple -> 200" || fail "pedido QR demo-simple -> ${SORDER##*$'\n'}"
+SCASH=$(curl -s -w '\n%{http_code}' -b "$SMOKE_DIR/simple.jar" "$BASE/api/cashier/session")
+[[ "${SCASH##*$'\n'}" == 404 && $(echo "${SCASH%$'\n'*}" | jq -r '.data.code') == module_disabled ]] && ok "caja apagada: /api/cashier/session -> 404 module_disabled" || fail "caja de demo-simple no está gateada"
+for d in $(req simple GET /api/admin/devices | jq -r '.[] | select((.name | startswith("smoke ")) and .revokedAt==null and (.current | not)) | .id'); do
+  req simple POST "/api/admin/devices/$d/revoke" > /dev/null
+done
+
 step "Limpieza"
 for d in $(req admin GET /api/admin/devices | jq -r '.[] | select((.name | startswith("smoke ")) and .revokedAt==null and (.current | not)) | .id'); do
   req admin POST "/api/admin/devices/$d/revoke" > /dev/null

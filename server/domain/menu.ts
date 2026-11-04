@@ -22,6 +22,7 @@ type ProductRow = typeof products.$inferSelect
 export function withSettingsDefaults(s: TenantSettings): TenantSettings {
   return {
     ...s,
+    brand: { ...s.brand, tagline: s.brand.tagline ?? null },
     payments: { ...{ brebKey: null, brebQrUrl: null }, ...s.payments },
     modules: { ...{ cashier: true, qrOrdering: false, publicMenu: false }, ...s.modules },
     qrOrderingOnlyOpenTable: s.qrOrderingOnlyOpenTable ?? false

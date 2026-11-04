@@ -11,13 +11,13 @@ const { toApiError } = useApi()
 const { errors, general, clear, fromServer } = useFormErrors()
 const saving = ref(false)
 const HEX = /^#[0-9a-fA-F]{6}$/
-const form = reactive({ name: '', logoUrl: '', primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' })
+const form = reactive({ name: '', logoUrl: '', tagline: '', primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' })
 
 function fill() {
   const b = settings.data.value?.settings.brand
   if (!b) return
   Object.assign(form, {
-    name: b.name ?? '', logoUrl: b.logoUrl ?? '',
+    name: b.name ?? '', logoUrl: b.logoUrl ?? '', tagline: b.tagline ?? '',
     primary: b.colors?.primary ?? form.primary, secondary: b.colors?.secondary ?? form.secondary, accent: b.colors?.accent ?? form.accent
   })
 }
@@ -31,7 +31,7 @@ const suggestion = computed(() => ({
 }))
 const saved = computed(() => settings.data.value?.settings.brand)
 const dirty = computed(() =>
-  !!saved.value && (form.name !== (saved.value.name ?? '') || form.logoUrl !== (saved.value.logoUrl ?? '') ||
+  !!saved.value && (form.name !== (saved.value.name ?? '') || form.logoUrl !== (saved.value.logoUrl ?? '') || form.tagline !== (saved.value.tagline ?? '') ||
     form.primary.toLowerCase() !== (saved.value.colors?.primary ?? '').toLowerCase() || form.secondary.toLowerCase() !== (saved.value.colors?.secondary ?? '').toLowerCase() ||
     form.accent.toLowerCase() !== (saved.value.colors?.accent ?? '').toLowerCase())
 )
@@ -54,7 +54,7 @@ async function save() {
   if (Object.keys(errors).length || blocked.value) return
   saving.value = true
   try {
-    await settings.patch({ brand: { name: form.name.trim(), logoUrl: form.logoUrl.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent } } })
+    await settings.patch({ brand: { name: form.name.trim(), logoUrl: form.logoUrl.trim() || null, tagline: form.tagline.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent } } })
     toast.success('Marca guardada. Ya se ve en la carta y en las pantallas del equipo.')
   } catch (e) {
     fromServer(toApiError(e))
@@ -74,6 +74,7 @@ async function save() {
           <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
           <UiField label="Nombre del restaurante" required :error="errors.name"><UiInput v-model="form.name" maxlength="80" autocomplete="off" /></UiField>
           <UiField label="Logo" hint="URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre." :error="errors.logoUrl"><UiInput v-model="form.logoUrl" maxlength="500" placeholder="/brand/logo.svg" /></UiField>
+          <UiField label="Lema" hint="Frase corta bajo el logo en la carta pública. Vacío no muestra nada." :error="errors.tagline"><UiInput v-model="form.tagline" maxlength="60" autocomplete="off" /></UiField>
           <fieldset class="flex flex-col gap-4">
             <legend class="sr-only">Colores</legend>
             <div v-for="c in [{ k: 'primary', label: 'Color principal', hint: 'Precios y títulos de la carta' }, { k: 'secondary', label: 'Color secundario', hint: 'Botones y acciones del equipo' }, { k: 'accent', label: 'Color de acento', hint: 'Detalles decorativos' }] as const" :key="c.k">

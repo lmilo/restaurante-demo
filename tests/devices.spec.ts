@@ -51,7 +51,7 @@ describe('dispositivos autorizados', () => {
     it('el código canjeado crea el aparato con token de 32 bytes; en BD solo van los hashes', async () => {
       const code = await newCode('Tablet barra')
       expect(code.code).toMatch(/^\d{6}$/)
-      expect(code.url).toBe(`/autorizar?code=${code.code}`)
+      expect(code.url).toMatch(new RegExp(`^/autorizar\\?code=${code.code}&tenant=[a-z0-9-]+$`))
       expect(new Date(code.expiresAt).getTime() - Date.now()).toBeGreaterThan(9 * 60_000)
 
       const { device, token } = await enrollDevice({ tenantId: t.id, code: code.code, ip: ip() })

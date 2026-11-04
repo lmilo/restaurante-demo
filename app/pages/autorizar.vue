@@ -11,6 +11,7 @@ const route = useRoute()
 const router = useRouter()
 const { api, toApiError } = useApi()
 
+const tenantSlug = typeof route.query.tenant === 'string' && route.query.tenant ? route.query.tenant : undefined
 const initialCode = typeof route.query.code === 'string' ? route.query.code.replace(/\D/g, '').slice(0, 6) : ''
 const state = ref<'working' | 'done' | 'form'>(initialCode.length === 6 ? 'working' : 'form')
 const error = ref<string | null>(null)
@@ -24,10 +25,10 @@ function done(d: { id: string; name: string }) {
 
 onMounted(async () => {
   // El código no se queda en el historial ni en la barra de direcciones
-  if (route.query.code !== undefined) void router.replace({ query: {} })
+  if (route.query.code !== undefined) void router.replace({ query: tenantSlug ? { tenant: tenantSlug } : {} })
   if (state.value !== 'working') return
   try {
-    const r = await api('/api/auth/device', { method: 'POST', body: { code: initialCode }, toast: false })
+    const r = await api('/api/auth/device', { method: 'POST', body: { code: initialCode, tenant: tenantSlug }, toast: false })
     done(r.device)
   } catch (e) {
     const err = toApiError(e)
@@ -58,7 +59,7 @@ onMounted(async () => {
         <UiButton to="/login" icon="log-in" class="mt-2">Ir a entrar</UiButton>
       </section>
 
-      <AuthDeviceEnroll v-else :initial-code="initialCode" :initial-error="error" @enrolled="done" />
+      <AuthDeviceEnroll v-else :initial-code="initialCode" :initial-error="error" :tenant="tenantSlug" @enrolled="done" />
     </div>
   </div>
 </template>

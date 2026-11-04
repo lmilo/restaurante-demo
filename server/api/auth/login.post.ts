@@ -18,7 +18,7 @@ const schema = z.object({
  */
 export default defineEventHandler(async (event) => {
   const input = await body(event, schema)
-  const slug = input.tenant ?? useRuntimeConfig().defaultTenantSlug
+  const slug = authTenantSlug(event, input.tenant)
   try {
     const tenantId = await resolveTenantId(slug)
     if (!tenantId) throw new DomainError(404, 'tenant_not_found', 'Restaurante no encontrado')

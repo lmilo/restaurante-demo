@@ -3,6 +3,7 @@
 //
 // Uso:
 //   pnpm device:code                          # código para el tenant por defecto
+//   pnpm device:code --tenant demo-simple     # código para otro restaurante
 //   pnpm device:code --name "Portátil caja" --base http://192.168.1.20:3210
 //   pnpm -s device:code --json                # {code, url, expiresAt} para scripts (smoke, shot)
 //   DEVICE_TOKEN=… pnpm -s device:code --revoke   # revoca el aparato de ese token (lo usa shot.mjs al terminar)

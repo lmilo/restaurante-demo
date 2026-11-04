@@ -36,6 +36,8 @@ export interface TenantSettings {
   brand: {
     name: string
     logoUrl: string | null
+    /** Lema bajo el logo en la carta pública; null = no se muestra */
+    tagline: string | null
     colors: { primary: string; secondary: string; accent: string }
   }
   tipsEnabled: boolean

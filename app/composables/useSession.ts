@@ -28,8 +28,8 @@ export function useSession() {
     return r
   }
 
-  async function login(pin: string, userId?: string) {
-    const r = await api('/api/auth/login', { method: 'POST', body: { pin, userId }, toast: false })
+  async function login(pin: string, userId?: string, tenant?: string) {
+    const r = await api('/api/auth/login', { method: 'POST', body: { pin, userId, tenant }, toast: false })
     await refreshSession()
     me.value = null
     return r.user

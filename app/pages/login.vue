@@ -6,6 +6,8 @@ useHead({ title: 'Entrar' })
 
 const route = useRoute()
 const session = useSession()
+/** `/login?tenant=<slug>` para entrar a otro restaurante; sin él, el del dispositivo autorizado */
+const tenantSlug = typeof route.query.tenant === 'string' && route.query.tenant ? route.query.tenant : undefined
 const { api } = useApi()
 
 /**
@@ -14,7 +16,7 @@ const { api } = useApi()
  */
 const { data: access, status: staffStatus, refresh: refreshAccess } = await useAsyncData('login-staff', async () => {
   try {
-    const r = await api('/api/auth/staff', { toast: false })
+    const r = await api('/api/auth/staff', { query: { tenant: tenantSlug }, toast: false })
     return { enrolled: true as const, device: r.device, users: r.users }
   } catch (e) {
     const err = toApiError(e)
@@ -96,7 +98,7 @@ async function submit() {
   submitting.value = true
   error.value = null
   try {
-    const user = await session.login(pin.value, selected.value.id)
+    const user = await session.login(pin.value, selected.value.id, tenantSlug)
     await navigateTo(safeNext() ?? homeFor(user.role), { replace: true })
   } catch (e) {
     const err = toApiError(e)
@@ -164,7 +166,7 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
       <header class="mb-6 flex justify-center">
         <UiBrandLogo class="h-11 md:h-12" />
       </header>
-      <AuthDeviceEnroll @enrolled="onEnrolled" />
+      <AuthDeviceEnroll :tenant="tenantSlug" @enrolled="onEnrolled" />
     </div>
 
     <div v-else class="w-full max-w-[400px] md:max-w-[920px]">

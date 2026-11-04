@@ -4,7 +4,7 @@
  * 6 dígitos que da el admin (Admin › Dispositivos) y un nombre opcional para el aparato.
  * Lo usan /login (aparato sin cookie `device`) y /autorizar (cuando el QR falla).
  */
-const props = defineProps<{ initialCode?: string; initialError?: string | null }>()
+const props = defineProps<{ initialCode?: string; initialError?: string | null; tenant?: string }>()
 const emit = defineEmits<{ enrolled: [device: { id: string; name: string }] }>()
 
 const { api, toApiError } = useApi()
@@ -23,7 +23,7 @@ async function submit() {
   busy.value = true
   error.value = null
   try {
-    const r = await api('/api/auth/device', { method: 'POST', body: { code: code.value, name: name.value.trim() || undefined }, toast: false })
+    const r = await api('/api/auth/device', { method: 'POST', body: { code: code.value, name: name.value.trim() || undefined, tenant: props.tenant }, toast: false })
     emit('enrolled', r.device)
   } catch (e) {
     const err = toApiError(e)

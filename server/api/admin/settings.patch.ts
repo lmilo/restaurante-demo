@@ -8,6 +8,7 @@ const schema = z.object({
     .object({
       name: z.string().trim().min(1).max(80).optional(),
       logoUrl: assetUrl.nullable().optional(),
+      tagline: z.string().trim().max(60).transform((v) => v || null).nullable().optional(),
       colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional()
     })
     .optional(),

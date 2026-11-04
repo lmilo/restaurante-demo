@@ -15,6 +15,7 @@ const props = defineProps<{ menu: CartaMenu; mode: 'table' | 'public'; streamSta
 
 // Pedido por QR: solo en la carta de mesa y solo si el restaurante lo activó
 const ordering = computed(() => props.mode === 'table' && !!props.token && 'ordering' in props.menu && props.menu.ordering === true)
+const tagline = computed(() => props.menu.tenant.brand.tagline ?? null)
 const tableLabel = computed(() => ('table' in props.menu ? props.menu.table.label : ''))
 const cart = useQrCart(props.token ?? '')
 const toast = useToast()
@@ -95,7 +96,7 @@ const selectedLive = computed(() => {
       <span v-if="mode === 'table' && 'table' in menu" class="shrink-0 rounded-pill bg-surface-2 px-3 py-1 text-sm font-bold text-ink">Mesa {{ menu.table.label }}</span>
     </header>
     <!-- Kaushan solo aquí y en el logo (TOKENS.md §Tipografía) -->
-    <p class="pb-3 font-script text-[34px] leading-none text-brand">¡Más que un bar!</p>
+    <p v-if="tagline" class="pb-3 font-script text-[34px] leading-none text-brand">{{ tagline }}</p>
   <p v-if="ordering" class="pb-2 text-sm text-ink-muted">Toca un plato para agregarlo a tu pedido. Se envía directo a la barra o la cocina.</p>
 
     <CartaCategoryChips v-if="categories.length > 1" :categories="categories" :active="active" @select="goTo" />

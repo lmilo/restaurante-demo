@@ -16,6 +16,7 @@ export const DEMO_SETTINGS: TenantSettings = {
   brand: {
     name: 'Comal Azul',
     logoUrl: '/brand/logo.svg',
+    tagline: '¡Más que un bar!',
     colors: { primary: '#1E4A2A', secondary: '#1F6E8C', accent: '#F7CA50' }
   },
   tipsEnabled: true,

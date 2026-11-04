@@ -7,7 +7,7 @@ import { listStaff, resolveTenantId } from '../../domain/auth'
  */
 export default defineEventHandler(async (event) => {
   const q = query(event, z.object({ tenant: z.string().min(1).max(60).optional() }))
-  const tenantId = await resolveTenantId(q.tenant ?? useRuntimeConfig().defaultTenantSlug)
+  const tenantId = await resolveTenantId(authTenantSlug(event, q.tenant))
   if (!tenantId) throw createError({ statusCode: 404, statusMessage: 'tenant_not_found', message: 'Restaurante no encontrado', data: { code: 'tenant_not_found' } })
   const device = await requireDevice(event, tenantId)
   return { device: { name: device.name }, users: await listStaff(tenantId) }

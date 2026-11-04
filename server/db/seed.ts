@@ -45,6 +45,7 @@ import {
   photoFor
 } from './seed-data'
 import { dayProfile, hourWeight } from './seed-calendar'
+import { provisionTenant, setCounters } from './provision'
 import { nextCounter, withTenant, type TenantCtx } from './tenant'
 
 /** UUID estable a partir de un nombre: la semilla siempre produce los mismos IDs (y los mismos QR) */
@@ -119,44 +120,21 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
   const now = opts.now ?? new Date()
   const tz = DEMO_SETTINGS.timezone
 
-  await tx
-    .insert(tenants)
-    .values({ id: tenantId, slug: opts.slug, ...DEMO_TENANT, fiscalProvider: 'simulated', fiscalConfig: DEMO_FISCAL, settings: DEMO_SETTINGS })
-    .onConflictDoUpdate({
-      target: tenants.id,
-      set: { name: DEMO_TENANT.name, nit: DEMO_TENANT.nit, fiscalConfig: DEMO_FISCAL, settings: DEMO_SETTINGS }
-    })
-
-  const locationId = id('location')
-  await tx.insert(locations).values({ id: locationId, tenantId, name: DEMO_LOCATION.name, address: DEMO_LOCATION.address })
-
-  const userIds: Record<string, string> = {}
-  for (const u of DEMO_USERS) {
-    userIds[u.key] = id(`user:${u.key}`)
-    await tx.insert(users).values({ id: userIds[u.key], tenantId, name: u.name, role: u.role, pinHash: await bcrypt.hash(u.pin, 10) })
-  }
-
-  const stationIds: Record<string, string> = {}
-  for (const s of DEMO_STATIONS) {
-    stationIds[s.key] = id(`station:${s.key}`)
-    await tx.insert(stations).values({ id: stationIds[s.key], tenantId, locationId, name: s.name, sort: s.sort })
-  }
-
-  const floorId = id('floor:salon')
-  await tx.insert(floors).values({ id: floorId, tenantId, locationId, name: DEMO_FLOOR, sort: 1 })
-  const tableRows = DEMO_TABLES.map((t, i) => ({
-    id: id(`table:${t.label}`),
-    tenantId,
-    floorId,
-    label: t.label,
-    seats: t.seats,
-    shape: t.shape,
-    posX: t.posX,
-    posY: t.posY,
-    sort: i + 1,
-    qrToken: qrFor(opts.slug, t.label)
-  }))
-  await tx.insert(diningTables).values(tableRows)
+  const { locationId, userIds, stationIds, tableRows } = await provisionTenant(ctx, {
+    slug: opts.slug,
+    name: DEMO_TENANT.name,
+    nit: DEMO_TENANT.nit,
+    taxRegime: DEMO_TENANT.taxRegime,
+    fiscalConfig: DEMO_FISCAL,
+    settings: DEMO_SETTINGS,
+    location: DEMO_LOCATION,
+    users: DEMO_USERS,
+    stations: DEMO_STATIONS,
+    floorName: DEMO_FLOOR,
+    tables: DEMO_TABLES,
+    id,
+    qrToken: (label) => qrFor(opts.slug, label)
+  })
 
   const groupIds: Record<string, string> = {}
   const groupOptions: Record<string, { id: string; name: string; delta: number }[]> = {}
@@ -221,12 +199,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
     orderCount = r.orders
     fiscalCount = r.fiscal
   }
-  for (const [name, value] of [
-    ['order_number', orderCount],
-    ['fiscal_pos', fiscalCount]
-  ] as const) {
-    await tx.insert(counters).values({ tenantId, name, value }).onConflictDoUpdate({ target: [counters.tenantId, counters.name], set: { value } })
-  }
+  await setCounters(ctx, { order_number: orderCount, fiscal_pos: fiscalCount })
   return { tenantId, orders: orderCount, fiscalDocuments: fiscalCount }
 }
 

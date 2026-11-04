@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
 import type { Db, Tx } from '../db/client'
-import { deviceEnrollCodes, devices, users } from '../db/schema'
+import { deviceEnrollCodes, devices, tenants, users } from '../db/schema'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { clearThrottle, lockThrottle, recordThrottleFailure, tooManyAttempts } from './auth'
 import { DomainError, conflict, notFound } from './errors'
@@ -21,7 +21,8 @@ export const LAST_SEEN_EVERY_MS = 5 * 60_000
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 export const newDeviceToken = () => randomBytes(32).toString('base64url')
 export const newEnrollCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0')
-export const enrollUrl = (code: string) => `/autorizar?code=${code}`
+/** El slug va en la URL para que el QR autorice el aparato en el restaurante correcto, no en el de por defecto */
+export const enrollUrl = (code: string, tenantSlug: string) => `/autorizar?code=${code}&tenant=${encodeURIComponent(tenantSlug)}`
 
 export type DeviceRow = typeof devices.$inferSelect
 
@@ -35,6 +36,7 @@ export interface EnrollCode {
 /** Crea un código de un solo uso. Evita repetir uno vigente del mismo tenant. */
 export async function createEnrollCode(ctx: TenantCtx, input: { name: string; createdBy: string | null }, now = new Date()): Promise<EnrollCode> {
   const { tx, tenantId } = ctx
+  const [tenant] = await tx.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId))
   for (let i = 0; i < 10; i++) {
     const code = newEnrollCode()
     const codeHash = sha256(code)
@@ -47,7 +49,7 @@ export async function createEnrollCode(ctx: TenantCtx, input: { name: string; cr
       .insert(deviceEnrollCodes)
       .values({ tenantId, codeHash, name: input.name, createdBy: input.createdBy, createdAt: now, expiresAt: new Date(now.getTime() + ENROLL_CODE_TTL_MS) })
       .returning()
-    return { id: row!.id, code, url: enrollUrl(code), expiresAt: row!.expiresAt.toISOString() }
+    return { id: row!.id, code, url: enrollUrl(code, tenant!.slug), expiresAt: row!.expiresAt.toISOString() }
   }
   throw new DomainError(503, 'enroll_code_unavailable', 'No se pudo generar un código. Inténtalo otra vez.')
 }

@@ -17,10 +17,11 @@ const schema = z.object({
 export default defineEventHandler(async (event) => {
   const input = await body(event, schema)
   try {
-    const tenantId = await resolveTenantId(input.tenant ?? useRuntimeConfig().defaultTenantSlug)
+    const slug = authTenantSlug(event, input.tenant)
+    const tenantId = await resolveTenantId(slug)
     if (!tenantId) throw new DomainError(404, 'tenant_not_found', 'Restaurante no encontrado')
     const { device, token } = await enrollDevice({ tenantId, code: input.code, name: input.name, ip: clientIp(event), previousTokenHash: deviceTokenHash(event) })
-    setDeviceCookie(event, token)
+    setDeviceCookie(event, token, slug)
     // La sesión que hubiera en este navegador era de otro aparato: se cierra
     await clearUserSession(event)
     return { device }
