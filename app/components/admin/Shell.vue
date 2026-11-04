@@ -5,6 +5,7 @@ const route = useRoute()
 const sections = [
   { to: '/admin', label: 'Carta', icon: 'book-open' },
   { to: '/admin/modificadores', label: 'Modificadores', icon: 'list-checks' },
+  { to: '/admin/estaciones', label: 'Estaciones', icon: 'chef-hat' },
   { to: '/admin/mesas', label: 'Mesas y QR', icon: 'qr-code' },
   { to: '/admin/usuarios', label: 'Usuarios', icon: 'users' },
   { to: '/admin/dispositivos', label: 'Dispositivos', icon: 'monitor-smartphone' },

@@ -12,6 +12,7 @@ const toast = useToast()
 const { errors, general, clear, fromServer } = useFormErrors()
 const saving = ref(false)
 
+const onlyStation = computed(() => (props.stations.length === 1 ? props.stations[0]!.id : null))
 const blank = () => ({
   name: '', description: '', categoryId: (props.defaultCategoryId ?? null) as string | null, price: 0, taxCode: 'INC8' as AdminProduct['taxCode'],
   stationId: '' as string, imageUrl: '', limited: false, portionsLeft: 10, sort: 0, allergens: '', modifierGroupIds: [] as string[], isAvailable: true, sku: '', isDaily: false
@@ -62,7 +63,7 @@ async function save() {
   const body = {
     categoryId: form.categoryId, name: form.name.trim(), description: form.description.trim() || null,
     allergens: form.allergens.split(',').map((a) => a.trim()).filter(Boolean), price: form.price, taxCode: form.taxCode,
-    ...(form.stationId ? { stationId: form.stationId } : {}), imageUrl: form.imageUrl.trim() || null, sort: form.sort,
+    ...((onlyStation.value ?? form.stationId) ? { stationId: onlyStation.value ?? form.stationId } : {}), imageUrl: form.imageUrl.trim() || null, sort: form.sort,
     sku: form.sku.trim() || null, isAvailable: form.isAvailable, portionsLeft: form.limited ? form.portionsLeft : null, isDaily: form.isDaily,
     modifierGroupIds: form.modifierGroupIds
   }
@@ -99,7 +100,7 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
       <UiField label="Precio (COP, con impuesto incluido)" required :error="errors.price"><UiNumberInput v-model="form.price" :min="0" :step="500" money /></UiField>
       <div class="grid grid-cols-2 gap-3">
         <UiField label="Impuesto"><UiSelect v-model="form.taxCode" :options="TAX" /></UiField>
-        <UiField label="Estación" hint="Vacío: la de la categoría" :error="errors.stationId">
+        <UiField v-if="!onlyStation" label="Estación" hint="Vacío: la de la categoría" :error="errors.stationId">
           <UiSelect v-model="form.stationId" :options="[{ value: '', label: 'Según categoría' }, ...stations.map((s) => ({ value: s.id, label: s.name }))]" />
         </UiField>
       </div>

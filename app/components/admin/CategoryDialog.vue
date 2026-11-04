@@ -9,6 +9,8 @@ const { send, toApiError } = useAdmin()
 const toast = useToast()
 const { errors, general, clear, fromServer } = useFormErrors()
 const saving = ref(false)
+// Con una sola estación no hay nada que elegir: toda categoría sale por ella
+const onlyStation = computed(() => (props.stations.length === 1 ? props.stations[0]!.id : null))
 const form = reactive({ name: '', defaultStationId: '' })
 
 watch(open, (v) => {
@@ -25,7 +27,7 @@ async function save() {
   if (errors.name) return
   saving.value = true
   try {
-    const body = { name: form.name.trim(), defaultStationId: form.defaultStationId || null }
+    const body = { name: form.name.trim(), defaultStationId: onlyStation.value ?? (form.defaultStationId || null) }
     if (props.category) await send('PATCH', `/api/admin/categories/${props.category.id}`, body)
     else await send('POST', '/api/admin/categories', { ...body, sort: props.nextSort })
     toast.success(props.category ? 'Categoría actualizada.' : 'Categoría creada.')
@@ -44,7 +46,7 @@ async function save() {
     <form id="category-form" class="flex flex-col gap-4" novalidate @submit.prevent="save">
       <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
       <UiField label="Nombre" required :error="errors.name"><UiInput v-model="form.name" maxlength="60" autocomplete="off" /></UiField>
-      <UiField label="Estación por defecto" hint="Los productos nuevos de esta categoría salen por aquí">
+      <UiField v-if="!onlyStation" label="Estación por defecto" hint="Los productos nuevos de esta categoría salen por aquí">
         <UiSelect v-model="form.defaultStationId" :options="[{ value: '', label: 'Sin estación' }, ...stations.map((s) => ({ value: s.id, label: s.name }))]" />
       </UiField>
     </form>

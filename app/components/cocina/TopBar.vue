@@ -115,7 +115,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
       {{ session.user.value?.name ?? 'Cocina' }}
     </p>
 
-    <label class="ml-auto flex items-center gap-2 text-sm font-semibold text-ink-muted">
+    <label v-if="stations.length !== 1" class="ml-auto flex items-center gap-2 text-sm font-semibold text-ink-muted">
       Estación
       <span class="w-44 [&_select]:h-10 [&_select]:text-[15px]">
         <UiSelect
@@ -128,6 +128,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
         />
       </span>
     </label>
+    <span v-else class="ml-auto" aria-hidden="true" />
 
     <template v-if="isAdmin">
       <UiButton v-if="canFullscreen" size="sm" variant="secondary" :icon="fullscreen ? 'minimize' : 'maximize'" @click="toggleFullscreen">

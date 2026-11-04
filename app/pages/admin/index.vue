@@ -20,6 +20,7 @@ const reload = () => Promise.all([cats.load(), prods.load()])
 const sortedCats = computed(() => [...cats.items.value].sort((a, b) => a.sort - b.sort))
 const visibleCats = computed(() => sortedCats.value.filter((c) => showInactive.value || c.active))
 const catName = (id: string) => cats.items.value.find((c) => c.id === id)?.name ?? '—'
+const singleStation = computed(() => stations.items.value.length === 1)
 const stationName = (id: string | null, catId: string) => {
   const sid = id ?? cats.items.value.find((c) => c.id === catId)?.defaultStationId
   return stations.items.value.find((s) => s.id === sid)?.name ?? 'Sin estación'
@@ -149,7 +150,7 @@ function onToggle(p: AdminProduct, on: boolean) {
               <tr class="border-b border-line-strong text-sm text-ink-muted">
                 <th scope="col" class="px-4 py-2.5 font-bold">Plato</th>
                 <th scope="col" class="px-3 py-2.5 text-right font-bold">Precio</th>
-                <th scope="col" class="px-3 py-2.5 font-bold">Estación</th>
+                <th v-if="!singleStation" scope="col" class="px-3 py-2.5 font-bold">Estación</th>
                 <th scope="col" class="hidden px-3 py-2.5 font-bold 2xl:table-cell">Impuesto</th>
                 <th scope="col" class="px-3 py-2.5 font-bold">Porciones</th>
                 <th scope="col" class="px-4 py-2.5 font-bold">Activo</th>
@@ -170,7 +171,7 @@ function onToggle(p: AdminProduct, on: boolean) {
                   </button>
                 </td>
                 <td class="px-3 py-2 text-right"><UiMoney :value="p.price" class="font-bold" /></td>
-                <td class="px-3 py-2">{{ stationName(p.stationId, p.categoryId) }}</td>
+                <td v-if="!singleStation" class="px-3 py-2">{{ stationName(p.stationId, p.categoryId) }}</td>
                 <td class="hidden px-3 py-2 2xl:table-cell">{{ TAX_LABEL[p.taxCode] }}</td>
                 <td class="tabular px-3 py-2">{{ p.portionsLeft == null ? 'Sin límite' : `Quedan ${p.portionsLeft}` }}</td>
                 <td class="px-4 py-2"><UiSwitch :model-value="p.isAvailable" :label="`Activo: ${p.name}`" hide-label @update:model-value="(v: boolean) => onToggle(p, v)" /></td>

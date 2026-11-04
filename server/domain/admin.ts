@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm'
 import type { Role, TenantSettings } from '../../shared/types'
 import {
   categories,
@@ -8,6 +8,7 @@ import {
   floors,
   modifierGroups,
   modifiers,
+  orderItems,
   productModifierGroups,
   products,
   quickNotes,
@@ -53,6 +54,50 @@ export async function updateStation(ctx: TenantCtx, id: string, input: { name?: 
   if (!row) throw notFound('Estación')
   emitMenuUpdated(ctx, 'station', id)
   return row
+}
+
+async function stationUsage(ctx: TenantCtx, id: string) {
+  const [[p], [c], [i]] = await Promise.all([
+    ctx.tx.select({ n: count() }).from(products).where(eq(products.stationId, id)),
+    ctx.tx.select({ n: count() }).from(categories).where(eq(categories.defaultStationId, id)),
+    ctx.tx.select({ n: count() }).from(orderItems).where(eq(orderItems.stationId, id))
+  ])
+  return { products: p!.n, categories: c!.n, orderItems: i!.n }
+}
+
+async function requireStation(ctx: TenantCtx, id: string) {
+  const [row] = await ctx.tx.select().from(stations).where(eq(stations.id, id))
+  if (!row) throw notFound('Estación')
+  return row
+}
+
+/** Borra una estación solo si nada la usa (productos, categorías ni ítems de órdenes) y no es la última */
+export async function deleteStation(ctx: TenantCtx, id: string) {
+  await requireStation(ctx, id)
+  const [total] = await ctx.tx.select({ n: count() }).from(stations)
+  if (total!.n <= 1) throw conflict('last_station', 'No puedes borrar la última estación')
+  const usage = await stationUsage(ctx, id)
+  if (usage.products || usage.categories || usage.orderItems) {
+    throw conflict('station_in_use', 'La estación tiene productos, categorías o pedidos: reasígnalos antes de borrarla', usage)
+  }
+  await ctx.tx.delete(stations).where(eq(stations.id, id))
+  emitMenuUpdated(ctx, 'station', id)
+  return { id }
+}
+
+/**
+ * Fusiona `fromId` en `toId`: mueve productos, categorías (defaultStationId) e ítems de órdenes,
+ * para que la estación de origen quede libre y se pueda borrar. Todo dentro del tenant (RLS + FK compuestas).
+ */
+export async function reassignStation(ctx: TenantCtx, fromId: string, toId: string) {
+  if (fromId === toId) throw badRequest('same_station', 'Elige una estación distinta')
+  await requireStation(ctx, fromId)
+  await requireStation(ctx, toId)
+  const prods = await ctx.tx.update(products).set({ stationId: toId }).where(eq(products.stationId, fromId)).returning({ id: products.id })
+  const cats = await ctx.tx.update(categories).set({ defaultStationId: toId }).where(eq(categories.defaultStationId, fromId)).returning({ id: categories.id })
+  const items = await ctx.tx.update(orderItems).set({ stationId: toId }).where(eq(orderItems.stationId, fromId)).returning({ id: orderItems.id })
+  emitMenuUpdated(ctx, 'station', toId)
+  return { products: prods.length, categories: cats.length, orderItems: items.length }
 }
 
 // ---------------------------------------------------------------- categorías

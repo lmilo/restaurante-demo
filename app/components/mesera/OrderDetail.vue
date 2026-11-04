@@ -90,6 +90,8 @@ const isFree = computed(() => !props.target.exists && !order.value && !props.que
 // ── Otra ronda: las bebidas (lo que va a la barra) del último envío, en borrador para confirmar
 const barStations = computed(() => {
   const st = (mesera.menu.value as { stations?: { id: string; name: string }[] } | null)?.stations ?? []
+  // Con una sola estación no hay nada que separar: se repite todo el envío
+  if (st.length <= 1) return new Set<string>()
   return new Set(st.filter((s) => /barra|bar\b/i.test(s.name)).map((s) => s.id))
 })
 const lastRound = computed(() => {
@@ -214,8 +216,14 @@ function requestBill() {
     toast.success(`Cuenta pedida: ${title.value}. Caja ya la ve.`)
   })
 }
-function closeTable() {
+// El cierre manual no se deshace: se pide confirmación
+const closeOpen = ref(false)
+function askClose() {
   moreOpen.value = false
+  closeOpen.value = true
+}
+function closeTable() {
+  closeOpen.value = false
   return guard(async () => {
     await closeReq()
     void mesera.loadTables()
@@ -368,7 +376,7 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
         </UiButton>
         <UiButton v-if="held.length" variant="secondary" size="lg" block icon="flame" :disabled="busy" @click="fire">Pedir lo que espera ({{ qtySum(held) }})</UiButton>
         <UiButton v-if="roundCount && !inKitchen.length" variant="secondary" size="lg" block icon="repeat" :disabled="busy" data-demo="another-round" @click="anotherRound">Otra ronda ({{ roundCount }})</UiButton>
-        <UiButton v-if="readyToClose" variant="secondary" size="lg" block icon="circle-check" :disabled="busy" data-demo="close-table" @click="closeTable">Cerrar mesa</UiButton>
+        <UiButton v-if="readyToClose" variant="secondary" size="lg" block icon="circle-check" :disabled="busy" data-demo="close-table" @click="askClose">Cerrar mesa</UiButton>
         <UiButton v-else-if="readyForBill && !cashierOff" variant="secondary" size="lg" block icon="receipt-text" :disabled="busy" data-demo="request-bill" @click="requestBill">Pedir la cuenta</UiButton>
         <div class="flex gap-2">
           <UiButton class="flex-1" size="lg" icon="notebook-pen" data-demo="take-order" @click="emit('take', {})">Tomar pedido</UiButton>
@@ -379,7 +387,7 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
 
     <UiSheet v-model:open="moreOpen" :title="title" description="Acciones de la cuenta">
       <div class="flex flex-col gap-2 pb-2">
-        <UiButton v-if="cashierOff" variant="secondary" size="lg" block icon="circle-check" :disabled="!readyToClose || busy" @click="closeTable">Cerrar mesa</UiButton>
+        <UiButton v-if="cashierOff" variant="secondary" size="lg" block icon="circle-check" :disabled="!readyToClose || busy" @click="askClose">Cerrar mesa</UiButton>
         <UiButton v-else variant="secondary" size="lg" block icon="receipt-text" :disabled="!!order?.billRequestedAt || busy" @click="requestBill">
           {{ order?.billRequestedAt ? 'Cuenta ya pedida' : 'Pedir la cuenta' }}
         </UiButton>
@@ -394,6 +402,12 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
 
     <MeseraMoveMergeSheet v-if="order && target.tableId" v-model:move="moveOpen" v-model:merge="mergeOpen" :table-id="target.tableId" :table-label="target.label" @done="onMoved" />
     <SharedCompSheet :item="compItem" :order-id="target.orderId" @update:item="compItem = $event" @done="onComped" />
+    <UiDialog v-model:open="closeOpen" :title="`¿Cerrar ${title}?`" description="La cuenta queda cerrada y la mesa se libera. No se puede deshacer.">
+      <template #footer="{ close }">
+        <UiButton variant="secondary" @click="close">Cancelar</UiButton>
+        <UiButton variant="danger" :loading="busy" loading-text="Cerrando…" data-demo="close-table-confirm" @click="closeTable">Cerrar mesa</UiButton>
+      </template>
+    </UiDialog>
     <MeseraVoidSheet :item="voidItem" :order-id="target.orderId" @update:item="voidItem = $event" @voided="onVoided" />
   </div>
 </template>
