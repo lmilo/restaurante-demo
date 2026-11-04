@@ -78,6 +78,13 @@
       "when": 1793757911196,
       "tag": "0010_reinicio_demo_simple",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793758011196,
+      "tag": "0011_resolver_tenant_por_dispositivo",
+      "breakpoints": true
     }
   ]
 }

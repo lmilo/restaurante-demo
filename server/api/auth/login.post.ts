@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { loginWithPin, resolveTenantId } from '../../domain/auth'
+import { loginWithPin } from '../../domain/auth'
 import { DomainError } from '../../domain/errors'
 import { pin } from '../../utils/schemas'
 
@@ -18,9 +18,8 @@ const schema = z.object({
  */
 export default defineEventHandler(async (event) => {
   const input = await body(event, schema)
-  const slug = authTenantSlug(event, input.tenant)
   try {
-    const tenantId = await resolveTenantId(slug)
+    const { tenantId } = await resolveAuthTenant(event, input.tenant)
     if (!tenantId) throw new DomainError(404, 'tenant_not_found', 'Restaurante no encontrado')
     const device = await requireDevice(event, tenantId)
     const sid = randomUUID()

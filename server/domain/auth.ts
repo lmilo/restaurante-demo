@@ -19,6 +19,13 @@ export async function resolveTenantId(slug: string, db: Db = useDb()): Promise<s
   return rows[0]?.id ?? null
 }
 
+/** Tenant al que pertenece un aparato vigente, por el sha256 de su token (función SECURITY DEFINER, previa al login) */
+export async function resolveDeviceTenant(tokenHash: string, db: Db = useDb()): Promise<{ tenantId: string; slug: string } | null> {
+  const rows = await db.execute<{ tenant_id: string; slug: string }>(sql`select * from app_resolve_device(${tokenHash})`)
+  const r = rows[0]
+  return r ? { tenantId: r.tenant_id, slug: r.slug } : null
+}
+
 export async function resolveQr(token: string, db: Db = useDb()) {
   const rows = await db.execute<{ tenant_id: string; table_id: string }>(sql`select * from app_resolve_qr(${token})`)
   const r = rows[0]

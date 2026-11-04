@@ -305,8 +305,13 @@ req simple POST /api/auth/device "{\"code\":\"$SC\",\"tenant\":\"demo-simple\"}"
 # El aparato recuerda su tenant: la lista del personal sale sin ?tenant=, y es la de demo-simple (no la de Comal Azul)
 SSTAFF=$(req simple GET /api/auth/staff)
 [[ $(echo "$SSTAFF" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 && $(echo "$SSTAFF" | jq '.users | length') == 2 ]] && ok "login del aparato usa su tenant (sin ?tenant=) y no lista a Comal Azul" || fail "lista de personal de demo-simple"
-# Un aparato de demo-simple no entra a Comal Azul aunque lo pida
-[[ $(curl -s -o /dev/null -w '%{http_code}' -b "$SMOKE_DIR/simple.jar" "$BASE/api/auth/staff?tenant=demo") == 403 ]] && ok "el aparato de demo-simple no lista a Comal Azul -> 403" || fail "aparato cruzado entre tenants"
+# El token del aparato manda: ?tenant=demo se ignora y sigue saliendo la lista de demo-simple (nunca la de Comal Azul)
+CROSS=$(curl -s -b "$SMOKE_DIR/simple.jar" "$BASE/api/auth/staff?tenant=demo")
+[[ $(echo "$CROSS" | jq '.users | length') == 2 && $(echo "$CROSS" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 ]] && ok "?tenant=demo con aparato de demo-simple se ignora: no lista a Comal Azul" || fail "aparato cruzado entre tenants"
+# Aparato autorizado antes de la cookie device_tenant: sin ella cae en SU tenant, no en el de por defecto
+grep -v 'device_tenant' "$SMOKE_DIR/simple.jar" > "$SMOKE_DIR/simple-sin-hint.jar"
+OLD=$(curl -s -b "$SMOKE_DIR/simple-sin-hint.jar" "$BASE/api/auth/staff")
+[[ $(echo "$OLD" | jq '.users | length') == 2 && $(echo "$OLD" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 ]] && ok "aparato sin cookie device_tenant lista a demo-simple" || fail "aparato viejo cayó en otro tenant"
 SADMIN=$(echo "$SSTAFF" | jq -r '.users[] | select(.role=="admin") | .id')
 req simple POST /api/auth/login "{\"pin\":\"1111\",\"userId\":\"$SADMIN\"}" > /dev/null && ok "login admin de demo-simple"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/public/menu/by-slug/demo-simple") == 200 ]] && ok "carta pública por slug -> 200" || fail "carta pública por slug"
