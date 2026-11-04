@@ -34,4 +34,4 @@ export default defineStaffHandler(['cajero', 'admin'], async (event, ctx) => {
   )
   if (replayed) setHeader(event, 'Idempotent-Replayed', 'true')
   return { ...result, replayed }
-})
+}, { module: 'cashier' })

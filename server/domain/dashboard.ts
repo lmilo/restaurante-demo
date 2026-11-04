@@ -107,36 +107,51 @@ export async function dashboardToday(ctx: TenantCtx, now = new Date()) {
     where o.status = 'open'`)
 
   const methodMap = new Map(byMethod.map((m) => [m.method as string, m]))
+  // Sin caja no hay ventas que reportar: las claves monetarias se omiten (no van en 0)
+  const money = settings.modules.cashier
   return {
     date: localDateKey(now, tz),
     timezone: tz,
     generatedAt: now.toISOString(),
-    sales: summary.sales,
     orders: summary.orders,
-    avgTicket: summary.avgTicket,
-    tipsTotal: byMethod.reduce((a, m) => a + num(m.tips), 0),
-    live: { openOrders: num(live?.open_orders), openAmount: num(live?.open_amount), occupiedTables: num(live?.occupied_tables) },
-    byHour: Array.from({ length: 24 }, (_, h) => {
-      const r = byHour.find((x) => num(x.hour) === h)
-      return { hour: h, sales: num(r?.sales), orders: num(r?.orders) }
-    }),
+    live: {
+      openOrders: num(live?.open_orders),
+      occupiedTables: num(live?.occupied_tables),
+      ...(money ? { openAmount: num(live?.open_amount) } : {})
+    },
     comps: {
       count: num(comps?.count),
-      value: num(comps?.value),
       orders: num(comps?.orders),
-      byReason: compsByReason.map((r) => ({ reason: r.reason as string, count: num(r.count), value: num(r.value) }))
+      byReason: compsByReason.map((r) => ({ reason: r.reason as string, count: num(r.count), ...(money ? { value: num(r.value) } : {}) })),
+      ...(money ? { value: num(comps?.value) } : {})
     },
-    byChannel: ['mesa', 'barra', 'llevar', 'qr'].map((c) => {
-      const r = byChannel.find((x) => x.channel === c)
-      return { channel: c, sales: num(r?.sales), orders: num(r?.orders) }
-    }),
-    byMethod: PAYMENT_METHODS.map((m) => ({
-      method: m,
-      amount: num(methodMap.get(m)?.amount),
-      tips: num(methodMap.get(m)?.tips),
-      count: num(methodMap.get(m)?.count)
+    topProducts: topProducts.map((p) => ({
+      productId: p.product_id as string,
+      name: p.name as string,
+      qty: num(p.qty),
+      ...(money ? { sales: num(p.sales) } : {})
     })),
-    topProducts: topProducts.map((p) => ({ productId: p.product_id as string, name: p.name as string, qty: num(p.qty), sales: num(p.sales) })),
+    ...(money
+      ? {
+          sales: summary.sales,
+          avgTicket: summary.avgTicket,
+          tipsTotal: byMethod.reduce((a, m) => a + num(m.tips), 0),
+          byHour: Array.from({ length: 24 }, (_, h) => {
+            const r = byHour.find((x) => num(x.hour) === h)
+            return { hour: h, sales: num(r?.sales), orders: num(r?.orders) }
+          }),
+          byChannel: ['mesa', 'barra', 'llevar', 'qr'].map((c) => {
+            const r = byChannel.find((x) => x.channel === c)
+            return { channel: c, sales: num(r?.sales), orders: num(r?.orders) }
+          }),
+          byMethod: PAYMENT_METHODS.map((m) => ({
+            method: m,
+            amount: num(methodMap.get(m)?.amount),
+            tips: num(methodMap.get(m)?.tips),
+            count: num(methodMap.get(m)?.count)
+          }))
+        }
+      : {}),
     kitchen: {
       thresholds: settings.kitchenThresholds,
       sentToPickupMinutes: {

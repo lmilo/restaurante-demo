@@ -20,6 +20,7 @@ const CHANNEL_LABEL: Record<string, string> = { mesa: 'En mesa', barra: 'Cuentas
 const compsSub = computed(() => {
   const c = today.value?.comps
   if (!c) return undefined
+  if (!hasMoney.value) return c.count ? `${c.count} ${c.count === 1 ? 'producto' : 'productos'} en ${c.orders} ${c.orders === 1 ? 'cuenta' : 'cuentas'}` : 'Ninguna todavía'
   if (!c.count) return 'Ninguna todavía · a precio de carta'
   const top = c.byReason[0]
   return `${c.count} ${c.count === 1 ? 'producto' : 'productos'} en ${c.orders} ${c.orders === 1 ? 'cuenta' : 'cuentas'} · a precio de carta${top ? ` · más: ${COMP_REASON_LABEL[top.reason as CompReason] ?? top.reason}` : ''}`
@@ -52,14 +53,16 @@ const ago = computed(() => {
 })
 const nowHour = computed(() => (today.value ? Number(new Date(now.value).toLocaleString('es-CO', { hour: 'numeric', hour12: false, timeZone: today.value.timezone })) : undefined))
 
+// Sin caja el servidor no manda claves monetarias: solo se pintan las tarjetas operativas
+const hasMoney = computed(() => !today.value || 'sales' in today.value)
 const hourRows = computed(() => {
-  if (!today.value || !hourly.value) return []
+  if (!today.value?.byHour || !hourly.value) return []
   return today.value.byHour
     .filter((h) => h.sales > 0 || (hourly.value!.byHour[h.hour]?.sales ?? 0) > 0)
     .map((h) => [`${String(h.hour).padStart(2, '0')}:00`, money(h.sales), money(hourly.value!.byHour[h.hour]?.sales ?? 0)])
 })
 const topItems = computed(() =>
-  (today.value?.topProducts ?? []).map((p) => ({ key: p.productId, label: p.name, value: p.qty, display: `${p.qty} uds.`, sub: money(p.sales) }))
+  (today.value?.topProducts ?? []).map((p) => ({ key: p.productId, label: p.name, value: p.qty, display: `${p.qty} uds.`, sub: p.sales === undefined ? '' : money(p.sales) }))
 )
 const methodItems = computed(() =>
   (today.value?.byMethod ?? [])
@@ -96,35 +99,35 @@ const noSalesYet = computed(() => !loading.value && today.value && today.value.o
       <UiBanner v-if="failed" tone="warning" icon="wifi-off" title="No pudimos actualizar las cifras." description="Mostramos las últimas que llegaron. Reintenta en unos segundos." @click="refresh" />
 
       <section aria-label="Cifras de hoy" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <DashboardKpi label="Ventas" icon="banknote" :loading="loading" :value="money(today?.sales)" :pct="compare?.deltaPct.salesVsAvgUntilNow" :against="`${rangeLabel} a esta hora`" />
+        <DashboardKpi v-if="hasMoney" label="Ventas" icon="banknote" :loading="loading" :value="money(today?.sales)" :pct="compare?.deltaPct.salesVsAvgUntilNow" :against="`${rangeLabel} a esta hora`" />
         <DashboardKpi label="Órdenes" icon="receipt" :loading="loading" :value="number(today?.orders ?? 0)" :sub="today ? `${today.live.openOrders} abiertas ahora · ${today.live.occupiedTables} mesas ocupadas` : undefined" />
-        <DashboardKpi label="Ticket promedio" icon="calculator" :loading="loading" :value="money(today?.avgTicket)" :pct="compare?.deltaPct.avgTicket" :against="rangeLabel" />
-        <DashboardKpi label="Propinas (total)" icon="hand-coins" :loading="loading" :value="money(today?.tipsTotal)" :sub="compare ? `Promedio diario de ${range} días: ${money(compare.average.tips)}` : undefined" />
-        <DashboardKpi label="Cortesías de hoy" icon="gift" :loading="loading" :value="money(today?.comps.value ?? 0)" :sub="compsSub" data-demo="kpi-comps" />
+        <DashboardKpi v-if="hasMoney" label="Ticket promedio" icon="calculator" :loading="loading" :value="money(today?.avgTicket)" :pct="compare?.deltaPct.avgTicket" :against="rangeLabel" />
+        <DashboardKpi v-if="hasMoney" label="Propinas (total)" icon="hand-coins" :loading="loading" :value="money(today?.tipsTotal)" :sub="compare ? `Promedio diario de ${range} días: ${money(compare.average.tips)}` : undefined" />
+        <DashboardKpi label="Cortesías de hoy" icon="gift" :loading="loading" :value="hasMoney ? money(today?.comps.value ?? 0) : number(today?.comps.count ?? 0)" :sub="compsSub" data-demo="kpi-comps" />
       </section>
 
-      <UiBanner v-if="noSalesYet" tone="info" icon="chart-no-axes-column" title="Hoy todavía no hay ventas." description="Las cifras aparecen cuando caja cierre la primera orden." compact />
+      <UiBanner v-if="noSalesYet" tone="info" icon="chart-no-axes-column" :title="hasMoney ? 'Hoy todavía no hay ventas.' : 'Hoy todavía no hay órdenes cerradas.'" :description="hasMoney ? 'Las cifras aparecen cuando caja cierre la primera orden.' : 'Las cifras aparecen cuando cierres la primera mesa.'" compact />
 
       <DashboardLive ref="liveRef" :today="today" />
 
       <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div class="flex flex-col gap-6 xl:col-span-8">
+        <div v-if="hasMoney" class="flex flex-col gap-6 xl:col-span-8">
           <DashboardChartCard title="Ventas por hora" :subtitle="`Hoy contra el ${rangeLabel}, por hora de cierre`" :head="['Hora', 'Hoy', `Promedio ${range} días`]" :rows="hourRows" :busy="refreshing">
             <UiSkeleton v-if="loading || !today || !hourly" class="block h-[300px] w-full" />
-            <DashboardHourlyChart v-else :today="today.byHour" :average="hourly.byHour" :days="range" :now-hour="nowHour" />
+            <DashboardHourlyChart v-else :today="today.byHour ?? []" :average="hourly.byHour" :days="range" :now-hour="nowHour" />
           </DashboardChartCard>
           <DashboardChartCard title="Por canal" subtitle="Ventas por origen del pedido" :head="['Canal', 'Ventas', 'Órdenes']" :rows="(today?.byChannel ?? []).map((c) => [CHANNEL_LABEL[c.channel] ?? c.channel, money(c.sales), c.orders])" :busy="refreshing">
             <UiSkeleton v-if="loading" :lines="2" />
             <DashboardBarList v-else :items="channelItems" empty-title="Sin ventas todavía." />
           </DashboardChartCard>
         </div>
-        <div class="xl:col-span-4">
-          <DashboardChartCard title="Más vendidos" subtitle="Por unidades, hoy" :head="['Producto', 'Uds.', 'Ventas']" :rows="topItems.map((i) => [i.label, i.value, i.sub!])" :busy="refreshing">
+        <div :class="hasMoney ? 'xl:col-span-4' : 'xl:col-span-6'">
+          <DashboardChartCard title="Más vendidos" subtitle="Por unidades, hoy" :head="hasMoney ? ['Producto', 'Uds.', 'Ventas'] : ['Producto', 'Uds.']" :rows="topItems.map((i) => (hasMoney ? [i.label, i.value, i.sub] : [i.label, i.value]))" :busy="refreshing">
             <UiSkeleton v-if="loading" :lines="6" />
             <DashboardBarList v-else stacked :items="topItems" empty-title="Sin ventas todavía." empty-text="Aquí verás lo que más sale." />
           </DashboardChartCard>
         </div>
-        <div class="xl:col-span-6">
+        <div v-if="hasMoney" class="xl:col-span-6">
           <DashboardChartCard title="Por medio de pago" subtitle="Monto cobrado hoy" :head="['Medio', 'Monto', 'Pagos', 'Propina']" :rows="(today?.byMethod ?? []).map((m) => [METHOD_LABEL[m.method] ?? m.method, money(m.amount), m.count, money(m.tips)])" :busy="refreshing">
             <UiSkeleton v-if="loading" :lines="4" />
             <DashboardBarList v-else :items="methodItems" empty-title="Sin cobros todavía." empty-text="Los pagos aparecen cuando caja cobra." />

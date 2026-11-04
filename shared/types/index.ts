@@ -22,6 +22,16 @@ export const COMP_REASON_LABEL: Record<CompReason, string> = {
   otro: 'Otro'
 }
 
+export interface TenantModules {
+  /** Caja, cobros, turnos, fiscal, propina, Bre-B, montos del dashboard y «pedir cuenta» */
+  cashier: boolean
+  /** El cliente pide desde el QR de su mesa */
+  qrOrdering: boolean
+  /** Carta pública /m/<slug> */
+  publicMenu: boolean
+}
+export type ModuleKey = keyof TenantModules
+
 export interface TenantSettings {
   brand: {
     name: string
@@ -29,6 +39,8 @@ export interface TenantSettings {
     colors: { primary: string; secondary: string; accent: string }
   }
   tipsEnabled: boolean
+  /** Módulos que el tenant enciende o apaga; apagar un módulo gatea, no borra código */
+  modules: TenantModules
   /** Minutos desde el envío: amarillo desde warnMin, rojo y recordatorio a la mesera desde lateMin */
   kitchenThresholds: { warnMin: number; lateMin: number }
   timezone: string

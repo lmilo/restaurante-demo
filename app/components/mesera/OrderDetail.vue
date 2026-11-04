@@ -16,6 +16,10 @@ const props = defineProps<{ target: Target; queued: OutboxCommand[] }>()
 const emit = defineEmits<{ back: []; take: [opts: { replace?: string }]; round: [lines: CartLine[]] }>()
 
 const mesera = useMeseraContext()
+const session = useSession()
+// Sin caja la mesera cierra la mesa a mano; mientras no llegan los ajustes se asume caja encendida
+const cashierOff = computed(() => session.settings.value?.modules.cashier === false)
+onMounted(() => { if (!session.me.value) void session.loadMe().catch(() => {}) })
 const { api, toast } = mesera
 const { toApiError } = useApi()
 const order = ref<OrderView | null>(null)
@@ -81,6 +85,7 @@ const overdue = computed(() => mesera.overdue.value.find((o) => o.orderId === pr
 const childTables = computed(() => mesera.floorTables.value.filter((t) => t.parentTableId === props.target.tableId))
 /** Todo salió de cocina: el siguiente paso natural es la cuenta, a la vista y sin confirmación */
 const readyForBill = computed(() => !!order.value && !order.value.billRequestedAt && !inKitchen.value.length && !held.value.length && picked.value.length > 0)
+const readyToClose = computed(() => cashierOff.value && !!order.value && !inKitchen.value.length && !held.value.length && picked.value.length > 0)
 const isFree = computed(() => !props.target.exists && !order.value && !props.queued.length && !loading.value)
 // ── Otra ronda: las bebidas (lo que va a la barra) del último envío, en borrador para confirmar
 const barStations = computed(() => {
@@ -154,6 +159,10 @@ async function billReq() {
   const r = await api(`/api/orders/${props.target.orderId}/request-bill`, { method: 'POST' })
   return r
 }
+async function closeReq() {
+  const r = await api(`/api/orders/${props.target.orderId}/close`, { method: 'POST' })
+  return r
+}
 async function unmergeReq() {
   const r = await api(`/api/tables/${props.target.tableId}/unmerge`, { method: 'POST' })
   return r
@@ -203,6 +212,15 @@ function requestBill() {
     order.value = r
     void mesera.loadTables()
     toast.success(`Cuenta pedida: ${title.value}. Caja ya la ve.`)
+  })
+}
+function closeTable() {
+  moreOpen.value = false
+  return guard(async () => {
+    await closeReq()
+    void mesera.loadTables()
+    toast.success(`Mesa cerrada: ${title.value}`)
+    emit('back')
   })
 }
 function unmerge() {
@@ -350,7 +368,8 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
         </UiButton>
         <UiButton v-if="held.length" variant="secondary" size="lg" block icon="flame" :disabled="busy" @click="fire">Pedir lo que espera ({{ qtySum(held) }})</UiButton>
         <UiButton v-if="roundCount && !inKitchen.length" variant="secondary" size="lg" block icon="repeat" :disabled="busy" data-demo="another-round" @click="anotherRound">Otra ronda ({{ roundCount }})</UiButton>
-        <UiButton v-if="readyForBill" variant="secondary" size="lg" block icon="receipt-text" :disabled="busy" data-demo="request-bill" @click="requestBill">Pedir la cuenta</UiButton>
+        <UiButton v-if="readyToClose" variant="secondary" size="lg" block icon="circle-check" :disabled="busy" data-demo="close-table" @click="closeTable">Cerrar mesa</UiButton>
+        <UiButton v-else-if="readyForBill && !cashierOff" variant="secondary" size="lg" block icon="receipt-text" :disabled="busy" data-demo="request-bill" @click="requestBill">Pedir la cuenta</UiButton>
         <div class="flex gap-2">
           <UiButton class="flex-1" size="lg" icon="notebook-pen" data-demo="take-order" @click="emit('take', {})">Tomar pedido</UiButton>
           <UiButton v-if="order" variant="secondary" size="lg" icon="ellipsis" aria-label="Más acciones" @click="moreOpen = true">Más</UiButton>
@@ -360,7 +379,8 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
 
     <UiSheet v-model:open="moreOpen" :title="title" description="Acciones de la cuenta">
       <div class="flex flex-col gap-2 pb-2">
-        <UiButton variant="secondary" size="lg" block icon="receipt-text" :disabled="!!order?.billRequestedAt || busy" @click="requestBill">
+        <UiButton v-if="cashierOff" variant="secondary" size="lg" block icon="circle-check" :disabled="!readyToClose || busy" @click="closeTable">Cerrar mesa</UiButton>
+        <UiButton v-else variant="secondary" size="lg" block icon="receipt-text" :disabled="!!order?.billRequestedAt || busy" @click="requestBill">
           {{ order?.billRequestedAt ? 'Cuenta ya pedida' : 'Pedir la cuenta' }}
         </UiButton>
         <template v-if="target.channel === 'mesa'">

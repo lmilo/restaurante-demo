@@ -15,4 +15,4 @@ export default defineStaffHandler(['cajero', 'admin'], async (event, ctx) => {
     : undefined
   const rows = await ctx.tx.select().from(fiscalDocuments).where(inSession).orderBy(desc(fiscalDocuments.issuedAt)).limit(q.limit)
   return rows.map((d) => ({ id: d.id, orderId: d.orderId, number: d.number, status: d.status, total: d.payload.total ?? null, issuedAt: d.issuedAt.toISOString() }))
-})
+}, { module: 'cashier' })

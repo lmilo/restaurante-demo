@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { eventsAfter } from '../domain/events'
-import { allowedChannel } from '../realtime/sse'
+import { loadSettings } from '../domain/menu'
+import { allowedChannel, moduleDeniedChannels } from '../realtime/sse'
 
 const schema = z.object({
   after: z.coerce.number().int().min(0).default(0),
@@ -18,6 +19,10 @@ export default defineStaffHandler(null, async (event, ctx, auth) => {
   const denied = wanted.filter((c) => !allowedChannel(auth.role, c))
   if (denied.length) {
     throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'Canal no permitido', data: { code: 'channel_forbidden', channels: denied } })
+  }
+  const off = moduleDeniedChannels(wanted, (await loadSettings(ctx)).modules)
+  if (off.length) {
+    throw createError({ statusCode: 404, statusMessage: 'not_found', message: 'Este módulo no está activo en el restaurante', data: { code: 'module_disabled', channels: off } })
   }
   const channels = wanted
   return eventsAfter(ctx, q.after, channels, q.limit)

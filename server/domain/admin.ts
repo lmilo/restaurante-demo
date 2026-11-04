@@ -491,6 +491,7 @@ export async function getSettings(ctx: TenantCtx) {
 export interface SettingsPatch {
   brand?: { name?: string; logoUrl?: string | null; colors?: Partial<TenantSettings['brand']['colors']> }
   tipsEnabled?: boolean
+  modules?: Partial<TenantSettings['modules']>
   kitchenThresholds?: Partial<TenantSettings['kitchenThresholds']>
   timezone?: string
   payments?: Partial<TenantSettings['payments']>
@@ -502,6 +503,7 @@ export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
   const next: TenantSettings = {
     brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
     tipsEnabled: patch.tipsEnabled ?? s.tipsEnabled,
+    modules: { ...s.modules, ...pick(patch.modules ?? {}) },
     kitchenThresholds: { ...s.kitchenThresholds, ...pick(patch.kitchenThresholds ?? {}) },
     timezone: patch.timezone ?? s.timezone,
     payments: { ...s.payments, ...pick(patch.payments ?? {}) }

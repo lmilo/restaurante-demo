@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { createCashier, provideCashier } from '~/composables/caja/useCashier'
 
-definePageMeta({ layout: false, roles: PAGE_ROLES.caja, title: 'Caja' })
+definePageMeta({ layout: false, roles: PAGE_ROLES.caja, module: 'cashier', title: 'Caja' })
 
 const session = useSession()
 const toast = useToast()

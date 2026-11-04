@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import type { TenantSettings } from '../../shared/types'
+import type { ModuleKey, TenantSettings } from '../../shared/types'
 import {
   categories,
   modifierGroups,
@@ -12,7 +12,7 @@ import {
 } from '../db/schema'
 import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
-import { badRequest, notFound } from './errors'
+import { DomainError, badRequest, notFound } from './errors'
 import { nextLocalMidnight } from './time'
 import { thumbUrl } from '../../shared/utils/image'
 
@@ -20,7 +20,21 @@ type ProductRow = typeof products.$inferSelect
 
 /** Ajustes con los valores por defecto de campos que se agregaron después (tenants viejos no los traen) */
 export function withSettingsDefaults(s: TenantSettings): TenantSettings {
-  return { ...s, payments: { ...{ brebKey: null, brebQrUrl: null }, ...s.payments } }
+  return {
+    ...s,
+    payments: { ...{ brebKey: null, brebQrUrl: null }, ...s.payments },
+    modules: { ...{ cashier: true, qrOrdering: false, publicMenu: false }, ...s.modules }
+  }
+}
+
+/** Propina efectiva: sin caja no hay cobro, así que se trata como apagada sin importar `tipsEnabled` */
+export const tipsActive = (s: TenantSettings) => s.modules.cashier && s.tipsEnabled
+
+/** 404 `module_disabled` si el tenant tiene apagado el módulo */
+export async function assertModule(ctx: TenantCtx, key: ModuleKey) {
+  if (!(await loadSettings(ctx)).modules[key]) {
+    throw new DomainError(404, 'module_disabled', 'Este módulo no está activo en el restaurante')
+  }
 }
 
 export async function loadTenant(ctx: TenantCtx) {
@@ -150,7 +164,7 @@ export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
   const s = tenant.settings
   return {
     tenant: opts.publicView
-      ? { name: s.brand.name, brand: s.brand, tipsEnabled: s.tipsEnabled }
+      ? { name: s.brand.name, brand: s.brand, tipsEnabled: tipsActive(s) }
       : { id: tenant.id, name: s.brand.name, brand: s.brand, tipsEnabled: s.tipsEnabled, timezone: s.timezone },
     ...(opts.publicView ? {} : { stations: stationRows.map((st) => ({ id: st.id, name: st.name })) }),
     categories: cats.map((c) => ({

@@ -19,6 +19,7 @@ export const DEMO_SETTINGS: TenantSettings = {
     colors: { primary: '#1E4A2A', secondary: '#1F6E8C', accent: '#F7CA50' }
   },
   tipsEnabled: true,
+  modules: { cashier: true, qrOrdering: false, publicMenu: false },
   // Barra y cocina comparten umbral: un cóctel a los 6 min ya se nota, unas empanaditas a los 12 llegan tarde
   kitchenThresholds: { warnMin: 6, lateMin: 12 },
   timezone: 'America/Bogota',

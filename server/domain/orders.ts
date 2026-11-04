@@ -15,7 +15,7 @@ import {
 import { nextCounter, uuidv7, type TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { DomainError, badRequest, conflict, notFound } from './errors'
-import { availability, loadModifierTree } from './menu'
+import { availability, loadModifierTree, loadSettings } from './menu'
 import { lineAmounts } from './money'
 
 export const BILLABLE: ItemStatus[] = ['sent', 'picked_up']
@@ -824,6 +824,40 @@ export async function requestBill(ctx: TenantCtx, orderId: string) {
     payload: { orderId, tableId: order.tableId }
   })
   return getOrderView(ctx, orderId)
+}
+
+/** Pone la orden en `closed` y libera las mesas unidas a su mesa. Lo comparten el cobro y el cierre a mano */
+export async function markOrderClosed(ctx: TenantCtx, order: OrderRow) {
+  await ctx.tx.update(orders).set({ status: 'closed', closedAt: new Date() }).where(eq(orders.id, order.id))
+  if (order.tableId) {
+    await ctx.tx.update(diningTables).set({ parentTableId: null }).where(eq(diningTables.parentTableId, order.tableId))
+  }
+}
+
+/**
+ * Cierre a mano de la mesera cuando el tenant no usa caja: no hay cobro ni documento fiscal.
+ * Exige que no queden borradores sin enviar y que la orden no tenga pagos.
+ */
+export async function closeOrderManually(ctx: TenantCtx, orderId: string) {
+  if ((await loadSettings(ctx)).modules.cashier) {
+    throw conflict('cashier_enabled', 'Con caja activa la cuenta se cierra cobrando en Caja')
+  }
+  const order = await lockOrder(ctx, orderId)
+  assertOpen(order)
+  const { items } = await loadOrderParts(ctx, orderId)
+  if (items.some((i) => i.status === 'draft')) {
+    throw conflict('order_has_drafts', 'La orden tiene ítems sin enviar: envíalos o anúlalos antes de cerrar')
+  }
+  const [pay] = await ctx.tx.select().from(payments).where(and(eq(payments.orderId, orderId), isNull(payments.voidedAt))).limit(1)
+  if (pay) throw conflict('order_has_payments', 'La orden tiene pagos; no se puede cerrar a mano')
+  await markOrderClosed(ctx, order)
+  ctx.emit({
+    type: 'order.closed',
+    orderId,
+    channels: [CH.waiter, CH.dashboard, 'kitchen'],
+    payload: { orderId, tableId: order.tableId, fiscalDocumentId: null }
+  })
+  return { closed: true }
 }
 
 /** Anula una orden completa (sin pagos) con motivo; los ítems vivos quedan anulados */

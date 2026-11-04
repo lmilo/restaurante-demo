@@ -1,9 +1,10 @@
 import type { H3Event } from 'h3'
 import { z, type ZodType } from 'zod'
-import type { Role } from '../../shared/types'
+import type { ModuleKey, Role } from '../../shared/types'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { DEMO_TENANT_ID } from '../db/seed'
 import { DomainError } from '../domain/errors'
+import { assertModule } from '../domain/menu'
 import { assertSessionCurrent, type SessionClaims } from '../domain/session'
 import './zodEs'
 
@@ -130,7 +131,11 @@ export async function requireAuth(event: H3Event, roles?: Role[]): Promise<Auth>
  * (RLS), comprueba que la sesión siga vigente y traduce errores.
  * `roles: null` = cualquier usuario autenticado.
  */
-export function defineStaffHandler<T>(roles: Role[] | null, fn: (event: H3Event, ctx: TenantCtx, auth: Auth) => Promise<T>) {
+export function defineStaffHandler<T>(
+  roles: Role[] | null,
+  fn: (event: H3Event, ctx: TenantCtx, auth: Auth) => Promise<T>,
+  opts: { module?: ModuleKey } = {}
+) {
   return defineEventHandler(async (event) => {
     const session = await readAuth(event, roles ?? undefined)
     const auth: Auth = { userId: session.userId, tenantId: session.tenantId, role: session.role, name: session.name, deviceId: session.deviceId }
@@ -139,6 +144,7 @@ export function defineStaffHandler<T>(roles: Role[] | null, fn: (event: H3Event,
         auth.tenantId,
         async (ctx) => {
           await assertSessionCurrent(ctx.tx, session)
+          if (opts.module) await assertModule(ctx, opts.module)
           return fn(event, ctx, auth)
         },
         { actorId: auth.userId }

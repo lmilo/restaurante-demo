@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { allowedChannel, resumeFrom, STREAM_LIMITS, streamEvents } from '../realtime/sse'
+import { withTenant } from '../db/tenant'
+import { loadSettings } from '../domain/menu'
+import { allowedChannel, moduleDeniedChannels, resumeFrom, STREAM_LIMITS, streamEvents } from '../realtime/sse'
 
 const schema = z.object({
   channels: z.string().min(1).max(500),
@@ -16,6 +18,10 @@ export default defineEventHandler(async (event) => {
   const denied = channels.filter((c) => !allowedChannel(auth.role, c))
   if (denied.length) {
     throw createError({ statusCode: 403, statusMessage: 'forbidden', message: 'Canal no permitido', data: { code: 'channel_forbidden', channels: denied } })
+  }
+  const off = moduleDeniedChannels(channels, (await withTenant(auth.tenantId, (ctx) => loadSettings(ctx))).modules)
+  if (off.length) {
+    throw createError({ statusCode: 404, statusMessage: 'not_found', message: 'Este módulo no está activo en el restaurante', data: { code: 'module_disabled', channels: off } })
   }
   try {
     return await streamEvents(event, auth.tenantId, channels, resumeFrom(event, q.after), {

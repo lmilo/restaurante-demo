@@ -6,9 +6,9 @@ import { uuidv7, type TenantCtx } from '../db/tenant'
 import { assertFiscalReady, fiscalView, issueForOrder } from '../fiscal'
 import { CH } from './channels'
 import { badRequest, conflict, notFound } from './errors'
-import { loadSettings } from './menu'
+import { loadSettings, tipsActive } from './menu'
 import { suggestedTip, TIP_SUGGESTED_BPS } from './money'
-import { assertOpen, BILLABLE, computeTotals, defaultLocationId, getOrderView, loadOrderParts, lockOrder } from './orders'
+import { assertOpen, BILLABLE, markOrderClosed, computeTotals, defaultLocationId, getOrderView, loadOrderParts, lockOrder } from './orders'
 
 // ---------------------------------------------------------------- turno de caja
 
@@ -160,7 +160,7 @@ export async function getBill(ctx: TenantCtx, orderId: string) {
     order,
     taxes: [...taxes.values()],
     seats: [...seats.values()].sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)),
-    tips: settings.tipsEnabled
+    tips: tipsActive(settings)
       ? {
           enabled: true,
           suggestedRateBps: TIP_SUGGESTED_BPS,
@@ -253,7 +253,7 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
 
   // Propina: voluntaria, solo si el tenant la activa, y en total no más del 10 % sugerido (Ley 1935 art. 3)
   const tipSum = input.tenders.reduce((a, t) => a + (t.tip ?? 0), 0)
-  if (tipSum > 0 && !settings.tipsEnabled) throw badRequest('tips_disabled', 'Este restaurante no tiene propina activa')
+  if (tipSum > 0 && !tipsActive(settings)) throw badRequest('tips_disabled', 'Este restaurante no tiene propina activa')
   if (input.tenders.some((t) => t.tip !== undefined && (!Number.isInteger(t.tip) || t.tip < 0))) throw badRequest('invalid_tip', 'Propina inválida')
   const tipCap = suggestedTip(totals.subtotal)
   if (totals.tips + tipSum > tipCap) throw badRequest('tip_over_cap', 'La propina no puede superar el 10 % del consumo', { max: tipCap - totals.tips })
@@ -359,10 +359,7 @@ export async function closeZeroBalance(ctx: TenantCtx, orderId: string) {
 }
 
 async function closePaidOrder(ctx: TenantCtx, order: typeof orders.$inferSelect) {
-  await ctx.tx.update(orders).set({ status: 'closed', closedAt: new Date() }).where(eq(orders.id, order.id))
-  if (order.tableId) {
-    await ctx.tx.update(diningTables).set({ parentTableId: null }).where(eq(diningTables.parentTableId, order.tableId))
-  }
+  await markOrderClosed(ctx, order)
   // Lo enviado y no recogido se deja como está: el tiempo "enviado → recogido" no se falsea.
   // La orden cerrada sale de la pantalla de cocina igual (solo muestra órdenes abiertas).
   const doc = fiscalView(await issueForOrder(ctx, order.id))

@@ -131,3 +131,8 @@ export function allowedChannel(role: string, channel: string) {
   if (channel === 'waiter') return role !== 'cocina'
   return channel === 'menu' || channel === 'kitchen' || /^kitchen:[0-9a-f-]{36}$/.test(channel)
 }
+
+/** El canal `cashier` solo existe con el módulo de caja encendido */
+export function moduleDeniedChannels(channels: string[], modules: { cashier: boolean }) {
+  return modules.cashier ? [] : channels.filter((c) => c === 'cashier')
+}

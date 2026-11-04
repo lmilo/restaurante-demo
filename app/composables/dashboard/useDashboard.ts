@@ -39,10 +39,17 @@ export function useDashboard() {
   async function refresh() {
     refreshing.value = true
     try {
-      const [t, c, h] = await Promise.all([fetchToday(), fetchCompare(range.value), fetchHourly(range.value)])
+      const t = await fetchToday()
       today.value = t
-      compare.value = c
-      hourly.value = h as HourlyAverage
+      // Sin caja no hay ventas que comparar: ni se piden (el servidor responde 404 module_disabled)
+      if ('sales' in t) {
+        const [c, h] = await Promise.all([fetchCompare(range.value), fetchHourly(range.value)])
+        compare.value = c
+        hourly.value = h as HourlyAverage
+      } else {
+        compare.value = null
+        hourly.value = null
+      }
       updatedAt.value = Date.now()
       failed.value = false
     } catch {

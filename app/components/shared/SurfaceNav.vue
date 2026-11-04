@@ -6,9 +6,10 @@
  */
 const session = useSession()
 const route = useRoute()
-const items = computed(() => surfacesFor(session.role.value))
+const items = computed(() => surfacesFor(session.role.value, session.settings.value?.modules))
 const open = ref(false)
 const current = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
+onMounted(() => { if (session.loggedIn.value && !session.me.value) void session.loadMe().catch(() => {}) })
 watch(() => route.path, () => (open.value = false))
 </script>
 
