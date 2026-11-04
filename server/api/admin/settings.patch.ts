@@ -13,6 +13,7 @@ const schema = z.object({
     .optional(),
   tipsEnabled: z.boolean().optional(),
   modules: z.object({ cashier: z.boolean(), qrOrdering: z.boolean(), publicMenu: z.boolean() }).partial().optional(),
+  qrOrderingOnlyOpenTable: z.boolean().optional(),
   kitchenThresholds: z.object({ warnMin: z.number().int().min(1).max(120), lateMin: z.number().int().min(2).max(240) }).partial().optional(),
   // Una zona inválida rompería agotados, dashboard y la emisión fiscal (y con ella el cobro)
   timezone: z.string().min(3).max(60).refine(isValidTimeZone, 'Zona horaria IANA inválida (ej. America/Bogota)').optional(),

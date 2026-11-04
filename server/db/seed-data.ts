@@ -20,6 +20,7 @@ export const DEMO_SETTINGS: TenantSettings = {
   },
   tipsEnabled: true,
   modules: { cashier: true, qrOrdering: false, publicMenu: false },
+  qrOrderingOnlyOpenTable: false,
   // Barra y cocina comparten umbral: un cóctel a los 6 min ya se nota, unas empanaditas a los 12 llegan tarde
   kitchenThresholds: { warnMin: 6, lateMin: 12 },
   timezone: 'America/Bogota',

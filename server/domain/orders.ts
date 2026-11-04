@@ -208,8 +208,10 @@ export async function createOrder(
     const [existing] = await ctx.tx.select().from(orders).where(eq(orders.id, input.id))
     if (existing) return getOrderView(ctx, existing.id)
   }
-  if (input.channel === 'mesa' && !input.tableId) throw badRequest('table_required', 'Una orden de mesa necesita tableId')
-  if (input.channel !== 'mesa' && input.tableId) throw badRequest('table_not_allowed', 'Solo las órdenes de mesa llevan tableId')
+  // El canal `qr` es una orden de mesa abierta por el cliente: lleva mesa igual que `mesa`
+  const atTable = input.channel === 'mesa' || input.channel === 'qr'
+  if (atTable && !input.tableId) throw badRequest('table_required', 'Una orden de mesa necesita tableId')
+  if (!atTable && input.tableId) throw badRequest('table_not_allowed', 'Solo las órdenes de mesa llevan tableId')
   const tabName = input.tabName?.trim() || null
   if (input.channel === 'barra' && !tabName) throw badRequest('tab_name_required', 'Una cuenta en barra necesita el nombre del cliente')
   if (input.channel !== 'barra' && tabName) throw badRequest('tab_name_not_allowed', 'Solo las cuentas en barra llevan nombre')

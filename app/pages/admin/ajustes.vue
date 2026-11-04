@@ -10,12 +10,12 @@ const toast = useToast()
 const { toApiError } = useApi()
 const { errors, general, clear, fromServer } = useFormErrors()
 const saving = ref(false)
-const form = reactive({ cashier: true, qrOrdering: false, publicMenu: false, tipsEnabled: true, warnMin: 8, lateMin: 15, brebKey: '', brebQrUrl: '' })
+const form = reactive({ cashier: true, qrOrdering: false, qrOnlyOpen: false, publicMenu: false, tipsEnabled: true, warnMin: 8, lateMin: 15, brebKey: '', brebQrUrl: '' })
 
 watch(() => settings.data.value, (d) => {
   if (!d) return
   Object.assign(form, {
-    cashier: d.settings.modules.cashier, qrOrdering: d.settings.modules.qrOrdering, publicMenu: d.settings.modules.publicMenu,
+    cashier: d.settings.modules.cashier, qrOrdering: d.settings.modules.qrOrdering, qrOnlyOpen: d.settings.qrOrderingOnlyOpenTable, publicMenu: d.settings.modules.publicMenu,
     tipsEnabled: d.settings.tipsEnabled, warnMin: d.settings.kitchenThresholds.warnMin, lateMin: d.settings.kitchenThresholds.lateMin,
     brebKey: d.settings.payments.brebKey ?? '', brebQrUrl: d.settings.payments.brebQrUrl ?? ''
   })
@@ -23,7 +23,7 @@ watch(() => settings.data.value, (d) => {
 
 const dirty = computed(() => {
   const s = settings.data.value?.settings
-  return !!s && (s.modules.cashier !== form.cashier || s.modules.qrOrdering !== form.qrOrdering || s.modules.publicMenu !== form.publicMenu
+  return !!s && (s.modules.cashier !== form.cashier || s.modules.qrOrdering !== form.qrOrdering || s.qrOrderingOnlyOpenTable !== form.qrOnlyOpen || s.modules.publicMenu !== form.publicMenu
     || s.tipsEnabled !== form.tipsEnabled || s.kitchenThresholds.warnMin !== form.warnMin || s.kitchenThresholds.lateMin !== form.lateMin
     || (s.payments.brebKey ?? '') !== form.brebKey.trim() || (s.payments.brebQrUrl ?? '') !== form.brebQrUrl.trim())
 })
@@ -42,6 +42,7 @@ async function save() {
   try {
     await settings.patch({
       modules: { cashier: form.cashier, qrOrdering: form.qrOrdering, publicMenu: form.publicMenu },
+      qrOrderingOnlyOpenTable: form.qrOnlyOpen,
       tipsEnabled: form.tipsEnabled,
       kitchenThresholds: { warnMin: form.warnMin, lateMin: form.lateMin },
       payments: { brebKey: form.brebKey.trim() || null, brebQrUrl: form.brebQrUrl.trim() || null }
@@ -69,7 +70,9 @@ async function save() {
           <UiSwitch v-model="form.cashier" label="Caja y cobros" />
           <p class="text-sm text-ink-muted">Cobros, turnos de caja, documento POS, propina y montos del panel. Apagado, la mesera cierra la mesa a mano.</p>
           <UiSwitch v-model="form.qrOrdering" label="Pedido desde el QR" />
-          <p class="text-sm text-ink-muted">El cliente pide desde el QR de su mesa.</p>
+          <p class="text-sm text-ink-muted">El cliente pide desde el QR de su mesa y el pedido sale directo a barra o cocina, sin pasar por la mesera.</p>
+          <UiSwitch v-if="form.qrOrdering" v-model="form.qrOnlyOpen" label="Solo aceptar pedidos si la mesera ya abrió la mesa" />
+          <p v-if="form.qrOrdering" class="text-sm text-ink-muted">Recomendado: corta los pedidos de quien no está sentado. Al cliente que ya está en la mesa no le añade ningún paso.</p>
           <UiSwitch v-model="form.publicMenu" label="Carta pública" />
           <p class="text-sm text-ink-muted">Una carta de solo lectura que se abre sin mesa.</p>
         </section>

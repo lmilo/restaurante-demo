@@ -62,11 +62,15 @@ const view = computed(() => {
       'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',
       view.bg, view.border
     ]"
-    :aria-label="`Mesa ${table.label}: ${view.text}${view.sub ? ', ' + view.sub : ''}${queued ? ', pedido por enviar' : ''}`"
+    :aria-label="`Mesa ${table.label}: ${view.text}${view.sub ? ', ' + view.sub : ''}${table.order?.channel === 'qr' ? ', pedido desde el QR' : ''}${queued ? ', pedido por enviar' : ''}`"
     @click="$emit('select')"
   >
     <span class="flex w-full items-start justify-between">
       <span class="text-[28px] font-extrabold leading-none tabular">{{ table.label }}</span>
+      <span v-if="table.order?.channel === 'qr'" class="inline-flex items-center gap-1 rounded-pill bg-info-bg px-2 py-1 text-xs font-extrabold text-info-fg" title="La abrió el cliente desde el QR">
+        <Icon name="lucide:qr-code" class="size-3.5" aria-hidden="true" />
+        QR
+      </span>
       <span v-if="queued" class="inline-flex items-center gap-1 rounded-pill bg-warning px-2 py-1 text-xs font-extrabold text-on-warning" title="Pedido por enviar">
         <Icon name="lucide:clock" class="size-3.5" aria-hidden="true" />
         Por enviar

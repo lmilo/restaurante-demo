@@ -23,7 +23,8 @@ export function withSettingsDefaults(s: TenantSettings): TenantSettings {
   return {
     ...s,
     payments: { ...{ brebKey: null, brebQrUrl: null }, ...s.payments },
-    modules: { ...{ cashier: true, qrOrdering: false, publicMenu: false }, ...s.modules }
+    modules: { ...{ cashier: true, qrOrdering: false, publicMenu: false }, ...s.modules },
+    qrOrderingOnlyOpenTable: s.qrOrderingOnlyOpenTable ?? false
   }
 }
 

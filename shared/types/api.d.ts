@@ -40,6 +40,7 @@ export type MenuModifier = Item<MenuModifierGroup['modifiers']>
 export type PublicMenuResponse = ApiResponse<'/api/public/menu/:qrToken'>
 export type PublicSlugMenuResponse = ApiResponse<'/api/public/menu/by-slug/:slug'>
 export type PublicMenuProduct = Item<Item<PublicMenuResponse['categories']>['products']>
+export type QrOrderResponse = ApiResponse<'/api/public/orders/:qrToken', 'post'>
 export type AvailabilityResult = ApiResponse<'/api/products/:id/sold-out', 'post'>
 
 // ── Mesas y órdenes ──────────────────────────────────────────────────

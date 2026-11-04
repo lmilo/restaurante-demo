@@ -21,6 +21,7 @@ import { CH, ALL_STAFF_CHANNELS } from './channels'
 import { badRequest, conflict, notFound } from './errors'
 import { availability, loadModifierTree, loadTenant } from './menu'
 import { defaultLocationId } from './orders'
+import { qrActorId } from './qrOrders'
 
 /** Cambios de carta: la mesera y el QR refrescan el menú */
 function emitMenuUpdated(ctx: TenantCtx, entity: string, id: string) {
@@ -471,7 +472,8 @@ export function userView(u: typeof users.$inferSelect) {
 }
 
 export async function listUsers(ctx: TenantCtx) {
-  return (await ctx.tx.select().from(users).orderBy(asc(users.name))).map(userView)
+  // El usuario sistema del pedido por QR no es una persona: no se lista ni se edita
+  return (await ctx.tx.select().from(users).where(ne(users.id, qrActorId(ctx.tenantId))).orderBy(asc(users.name))).map(userView)
 }
 
 export async function createUser(ctx: TenantCtx, input: { name: string; role: Role; pin: string }) {
@@ -537,6 +539,7 @@ export interface SettingsPatch {
   brand?: { name?: string; logoUrl?: string | null; colors?: Partial<TenantSettings['brand']['colors']> }
   tipsEnabled?: boolean
   modules?: Partial<TenantSettings['modules']>
+  qrOrderingOnlyOpenTable?: boolean
   kitchenThresholds?: Partial<TenantSettings['kitchenThresholds']>
   timezone?: string
   payments?: Partial<TenantSettings['payments']>
@@ -549,6 +552,7 @@ export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
     brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
     tipsEnabled: patch.tipsEnabled ?? s.tipsEnabled,
     modules: { ...s.modules, ...pick(patch.modules ?? {}) },
+    qrOrderingOnlyOpenTable: patch.qrOrderingOnlyOpenTable ?? s.qrOrderingOnlyOpenTable,
     kitchenThresholds: { ...s.kitchenThresholds, ...pick(patch.kitchenThresholds ?? {}) },
     timezone: patch.timezone ?? s.timezone,
     payments: { ...s.payments, ...pick(patch.payments ?? {}) }

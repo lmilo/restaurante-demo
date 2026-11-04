@@ -125,6 +125,16 @@ export function useMesera(onReadyExtra?: () => void) {
     }
     if (e.type === 'menu.updated') return later('menu', loadMenu, 500)
     if (e.type === 'demo.reset') return
+    if (e.type === 'order.qr_ordered') {
+      // El cliente pidió solo: la mesera se entera aunque no mire el mapa (el pedido ya salió a la estación)
+      const p = e.payload as { tableLabel?: string; opened?: boolean }
+      toast.info(`Mesa ${p.tableLabel ?? ''} pidió desde el QR`.replace('  ', ' '), {
+        description: p.opened ? 'Abrió la mesa y el pedido ya salió a barra o cocina.' : 'Ya salió a barra o cocina.'
+      })
+      try {
+        navigator.vibrate?.(200)
+      } catch {}
+    }
     if (/^(order|table|item|tables|payment)\./.test(e.type)) {
       lastOrderEvent.value = { orderId: e.orderId, type: e.type, n: lastOrderEvent.value.n + 1 }
       later('tables', loadTables)

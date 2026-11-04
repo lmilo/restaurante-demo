@@ -41,6 +41,8 @@ export interface TenantSettings {
   tipsEnabled: boolean
   /** Módulos que el tenant enciende o apaga; apagar un módulo gatea, no borra código */
   modules: TenantModules
+  /** Con el pedido por QR activo: solo se acepta si la mesera ya abrió la mesa */
+  qrOrderingOnlyOpenTable: boolean
   /** Minutos desde el envío: amarillo desde warnMin, rojo y recordatorio a la mesera desde lateMin */
   kitchenThresholds: { warnMin: number; lateMin: number }
   timezone: string

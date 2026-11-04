@@ -57,7 +57,7 @@ export async function listTables(ctx: TenantCtx) {
     .select({ order: orders, waiterName: users.name })
     .from(orders)
     .leftJoin(users, and(eq(users.id, orders.openedBy), eq(users.tenantId, orders.tenantId)))
-    .where(and(eq(orders.status, 'open'), inArray(orders.channel, ['mesa', 'barra'])))
+    .where(and(eq(orders.status, 'open'), inArray(orders.channel, ['mesa', 'qr', 'barra'])))
     .orderBy(asc(orders.openedAt))
   const orderIds = open.map((o) => o.order.id)
   const items = orderIds.length ? await ctx.tx.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)) : []
@@ -71,6 +71,7 @@ export async function listTables(ctx: TenantCtx) {
     return {
       id: o.id,
       number: o.number,
+      channel: o.channel,
       guests: o.guests,
       openedAt: o.openedAt.toISOString(),
       openedBy: { id: o.openedBy, name: waiterName },
@@ -92,7 +93,7 @@ export async function listTables(ctx: TenantCtx) {
     }
   }
 
-  const byTable = new Map(open.filter((o) => o.order.channel === 'mesa').map((o) => [o.order.tableId!, o]))
+  const byTable = new Map(open.filter((o) => o.order.channel === 'mesa' || o.order.channel === 'qr').map((o) => [o.order.tableId!, o]))
   const view = (t: typeof diningTables.$inferSelect) => {
     // Una mesa unida muestra el estado y la orden de la principal
     const ownerId = t.parentTableId ?? t.id

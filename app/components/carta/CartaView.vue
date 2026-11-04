@@ -1,15 +1,40 @@
 <script setup lang="ts">
 /**
  * Carta del cliente, compartida por la del QR de mesa (`mode="table"`) y la pública sin mesa
- * (`mode="public"`, solo lectura: sin etiqueta de mesa). Pública: sin registro, sin cookies propias,
- * sin datos personales. Disponibilidad en vivo; los agotados se ven marcados, no se ocultan.
+ * (`mode="public"`, solo lectura: sin etiqueta de mesa ni carrito). Pública: sin registro, sin cookies
+ * propias, sin datos personales. Disponibilidad en vivo; los agotados se ven marcados, no se ocultan.
+ * En `table`, si el restaurante activó el pedido por QR (`menu.ordering`), aparece el carrito.
  */
 import type { PublicMenuResponse } from '~~/shared/types/api'
 import type { CartaMenu } from '~/composables/carta/useCartaMenu'
+import { QR_CART_MAX_UNITS, useQrCart, type NewQrCartLine } from '~/composables/carta/useQrCart'
 
 type Product = PublicMenuResponse['categories'][number]['products'][number]
 
-const props = defineProps<{ menu: CartaMenu; mode: 'table' | 'public'; streamStatus: string }>()
+const props = defineProps<{ menu: CartaMenu; mode: 'table' | 'public'; streamStatus: string; token?: string }>()
+
+// Pedido por QR: solo en la carta de mesa y solo si el restaurante lo activó
+const ordering = computed(() => props.mode === 'table' && !!props.token && 'ordering' in props.menu && props.menu.ordering === true)
+const tableLabel = computed(() => ('table' in props.menu ? props.menu.table.label : ''))
+const cart = useQrCart(props.token ?? '')
+const toast = useToast()
+const cartOpen = ref(false)
+// Productos del carrito que ya no se pueden pedir: se avisan en la hoja y bloquean el envío
+const unavailable = computed(() => {
+  const ok = new Map(props.menu.categories.flatMap((c) => c.products.map((p) => [p.id, p.available] as const)))
+  return new Set(cart.lines.value.filter((l) => ok.get(l.productId) !== true).map((l) => l.productId))
+})
+function addToCart(line: NewQrCartLine) {
+  if (cart.add(line)) toast.success(`${line.name} agregado al pedido.`)
+  else toast.warning('No cabe más en este pedido.', { description: `Máximo ${QR_CART_MAX_UNITS} unidades por envío. Envía este y pide el resto después.` })
+}
+function sendCart() {
+  void cart.submit()
+}
+// Al cerrar la confirmación se limpia; si hubo error o carrito pendiente, el siguiente toque lo retoma
+function doneCart() {
+  cart.result.value = null
+}
 
 const categories = computed(() => (props.menu.categories ?? []).filter((c) => c.products.length))
 
@@ -71,6 +96,7 @@ const selectedLive = computed(() => {
     </header>
     <!-- Kaushan solo aquí y en el logo (TOKENS.md §Tipografía) -->
     <p class="pb-3 font-script text-[34px] leading-none text-brand">¡Más que un bar!</p>
+  <p v-if="ordering" class="pb-2 text-sm text-ink-muted">Toca un plato para agregarlo a tu pedido. Se envía directo a la barra o la cocina.</p>
 
     <CartaCategoryChips v-if="categories.length > 1" :categories="categories" :active="active" @select="goTo" />
 
@@ -93,6 +119,33 @@ const selectedLive = computed(() => {
       </p>
     </footer>
 
-    <CartaProductSheet v-model:open="sheetOpen" :product="selectedLive" :mode="mode" />
+    <CartaProductSheet
+      v-model:open="sheetOpen"
+      :product="selectedLive"
+      :mode="mode"
+      :ordering="ordering"
+      :units-left="QR_CART_MAX_UNITS - cart.units.value"
+      @add="addToCart"
+    />
+
+    <template v-if="ordering">
+      <div v-if="cart.lines.value.length && !cartOpen" class="h-24" aria-hidden="true" />
+      <CartaCartBar v-if="cart.lines.value.length && !cartOpen" :units="cart.units.value" :total="cart.total.value" @open="cartOpen = true" />
+      <CartaCartSheet
+        v-model:open="cartOpen"
+        :lines="cart.lines.value"
+        :units="cart.units.value"
+        :total="cart.total.value"
+        :sending="cart.sending.value"
+        :error="cart.error.value"
+        :result="cart.result.value"
+        :table-label="tableLabel"
+        :unavailable="unavailable"
+        @qty="cart.setQty"
+        @remove="cart.remove"
+        @send="sendCart"
+        @done="doneCart"
+      />
+    </template>
   </div>
 </template>

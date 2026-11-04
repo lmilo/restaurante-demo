@@ -27,7 +27,7 @@ useHead(() => ({ title: brand.name.value || 'Carta', meta: [{ name: 'robots', co
       description="Puede que el código haya cambiado. Pídele ayuda a tu mesera."
       class="pt-16"
     />
-    <CartaView v-else-if="menu" :menu="menu" mode="table" :stream-status="stream.status.value" />
+    <CartaView v-else-if="menu" :menu="menu" mode="table" :token="String(route.params.qrToken)" :stream-status="stream.status.value" />
     <div v-else class="flex flex-col gap-4 pt-6" aria-busy="true">
       <UiSkeleton class="h-9 w-40" />
       <UiSkeleton v-for="n in 4" :key="n" class="h-[104px]" />

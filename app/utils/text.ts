@@ -36,7 +36,8 @@ export function initialsOf(name: string, max = 2): string {
  * `label` es el número de mesa o el nombre de la cuenta en barra.
  */
 export function accountLabel(channel: string, label?: string | null, number?: number | null): string {
-  if (channel === 'mesa') return `Mesa ${label ?? ''}`.trim()
+  // `qr` es una mesa que abrió el cliente desde el QR
+  if (channel === 'mesa' || channel === 'qr') return `Mesa ${label ?? ''}`.trim()
   if (channel === 'barra') return label ? `Barra · ${label}` : 'Barra'
   return number ? `Para llevar #L-${number}` : 'Para llevar'
 }

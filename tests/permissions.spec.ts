@@ -18,7 +18,8 @@ function files(dir: string): string[] {
 }
 
 // device.post: canje del código de un solo uso (frenado por IP), antes de que exista sesión
-const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts']
+// public/orders: pedido del cliente desde el QR; sin sesión, pero con token de mesa, Origin propio y límite (ver el test de abajo)
+const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts', 'public/orders/[qrToken].post.ts']
 
 describe('permisos por rol', () => {
   const handlers = files(API).filter((f) => f.endsWith('.ts'))
@@ -47,6 +48,15 @@ describe('permisos por rol', () => {
       expect(roles, rel).not.toBe('null')
       expect(roles, rel).not.toContain('cocina')
     }
+  })
+
+  it('el pedido público por QR exige Origin del mismo host, límite de tasa e idempotencia', () => {
+    const handler = readFileSync(join(API, 'public/orders/[qrToken].post.ts'), 'utf8')
+    expect(handler).toMatch(/originStatus\(event\) !== 'same'/)
+    expect(handler).toMatch(/submitQrOrder/)
+    const domain = readFileSync(join(API, '..', 'domain', 'qrOrders.ts'), 'utf8')
+    expect(domain).toMatch(/qrOrderLimiter\.hit/)
+    expect(domain).toMatch(/withIdempotency/)
   })
 
   it('S6: /api/health solo publica sseSubscribers con sesión', () => {

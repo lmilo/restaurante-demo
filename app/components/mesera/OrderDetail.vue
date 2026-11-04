@@ -259,6 +259,7 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
     <div class="flex items-center gap-2">
       <UiIconButton icon="arrow-left" label="Volver al mapa" @click="emit('back')" />
       <h2 class="min-w-0 flex-1 truncate text-2xl font-extrabold">{{ title }}</h2>
+      <UiStatusBadge v-if="order?.channel === 'qr'" status="info" icon="qr-code" label="Pidió desde QR" />
       <UiStatusBadge v-if="order?.billRequestedAt" status="warning" icon="receipt-text" label="Cuenta pedida" />
     </div>
 

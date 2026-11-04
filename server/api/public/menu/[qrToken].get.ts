@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { diningTables } from '../../../db/schema'
 import { withTenant } from '../../../db/tenant'
 import { resolveQr } from '../../../domain/auth'
-import { getMenu, publicLegal } from '../../../domain/menu'
+import { getMenu, loadSettings, publicLegal } from '../../../domain/menu'
 
 /** Carta pública del QR: solo lectura, sin datos personales ni precios de costo */
 export default defineEventHandler(async (event) => {
@@ -12,8 +12,11 @@ export default defineEventHandler(async (event) => {
   return withTenant(qr.tenantId, async (ctx) => {
     const [table] = await ctx.tx.select().from(diningTables).where(eq(diningTables.id, qr.tableId))
     const menu = await getMenu(ctx, { publicView: true })
+    // Solo se expone si el cliente puede pedir (no el resto de los ajustes ni el modo «solo mesa abierta»)
+    const ordering = (await loadSettings(ctx)).modules.qrOrdering
     return {
       table: { label: table!.label },
+      ordering,
       ...menu,
       legal: publicLegal(menu.tenant.tipsEnabled, !!useRuntimeConfig(event).demoMode)
     }
