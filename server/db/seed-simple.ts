@@ -2,13 +2,13 @@ import { eq } from 'drizzle-orm'
 import { categories, products, tenants } from './schema'
 import { DEMO_TENANT } from './seed-data'
 import { PLACEHOLDER_FISCAL, gridTables, newTenantSettings, provisionTenant, setCounters } from './provision'
-import { stableId } from './seed'
-import { withTenant } from './tenant'
+import { resetTenantData, stableId } from './seed'
+import { nextCounter, withTenant } from './tenant'
 
 /**
  * Segundo tenant de demo, para mostrar el perfil sin caja: una sola estación, carta pública y
  * pedido por QR. Genérico a propósito (nada de Comal Azul). No lleva historial, así que los
- * tableros nacen vacíos y no hay pagos que sembrar.
+ * tableros nacen vacíos y no hay pagos que sembrar. Los dispositivos autorizados sobreviven al reinicio.
  */
 export const SIMPLE_TENANT_SLUG = 'demo-simple'
 export const SIMPLE_TENANT_ID = stableId('tenant:demo-simple')
@@ -31,14 +31,16 @@ const SIMPLE_PRODUCTS = [
 ]
 
 /**
- * Crea `demo-simple` si no existe y no hace nada si ya está: a diferencia de Comal Azul no se reinicia,
- * porque el reinicio de solo-inserción (`app_reset_append_only`) solo actúa sobre el tenant `demo`.
+ * Deja `demo-simple` como la semilla, cada vez: borra lo que haya (resetTenantData, que respeta los
+ * dispositivos y los contadores `events`/`demo_epoch`) y vuelve a crearlo. `created` es true solo
+ * si el tenant no existía antes. El borrado de pagos y eventos lo permite `app_reset_append_only`
+ * porque 0010 incluye este slug.
  */
-export async function seedSimpleDemo(): Promise<{ created: boolean }> {
+export async function seedSimpleDemo(opts: { actorId?: string | null } = {}): Promise<{ created: boolean }> {
   return withTenant(SIMPLE_TENANT_ID, async (ctx) => {
     const { tx, tenantId } = ctx
     const [existing] = await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId))
-    if (existing) return { created: false }
+    await resetTenantData(ctx)
     const id = (name: string) => stableId(`${SIMPLE_TENANT_SLUG}:${name}`)
     const name = 'Bar Demo Simple'
     const base = newTenantSettings({ name, cashier: false, qrOrdering: true, publicMenu: true })
@@ -82,6 +84,7 @@ export async function seedSimpleDemo(): Promise<{ created: boolean }> {
       })
     }
     await setCounters(ctx, { order_number: 0, fiscal_pos: 0 })
-    return { created: true }
-  })
+    await nextCounter(tx, tenantId, 'demo_epoch')
+    return { created: !existing }
+  }, { actorId: opts.actorId ?? null })
 }

@@ -71,6 +71,13 @@
       "when": 1793757811196,
       "tag": "0009_estaciones_activas",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793757911196,
+      "tag": "0010_reinicio_demo_simple",
+      "breakpoints": true
     }
   ]
 }
