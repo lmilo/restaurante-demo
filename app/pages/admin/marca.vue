@@ -104,7 +104,7 @@ async function save() {
             <p class="mb-2 text-sm font-bold text-ink-muted">Tarjeta de la carta</p>
             <div class="rounded-card border p-4" style="background: #FFFBF4; border-color: #E5D4B6; color: #1C1F20">
               <div class="flex items-center gap-2 text-sm font-bold" style="color: #1C1F20"><span class="size-3 rounded-pill" :style="{ background: pv.accent }" aria-hidden="true" />{{ form.name || 'Tu restaurante' }}</div>
-              <p class="mt-2 text-xl font-extrabold">Comal Azul</p>
+              <p class="mt-2 text-xl font-extrabold">Plato de la casa</p>
               <p class="text-sm" style="color: #57514A">Tortilla de maíz, piña y cilantro.</p>
               <p class="mt-2 text-xl font-extrabold" :style="{ color: pv.primary }">$ 21.000</p>
             </div>
@@ -117,7 +117,7 @@ async function save() {
             <p class="mb-2 text-sm font-bold text-ink-muted">Ticket</p>
             <div class="rounded-control border border-dashed border-line-strong p-3 text-sm">
               <p class="font-extrabold" :style="{ color: pv.primary }">{{ form.name || 'Tu restaurante' }}</p>
-              <p class="tabular">1 × Comal Azul <span class="float-right font-bold">$ 24.000</span></p>
+              <p class="tabular">1 × Plato de la casa <span class="float-right font-bold">$ 24.000</span></p>
               <p class="mt-1 inline-block rounded-pill px-2 py-0.5 text-xs font-bold" :style="{ background: pv.accent, color: pv.onAccent }">Mesa 7</p>
             </div>
           </div>

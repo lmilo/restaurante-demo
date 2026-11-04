@@ -50,7 +50,7 @@ function validate() {
   else if (n.length > 80) errors.name = 'Máximo 80 caracteres.'
   if (!form.categoryId) errors.categoryId = 'Elige una categoría.'
   if (!Number.isInteger(form.price) || form.price < 1) errors.price = 'El precio debe ser mayor que $ 0.'
-  if (form.imageUrl && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.imageUrl.trim())) errors.imageUrl = 'Usa una URL completa o una ruta como /fotos/comal/margarita.webp.'
+  if (form.imageUrl && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.imageUrl.trim())) errors.imageUrl = 'Usa una URL completa o una ruta como /fotos/plato.webp.'
   return Object.keys(errors).length === 0
 }
 
@@ -106,8 +106,8 @@ const activeGroups = computed(() => props.groups.filter((g) => g.active))
       </div>
       <UiField label="Descripción" hint="Se ve en la carta del cliente" :error="errors.description"><UiTextarea v-model="form.description" :rows="3" :maxlength="300" /></UiField>
       <UiField label="Alérgenos" hint="Separados por coma. Ej.: lácteos, gluten"><UiInput v-model="form.allergens" /></UiField>
-      <UiField label="Foto" hint="URL completa o ruta del sitio (/fotos/comal/margarita.webp). Sin foto se muestra el isotipo." :error="errors.imageUrl">
-        <UiInput v-model="form.imageUrl" maxlength="500" placeholder="/fotos/comal/margarita.webp" />
+      <UiField label="Foto" hint="URL completa o ruta del sitio (/fotos/plato.webp). Sin foto se muestra el isotipo." :error="errors.imageUrl">
+        <UiInput v-model="form.imageUrl" maxlength="500" placeholder="/fotos/plato.webp" />
       </UiField>
       <img v-if="form.imageUrl && !errors.imageUrl" :src="form.imageUrl" alt="Vista previa de la foto" class="h-32 w-full rounded-card border border-line object-cover" >
       <div class="grid grid-cols-2 gap-3">
