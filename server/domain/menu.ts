@@ -146,7 +146,7 @@ export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
     .orderBy(asc(products.sort), asc(products.name))
   const tree = await loadModifierTree(ctx)
   const notesByProduct = opts.publicView ? new Map() : await loadQuickNotes(ctx, prods)
-  const stationRows = opts.publicView ? [] : await ctx.tx.select().from(stations).orderBy(asc(stations.sort))
+  const stationRows = opts.publicView ? [] : await ctx.tx.select().from(stations).where(eq(stations.active, true)).orderBy(asc(stations.sort))
 
   const productView = (p: ProductRow) => {
     const a = availability(p, now)

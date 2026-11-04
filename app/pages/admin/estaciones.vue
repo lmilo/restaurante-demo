@@ -11,11 +11,23 @@ const stations = useAdminList((l) => l.stations)
 const prods = useAdminList((l) => l.products)
 const cats = useAdminList((l) => l.categories)
 
-const rows = computed(() => [...stations.items.value].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'es')))
+const bySort = (a: Station, b: Station) => a.sort - b.sort || a.name.localeCompare(b.name, 'es')
+const rows = computed(() => stations.items.value.filter((s) => s.active).sort(bySort))
+const inactive = computed(() => stations.items.value.filter((s) => !s.active).sort(bySort))
 const nextSort = computed(() => Math.max(0, ...stations.items.value.map((s) => s.sort)) + 1)
 const productCount = (id: string) => prods.items.value.filter((p) => p.stationId === id).length
 const categoryCount = (id: string) => cats.items.value.filter((c) => c.defaultStationId === id).length
 const isLast = computed(() => rows.value.length <= 1)
+
+async function reactivate(s: Station) {
+  try {
+    await api(`/api/admin/stations/${s.id}/reactivate`, { method: 'POST', toast: false })
+    toast.success(`Estación ${s.name} reactivada.`)
+    await stations.load()
+  } catch (e) {
+    toast.error(adminErrorText(toApiError(e)))
+  }
+}
 
 // Crear y renombrar comparten diálogo
 const form = reactive<{ open: boolean; station: Station | null; name: string; error: string | null; busy: boolean }>({ open: false, station: null, name: '', error: null, busy: false })
@@ -66,7 +78,7 @@ async function move(i: number, dir: -1 | 1) {
   }
 }
 
-// Borrar: si tiene productos o categorías se reasignan antes (fusión en otra estación)
+// Quitar: si tiene productos o categorías se reasignan antes. Con historia queda inactiva; sin ella se borra
 const del = reactive<{ open: boolean; station: Station | null; target: string; serverUsage: boolean; error: string | null; busy: boolean }>({ open: false, station: null, target: '', serverUsage: false, error: null, busy: false })
 const others = computed(() => rows.value.filter((s) => s.id !== del.station?.id))
 const needsTarget = computed(() => !!del.station && (productCount(del.station.id) > 0 || categoryCount(del.station.id) > 0 || del.serverUsage))
@@ -83,8 +95,8 @@ async function confirmDelete() {
   del.error = null
   try {
     if (needsTarget.value) await api(`/api/admin/stations/${s.id}/reassign`, { method: 'POST', body: { toStationId: del.target }, toast: false })
-    await api(`/api/admin/stations/${s.id}`, { method: 'DELETE', toast: false })
-    toast.success(`Estación ${s.name} borrada.`)
+    const r = await api(`/api/admin/stations/${s.id}`, { method: 'DELETE', toast: false })
+    toast.success(r.result === 'deactivated' ? `Estación ${s.name} desactivada. Sus pedidos pasados se conservan.` : `Estación ${s.name} borrada.`)
     del.open = false
     await Promise.all([stations.load(), prods.load(), cats.load()])
   } catch (e) {
@@ -132,7 +144,7 @@ async function confirmDelete() {
                 <UiIconButton icon="pencil" :label="`Renombrar ${s.name}`" variant="ghost" @click="edit(s)" />
                 <UiIconButton
                   icon="trash-2"
-                  :label="isLast ? 'No puedes borrar la última estación' : `Borrar ${s.name}`"
+                  :label="isLast ? 'No puedes quitar la última estación activa' : `Quitar ${s.name}`"
                   variant="ghost"
                   :disabled="isLast"
                   @click="askDelete(s)"
@@ -142,6 +154,19 @@ async function confirmDelete() {
           </tbody>
         </table>
       </div>
+    </UiCard>
+
+    <UiCard v-if="inactive.length" padding="none" class="mt-6">
+      <div class="border-b border-line p-4">
+        <h2 class="text-base font-bold">Inactivas</h2>
+        <p class="text-sm text-ink-muted">Ya no se ofrecen en cocina ni en la carta, pero sus pedidos pasados las conservan.</p>
+      </div>
+      <ul>
+        <li v-for="s in inactive" :key="s.id" class="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 last:border-0">
+          <span class="font-bold">{{ s.name }}</span>
+          <UiButton variant="secondary" @click="reactivate(s)">Reactivar</UiButton>
+        </li>
+      </ul>
     </UiCard>
 
     <UiDialog v-model:open="form.open" :title="form.station ? 'Renombrar estación' : 'Nueva estación'">
@@ -156,8 +181,8 @@ async function confirmDelete() {
 
     <UiDialog
       v-model:open="del.open"
-      :title="`¿Borrar la estación ${del.station?.name}?`"
-      :description="needsTarget ? 'Tiene productos, categorías o pedidos. Pásalos a otra estación antes de borrarla; los pedidos pasados también cambian de estación.' : 'No tiene productos ni categorías. No se puede deshacer.'"
+      :title="`¿Quitar la estación ${del.station?.name}?`"
+      :description="needsTarget ? 'Tiene productos o categorías. Pásalos a otra estación antes de quitarla; los pedidos pasados no cambian.' : 'Si ya tuvo pedidos, queda inactiva y puedes reactivarla. Si nunca los tuvo, se borra y no se puede deshacer.'"
     >
       <div v-if="needsTarget" class="flex flex-col gap-4">
         <p v-if="del.station" class="text-sm text-ink-muted">{{ productCount(del.station.id) }} productos y {{ categoryCount(del.station.id) }} categorías se pasan a la estación que elijas.</p>
@@ -168,7 +193,7 @@ async function confirmDelete() {
       <UiBanner v-else-if="del.error" tone="danger" icon="circle-alert" :title="del.error" compact />
       <template #footer="{ close }">
         <UiButton variant="secondary" @click="close">Cancelar</UiButton>
-        <UiButton variant="danger" :loading="del.busy" loading-text="Borrando…" @click="confirmDelete">{{ needsTarget ? 'Reasignar y borrar' : 'Borrar' }}</UiButton>
+        <UiButton variant="danger" :loading="del.busy" loading-text="Quitando…" @click="confirmDelete">{{ needsTarget ? 'Reasignar y quitar' : 'Quitar' }}</UiButton>
       </template>
     </UiDialog>
   </AdminShell>

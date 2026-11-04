@@ -69,8 +69,10 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_pin: 'El PIN debe tener 4 dígitos.',
   invalid_min_max: 'El mínimo no puede ser mayor que el máximo.',
   invalid_thresholds: 'El umbral de atención debe ser menor que el de tarde.',
-  last_station: 'No puedes borrar la última estación: el restaurante necesita al menos una.',
-  station_in_use: 'Esa estación aún tiene productos, categorías o pedidos. Reasígnalos primero.',
+  last_station: 'No puedes quitar la última estación activa: el restaurante necesita al menos una.',
+  station_in_use: 'Esa estación aún tiene productos o categorías. Reasígnalos primero.',
+  station_has_pending: 'Esa estación tiene pedidos sin recoger. Espera a que salgan.',
+  station_inactive: 'Esa estación está inactiva. Reactívala o elige otra.',
   station_name_taken: 'Ya existe una estación con ese nombre.',
   station_required: 'Elige una estación (barra o cocina).',
   validation_error: 'Revisa los campos marcados.'

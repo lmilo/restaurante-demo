@@ -216,7 +216,9 @@ export const stations = pgTable(
     tenantId: tenantId(),
     locationId: uuid('location_id').notNull(),
     name: text('name').notNull(),
-    sort: integer('sort').notNull().default(0)
+    sort: integer('sort').notNull().default(0),
+    /** Una estación con historia no se borra (order_items la referencia): se desactiva y deja de ofrecerse */
+    active: boolean('active').notNull().default(true)
   },
   (t) => [
     unique('stations_tenant_id_uq').on(t.tenantId, t.id),

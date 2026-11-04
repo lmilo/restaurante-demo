@@ -20,7 +20,9 @@ const reload = () => Promise.all([cats.load(), prods.load()])
 const sortedCats = computed(() => [...cats.items.value].sort((a, b) => a.sort - b.sort))
 const visibleCats = computed(() => sortedCats.value.filter((c) => showInactive.value || c.active))
 const catName = (id: string) => cats.items.value.find((c) => c.id === id)?.name ?? '—'
-const singleStation = computed(() => stations.items.value.length === 1)
+// Solo las activas se ofrecen y cuentan; el nombre de una inactiva se sigue resolviendo en la tabla
+const activeStations = computed(() => stations.items.value.filter((s) => s.active))
+const singleStation = computed(() => activeStations.value.length === 1)
 const stationName = (id: string | null, catId: string) => {
   const sid = id ?? cats.items.value.find((c) => c.id === catId)?.defaultStationId
   return stations.items.value.find((s) => s.id === sid)?.name ?? 'Sin estación'
@@ -182,8 +184,8 @@ function onToggle(p: AdminProduct, on: boolean) {
       </UiCard>
     </div>
 
-    <AdminProductSheet v-model:open="sheetOpen" :product="editing" :categories="cats.items.value" :stations="stations.items.value" :groups="groups.items.value" :default-category-id="selected === 'all' ? null : selected" @saved="reload" />
-    <AdminCategoryDialog v-model:open="catOpen" :category="catEditing" :stations="stations.items.value" :next-sort="(sortedCats.at(-1)?.sort ?? 0) + 1" @saved="cats.load" />
+    <AdminProductSheet v-model:open="sheetOpen" :product="editing" :categories="cats.items.value" :stations="activeStations" :groups="groups.items.value" :default-category-id="selected === 'all' ? null : selected" @saved="reload" />
+    <AdminCategoryDialog v-model:open="catOpen" :category="catEditing" :stations="activeStations" :next-sort="(sortedCats.at(-1)?.sort ?? 0) + 1" @saved="cats.load" />
     <AdminConfirmDeactivate v-model:open="confirm.open" :title="`¿Desactivar ${confirm.name}?`" :description="confirm.kind === 'product' ? 'Deja de aparecer en la carta y en la app de la mesera. Las órdenes anteriores no cambian y puedes activarlo otra vez.' : 'Sus platos dejan de mostrarse en la carta. Puedes activarla otra vez.'" :loading="confirm.busy" @confirm="doDeactivate" />
   </AdminShell>
 </template>

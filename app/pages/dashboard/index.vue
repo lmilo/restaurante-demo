@@ -29,7 +29,7 @@ const compsSub = computed(() => {
 const stations = ref<Record<string, string>>({})
 async function loadStations() {
   try {
-    const list = await api('/api/kitchen/stations', { toast: false })
+    const list = await api('/api/kitchen/stations', { query: { include: 'inactive' }, toast: false })
     stations.value = Object.fromEntries(list.map((s: { id: string; name: string }) => [s.id, s.name]))
   } catch {
     stations.value = {}

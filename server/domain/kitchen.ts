@@ -158,8 +158,13 @@ export async function allDay(ctx: TenantCtx, stationId?: string) {
   }
 }
 
-export async function listStations(ctx: TenantCtx) {
-  return (await ctx.tx.select().from(stations).orderBy(asc(stations.sort))).map((s) => ({ id: s.id, name: s.name, sort: s.sort }))
+/**
+ * Estaciones para operar (cocina, selectores, conteo de «una sola estación»): solo las activas.
+ * `includeInactive` es para quien debe resolver nombres de historia (tableros) o administrar.
+ */
+export async function listStations(ctx: TenantCtx, opts: { includeInactive?: boolean } = {}) {
+  const rows = await ctx.tx.select().from(stations).where(opts.includeInactive ? undefined : eq(stations.active, true)).orderBy(asc(stations.sort))
+  return rows.map((s) => ({ id: s.id, name: s.name, sort: s.sort, active: s.active }))
 }
 
 async function overdueRows(ctx: TenantCtx, lateMin: number, onlyUnreminded: boolean) {

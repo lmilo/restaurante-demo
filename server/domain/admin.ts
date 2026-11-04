@@ -58,12 +58,13 @@ export async function updateStation(ctx: TenantCtx, id: string, input: { name?: 
 }
 
 async function stationUsage(ctx: TenantCtx, id: string) {
-  const [[p], [c], [i]] = await Promise.all([
+  const [[p], [c], [i], [pending]] = await Promise.all([
     ctx.tx.select({ n: count() }).from(products).where(eq(products.stationId, id)),
     ctx.tx.select({ n: count() }).from(categories).where(eq(categories.defaultStationId, id)),
-    ctx.tx.select({ n: count() }).from(orderItems).where(eq(orderItems.stationId, id))
+    ctx.tx.select({ n: count() }).from(orderItems).where(eq(orderItems.stationId, id)),
+    ctx.tx.select({ n: count() }).from(orderItems).where(and(eq(orderItems.stationId, id), eq(orderItems.status, 'sent')))
   ])
-  return { products: p!.n, categories: c!.n, orderItems: i!.n }
+  return { products: p!.n, categories: c!.n, orderItems: i!.n, pending: pending!.n }
 }
 
 async function requireStation(ctx: TenantCtx, id: string) {
@@ -72,33 +73,58 @@ async function requireStation(ctx: TenantCtx, id: string) {
   return row
 }
 
-/** Borra una estación solo si nada la usa (productos, categorías ni ítems de órdenes) y no es la última */
-export async function deleteStation(ctx: TenantCtx, id: string) {
-  await requireStation(ctx, id)
-  const [total] = await ctx.tx.select({ n: count() }).from(stations)
-  if (total!.n <= 1) throw conflict('last_station', 'No puedes borrar la última estación')
-  const usage = await stationUsage(ctx, id)
-  if (usage.products || usage.categories || usage.orderItems) {
-    throw conflict('station_in_use', 'La estación tiene productos, categorías o pedidos: reasígnalos antes de borrarla', usage)
-  }
-  await ctx.tx.delete(stations).where(eq(stations.id, id))
-  emitMenuUpdated(ctx, 'station', id)
-  return { id }
+/** Solo se asigna a productos y categorías una estación activa (404 si no existe en el tenant, 409 si está inactiva) */
+async function assertStationActive(ctx: TenantCtx, id: string) {
+  const row = await requireStation(ctx, id)
+  if (!row.active) throw conflict('station_inactive', `La estación ${row.name} está inactiva: reactívala o elige otra`)
 }
 
 /**
- * Fusiona `fromId` en `toId`: mueve productos, categorías (defaultStationId) e ítems de órdenes,
- * para que la estación de origen quede libre y se pueda borrar. Todo dentro del tenant (RLS + FK compuestas).
+ * Quita una estación sin tocar la historia: sin ningún order_item se borra de verdad; con historia
+ * se desactiva (`active=false`) y deja de ofrecerse, pero los pedidos pasados siguen resolviendo su nombre.
+ * 409 station_has_pending (ítems enviados sin recoger), last_station (es la última activa; va antes porque
+ * no habría a dónde reasignar) o station_in_use (aún tiene productos o categorías: reasignar antes).
+ */
+export async function deleteStation(ctx: TenantCtx, id: string) {
+  const station = await requireStation(ctx, id)
+  const usage = await stationUsage(ctx, id)
+  if (usage.pending) throw conflict('station_has_pending', 'La estación tiene pedidos sin recoger: espera a que salgan', usage)
+  if (station.active) {
+    const [activeCount] = await ctx.tx.select({ n: count() }).from(stations).where(eq(stations.active, true))
+    if (activeCount!.n <= 1) throw conflict('last_station', 'No puedes quitar la última estación activa')
+  }
+  if (usage.products || usage.categories) {
+    throw conflict('station_in_use', 'La estación tiene productos o categorías: reasígnalos antes de quitarla', usage)
+  }
+  emitMenuUpdated(ctx, 'station', id)
+  if (usage.orderItems === 0) {
+    await ctx.tx.delete(stations).where(eq(stations.id, id))
+    return { id, result: 'deleted' as const }
+  }
+  await ctx.tx.update(stations).set({ active: false }).where(eq(stations.id, id))
+  return { id, result: 'deactivated' as const }
+}
+
+export async function reactivateStation(ctx: TenantCtx, id: string) {
+  await requireStation(ctx, id)
+  const [row] = await ctx.tx.update(stations).set({ active: true }).where(eq(stations.id, id)).returning()
+  emitMenuUpdated(ctx, 'station', id)
+  return row!
+}
+
+/**
+ * Pasa los productos y las categorías (defaultStationId) de `fromId` a `toId` para que `fromId` quede
+ * libre y se pueda quitar. NUNCA toca order_items: la estación que preparó un pedido es historia.
+ * El destino debe estar activa. Todo dentro del tenant (RLS + FK compuestas).
  */
 export async function reassignStation(ctx: TenantCtx, fromId: string, toId: string) {
   if (fromId === toId) throw badRequest('same_station', 'Elige una estación distinta')
   await requireStation(ctx, fromId)
-  await requireStation(ctx, toId)
+  await assertStationActive(ctx, toId)
   const prods = await ctx.tx.update(products).set({ stationId: toId }).where(eq(products.stationId, fromId)).returning({ id: products.id })
   const cats = await ctx.tx.update(categories).set({ defaultStationId: toId }).where(eq(categories.defaultStationId, fromId)).returning({ id: categories.id })
-  const items = await ctx.tx.update(orderItems).set({ stationId: toId }).where(eq(orderItems.stationId, fromId)).returning({ id: orderItems.id })
   emitMenuUpdated(ctx, 'station', toId)
-  return { products: prods.length, categories: cats.length, orderItems: items.length }
+  return { products: prods.length, categories: cats.length }
 }
 
 // ---------------------------------------------------------------- categorías
@@ -108,6 +134,7 @@ export async function listCategories(ctx: TenantCtx) {
 }
 
 export async function createCategory(ctx: TenantCtx, input: { name: string; sort?: number; defaultStationId?: string | null }) {
+  if (input.defaultStationId) await assertStationActive(ctx, input.defaultStationId)
   const [row] = await ctx.tx
     .insert(categories)
     .values({ tenantId: ctx.tenantId, name: input.name, sort: input.sort ?? 0, defaultStationId: input.defaultStationId ?? null })
@@ -121,7 +148,9 @@ export async function updateCategory(
   id: string,
   input: { name?: string; sort?: number; defaultStationId?: string | null; active?: boolean }
 ) {
-  const [row] = await ctx.tx.update(categories).set(pickChanges(input)).where(eq(categories.id, id)).returning()
+  const patch = pickChanges(input)
+  if (patch.defaultStationId) await assertStationActive(ctx, patch.defaultStationId)
+  const [row] = await ctx.tx.update(categories).set(patch).where(eq(categories.id, id)).returning()
   if (!row) throw notFound('Categoría')
   emitMenuUpdated(ctx, 'category', id)
   return row
@@ -171,10 +200,16 @@ async function setProductGroups(ctx: TenantCtx, productId: string, groupIds: str
 }
 
 async function resolveStation(ctx: TenantCtx, categoryId: string, stationId?: string | null) {
-  if (stationId) return stationId
+  if (stationId) {
+    await assertStationActive(ctx, stationId)
+    return stationId
+  }
   const [cat] = await ctx.tx.select().from(categories).where(eq(categories.id, categoryId))
   if (!cat) throw notFound('Categoría')
-  if (cat.defaultStationId) return cat.defaultStationId
+  if (cat.defaultStationId) {
+    await assertStationActive(ctx, cat.defaultStationId)
+    return cat.defaultStationId
+  }
   throw badRequest('station_required', 'Indica la estación (la categoría no tiene una por defecto)')
 }
 
@@ -199,6 +234,7 @@ export async function updateProduct(ctx: TenantCtx, id: string, input: Partial<P
   const { modifierGroupIds, ...data } = input
   const patch = pick(data)
   if (Object.keys(patch).length === 0 && modifierGroupIds === undefined) throw badRequest('empty_patch', 'No hay cambios para guardar')
+  if (patch.stationId) await assertStationActive(ctx, patch.stationId)
   const [row] = await ctx.tx
     .update(products)
     .set({ ...patch, stationId: patch.stationId ?? undefined, updatedAt: new Date() })
