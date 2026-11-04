@@ -5,7 +5,7 @@ import { allergenIcon } from '~/composables/carta/allergenIcon'
 
 type Product = PublicMenuResponse['categories'][number]['products'][number]
 
-const props = defineProps<{ product: Product | null }>()
+const props = defineProps<{ product: Product | null; mode: 'table' | 'public' }>()
 const open = defineModel<boolean>('open', { default: false })
 // Se conserva el último plato para que la hoja no quede vacía mientras anima el cierre
 const shown = ref<Product | null>(props.product)
@@ -47,7 +47,7 @@ const closeLabel = 'Cerrar'
           </template>
         </p>
       </section>
-      <p class="text-sm text-ink-muted">Para pedir, avísale a tu mesera.</p>
+      <p class="text-sm text-ink-muted">{{ mode === 'table' ? 'Para pedir, avísale a tu mesera.' : 'Pídelo en el local.' }}</p>
     </div>
     <template #footer>
       <UiButton block size="lg" variant="secondary" @click="open = false">{{ closeLabel }}</UiButton>

@@ -530,7 +530,7 @@ export async function updateUser(ctx: TenantCtx, id: string, input: { name?: str
 
 export async function getSettings(ctx: TenantCtx) {
   const t = await loadTenant(ctx)
-  return { name: t.name, nit: t.nit, taxRegime: t.taxRegime, fiscalProvider: t.fiscalProvider, fiscalConfig: t.fiscalConfig, settings: t.settings }
+  return { slug: t.slug, name: t.name, nit: t.nit, taxRegime: t.taxRegime, fiscalProvider: t.fiscalProvider, fiscalConfig: t.fiscalConfig, settings: t.settings }
 }
 
 export interface SettingsPatch {

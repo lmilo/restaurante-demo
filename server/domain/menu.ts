@@ -119,6 +119,20 @@ export async function loadQuickNotes(ctx: TenantCtx, prods: Pick<ProductRow, 'id
   return map
 }
 
+/** Avisos legales de la carta pública (mismos en la carta de mesa y en la pública) */
+export function publicLegal(tipsEnabled: boolean, demoMode: boolean) {
+  return {
+    tips: tipsEnabled
+      ? 'La propina es voluntaria y se entrega a quienes te atienden. Puedes aceptarla, modificarla o rechazarla. Para quejas: Superintendencia de Industria y Comercio.'
+      : null,
+    prices: 'Precios en pesos colombianos con impuesto al consumo (INC 8 %) incluido.',
+    // Ley 124 de 1994: va donde se ofrezcan bebidas embriagantes
+    alcohol: 'Prohíbese el expendio de bebidas embriagantes a menores de edad. El exceso de alcohol es perjudicial para la salud.',
+    // En la demo comercial los precios no son del local: son sugeridos de mercado
+    samplePrices: demoMode ? 'Precios de ejemplo para esta demostración: la carta real la confirma el local.' : null
+  }
+}
+
 export async function getMenu(ctx: TenantCtx, opts: { publicView: boolean }) {
   const now = new Date()
   const tenant = await loadTenant(ctx)

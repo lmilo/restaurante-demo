@@ -1,8 +1,12 @@
 import type { DomainEvent } from '~~/shared/types'
-import type { PublicMenuResponse } from '~~/shared/types/api'
+import type { PublicMenuResponse, PublicSlugMenuResponse } from '~~/shared/types/api'
 import { useStream } from '~/composables/useStream'
 
 type Product = PublicMenuResponse['categories'][number]['products'][number]
+
+/** Carta del QR de mesa (con `table`) o la pública por slug (sin mesa) */
+export type CartaMenu = PublicMenuResponse | PublicSlugMenuResponse
+export type CartaKind = 'table' | 'public'
 
 interface AvailabilityPatch {
   id: string
@@ -16,15 +20,19 @@ interface AvailabilityPatch {
  * `menu`), así que no hay polling: cada `product.availability_changed` trae el estado nuevo de los
  * productos y se aplica directo; `menu.updated` (cambió la carta) y la reconexión vuelven a pedirla.
  */
-export function useCartaMenu(qrToken: MaybeRefOrGetter<string>) {
+export function useCartaMenu(key: MaybeRefOrGetter<string>, kind: CartaKind = 'table') {
   const { api } = useApi()
   const brand = useTenantBrand()
 
+  // `table`: token del QR de mesa. `public`: slug del restaurante (carta sin mesa, solo lectura)
+  const base = (what: 'menu' | 'stream') => `/api/public/${what}/${kind === 'public' ? 'by-slug/' : ''}${toValue(key)}`
+
   async function load() {
-    const r = await api(`/api/public/menu/${toValue(qrToken)}`, { toast: false })
-    return r
+    // La ruta se arma según el tipo de carta: no es un literal que Nitro pueda tipar, así que se fija el tipo a mano
+    const untyped = api as unknown as (url: string, opts: object) => Promise<unknown>
+    return (await untyped(base('menu'), { toast: false })) as CartaMenu
   }
-  const asyncMenu = useAsyncData(`carta-${toValue(qrToken)}`, load)
+  const asyncMenu = useAsyncData(`carta-${kind}-${toValue(key)}`, load)
   const { data: menu, error, refresh } = asyncMenu
 
   watch(
@@ -51,7 +59,7 @@ export function useCartaMenu(qrToken: MaybeRefOrGetter<string>) {
 
   let ready = false
   const stream = useStream([], {
-    url: `/api/public/stream/${toValue(qrToken)}`,
+    url: base('stream'),
     onReady: () => {
       // La primera conexión ya tiene la carta del SSR; las siguientes recuperan lo perdido
       if (ready) void refresh()

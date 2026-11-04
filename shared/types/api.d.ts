@@ -38,6 +38,7 @@ export type MenuProduct = Item<MenuCategory['products']>
 export type MenuModifierGroup = Item<MenuProduct['modifierGroups']>
 export type MenuModifier = Item<MenuModifierGroup['modifiers']>
 export type PublicMenuResponse = ApiResponse<'/api/public/menu/:qrToken'>
+export type PublicSlugMenuResponse = ApiResponse<'/api/public/menu/by-slug/:slug'>
 export type PublicMenuProduct = Item<Item<PublicMenuResponse['categories']>['products']>
 export type AvailabilityResult = ApiResponse<'/api/products/:id/sold-out', 'post'>
 
