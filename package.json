@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env server/db/migrate.ts",
+    "db:dev-roles": "tsx --env-file=.env scripts/dev-roles.mjs",
     "db:seed": "tsx --env-file=.env server/db/seed-cli.ts",
     "db:setup": "pnpm db:migrate && pnpm db:seed",
     "db:studio": "drizzle-kit studio",

@@ -2,20 +2,19 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeDb } from '../server/db/client'
-import { updateSettings } from '../server/domain/admin'
 import { chargeOrder, openSession } from '../server/domain/cashier'
 import { dashboardToday } from '../server/domain/dashboard'
 import { assertModule, loadSettings } from '../server/domain/menu'
 import { addItems, closeOrderManually, createOrder, sendOrder } from '../server/domain/orders'
 import { moduleDeniedChannels } from '../server/realtime/sse'
 import { surfacesFor } from '../app/utils/surfaces'
-import { createTenant, type TestTenant } from './helpers'
+import { createTenant, setTestModules, type TestTenant } from './helpers'
 
 const API = join(import.meta.dirname, '..', 'server', 'api')
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
 
 async function setCashier(t: TestTenant, cashier: boolean) {
-  await t.as('admin', (ctx) => updateSettings(ctx, { modules: { cashier } }))
+  await setTestModules(t, { cashier })
 }
 
 async function tableOrder(t: TestTenant, label: string, opts: { send: boolean } = { send: true }) {
@@ -38,10 +37,10 @@ describe('módulos por tenant', () => {
   })
 
   it('settings acepta modules parcial y conserva el resto', async () => {
-    await t.as('admin', (ctx) => updateSettings(ctx, { modules: { publicMenu: true } }))
+    await setTestModules(t, { publicMenu: true })
     const s = await t.as('admin', (ctx) => loadSettings(ctx))
     expect(s.modules).toEqual({ cashier: true, qrOrdering: false, publicMenu: true })
-    await t.as('admin', (ctx) => updateSettings(ctx, { modules: { publicMenu: false } }))
+    await setTestModules(t, { publicMenu: false })
   })
 
   it('assertModule responde 404 module_disabled con caja apagada', async () => {

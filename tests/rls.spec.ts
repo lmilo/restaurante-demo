@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { closeDb, useDb } from '../server/db/client'
-import { APPEND_ONLY_TABLES, TENANT_TABLES } from '../server/db/schema'
+import { closeDb, useDb, usePlatformDb } from '../server/db/client'
+import { APPEND_ONLY_TABLES, TENANT_TABLES, tenantActivations } from '../server/db/schema'
 import { withTenant } from '../server/db/tenant'
 import { addMovement, chargeOrder, openSession } from '../server/domain/cashier'
 import { resolveQr } from '../server/domain/auth'
@@ -27,6 +27,8 @@ async function populate(t: TestTenant) {
   const res = await t.as('cajero', (ctx) => chargeOrder(ctx, order.id, { split: { kind: 'full' }, tenders: [{ method: 'nequi', amount: 8000, reference: 'REF-0001' }] }))
   expect(res.closed).toBe(true)
   // Un aparato autorizado (devices, device_enroll_codes) y un PIN errado desde él (login_throttle)
+  // Un enlace de activación: lo crea el proveedor (la app solo puede consumirlo)
+  await withTenant(t.id, ({ tx }) => tx.insert(tenantActivations).values({ tenantId: t.id, tokenHash: `hash-${t.id}`, expiresAt: new Date(Date.now() + 3600_000) }), { db: usePlatformDb() })
   const device = await enrollTestDevice(t.id)
   await expect(loginOn(device, { tenantId: t.id, userId: t.users.mesera, pin: '0000', ip: 'rls-test' })).rejects.toMatchObject({ code: 'invalid_pin' })
 }
@@ -34,6 +36,11 @@ async function populate(t: TestTenant) {
 const appendOnly = (table: string) => (APPEND_ONLY_TABLES as readonly string[]).includes(table)
 
 const tenantCol = (table: string) => (table === 'tenants' ? 'id' : 'tenant_id')
+
+/** Tablas donde la app no tiene DELETE (0012): borrar es del proveedor o no se hace */
+const noAppDelete = (table: string) => table === 'tenant_activations'
+/** Columna que el UPDATE de prueba "toca" sin cambiarla: en tenants la app ya no puede escribir id (0012) */
+const touchCol = (table: string) => (table === 'tenants' ? 'name' : tenantCol(table))
 
 describe('aislamiento multi-tenant (RLS)', () => {
   let A: TestTenant
@@ -93,10 +100,15 @@ describe('aislamiento multi-tenant (RLS)', () => {
             await expect(tx.transaction((sp) => sp.execute(sql.raw(stmt)))).rejects.toMatchObject({ cause: { code: '42501' } })
           }
         } else {
-          const updated = await tx.execute(sql.raw(`update ${table} set ${col} = ${col} where ${col} = '${B.id}'`))
+          const touch = touchCol(table)
+          const updated = await tx.execute(sql.raw(`update ${table} set ${touch} = ${touch} where ${col} = '${B.id}'`))
           expect(updated.count).toBe(0)
-          const deleted = await tx.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`))
-          expect(deleted.count).toBe(0)
+          if (noAppDelete(table)) {
+            await expect(tx.transaction((sp) => sp.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`)))).rejects.toMatchObject({ cause: { code: '42501' } })
+          } else {
+            const deleted = await tx.execute(sql.raw(`delete from ${table} where ${col} = '${B.id}'`))
+            expect(deleted.count).toBe(0)
+          }
         }
 
         // Copia una fila propia cambiándole el tenant: WITH CHECK debe rechazarla

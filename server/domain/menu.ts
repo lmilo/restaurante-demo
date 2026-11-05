@@ -19,7 +19,7 @@ import { thumbUrl } from '../../shared/utils/image'
 type ProductRow = typeof products.$inferSelect
 
 /** Ajustes con los valores por defecto de campos que se agregaron después (tenants viejos no los traen) */
-export function withSettingsDefaults(s: TenantSettings): TenantSettings {
+export function withSettingsDefaults(s: Omit<TenantSettings, 'modules'> & { modules?: Partial<TenantSettings['modules']> }): TenantSettings {
   return {
     ...s,
     brand: { ...s.brand, tagline: s.brand.tagline ?? null },
@@ -42,7 +42,8 @@ export async function assertModule(ctx: TenantCtx, key: ModuleKey) {
 export async function loadTenant(ctx: TenantCtx) {
   const [tenant] = await ctx.tx.select().from(tenants).where(eq(tenants.id, ctx.tenantId))
   if (!tenant) throw notFound('Tenant')
-  return { ...tenant, settings: withSettingsDefaults(tenant.settings) }
+  // Los módulos viven en su columna (solo el proveedor la escribe); la API sigue viéndolos dentro de settings
+  return { ...tenant, settings: withSettingsDefaults({ ...tenant.settings, modules: tenant.modules }) }
 }
 
 export async function loadSettings(ctx: TenantCtx): Promise<TenantSettings> {

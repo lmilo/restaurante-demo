@@ -1,15 +1,16 @@
 // Módulos del plan de un restaurante (tenant). Solo el proveedor los cambia: el admin del
-// restaurante los ve en Ajustes pero no puede tocarlos. Necesita acceso local a la base.
+// restaurante los ve en Ajustes pero no puede tocarlos. Necesita DATABASE_URL_PLATFORM (rol restaurante_platform).
 //
 //   pnpm tenant:modules --slug mi-bar                       # muestra los módulos
 //   pnpm tenant:modules --slug mi-bar --cashier off --qr-ordering on --public-menu on
 //
 // Emite settings.updated: las pantallas abiertas del restaurante se actualizan solas.
 import { parseArgs } from 'node:util'
-import { closeDb } from '../server/db/client'
+import { closeDb, usePlatformDb } from '../server/db/client'
 import { withTenant } from '../server/db/tenant'
-import { getSettings, updateSettings } from '../server/domain/admin'
+import { getSettings } from '../server/domain/admin'
 import { resolveTenantId } from '../server/domain/auth'
+import { setModules } from '../server/domain/platform/modules'
 
 const USAGE = 'Uso: pnpm tenant:modules --slug <slug> [--cashier on|off] [--qr-ordering on|off] [--public-menu on|off]'
 const FLAGS = { cashier: 'cashier', 'qr-ordering': 'qrOrdering', 'public-menu': 'publicMenu' }
@@ -46,10 +47,15 @@ try {
     console.error(`No existe un restaurante con el slug "${slug}".`)
     process.exitCode = 1
   } else {
-    const modules = await withTenant(tenantId, async (ctx) => {
-      if (Object.keys(patch).length) await updateSettings(ctx, { modules: patch })
-      return (await getSettings(ctx)).settings.modules
-    })
+    // Con el rol de plataforma: la app no puede escribir `tenants.modules`
+    const modules = await withTenant(
+      tenantId,
+      async (ctx) => {
+        if (Object.keys(patch).length) await setModules(ctx, patch)
+        return (await getSettings(ctx)).settings.modules
+      },
+      { db: usePlatformDb() }
+    )
     console.log(`\n${slug}${Object.keys(patch).length ? ' (actualizado)' : ''}\n${show(modules)}\n`)
   }
 } catch (err) {

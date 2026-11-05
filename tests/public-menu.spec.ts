@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeDb } from '../server/db/client'
-import { updateSettings } from '../server/domain/admin'
 import { publicMenuBySlug, resolvePublicMenuTenant } from '../server/domain/publicMenu'
-import { createTenant, type TestTenant } from './helpers'
+import { createTenant, setTestModules, type TestTenant } from './helpers'
 
-const setPublic = (t: TestTenant, publicMenu: boolean) => t.as('admin', (ctx) => updateSettings(ctx, { modules: { publicMenu } }))
+const setPublic = (t: TestTenant, publicMenu: boolean) => setTestModules(t, { publicMenu })
 const productIds = (menu: Awaited<ReturnType<typeof publicMenuBySlug>>) => menu.categories.flatMap((c) => c.products.map((p) => p.id))
 
 describe('carta pública por slug', () => {

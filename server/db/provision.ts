@@ -37,7 +37,11 @@ export interface ProvisionInput {
 export async function provisionTenant(ctx: TenantCtx, input: ProvisionInput) {
   const { tx, tenantId } = ctx
   const { id } = input
+  // Los módulos van a su columna; `settings` queda sin ellos (una sola fuente de verdad)
+  const { modules, ...settings } = input.settings
 
+  // Un tenant ya existente conserva su plan y su estado: la app no puede escribirlos (0012) y la semilla
+  // no debe revertir lo que el proveedor cambió
   await tx
     .insert(tenants)
     .values({
@@ -48,11 +52,12 @@ export async function provisionTenant(ctx: TenantCtx, input: ProvisionInput) {
       taxRegime: input.taxRegime,
       fiscalProvider: 'simulated',
       fiscalConfig: input.fiscalConfig,
-      settings: input.settings
+      settings,
+      modules
     })
     .onConflictDoUpdate({
       target: tenants.id,
-      set: { name: input.name, nit: input.nit, fiscalConfig: input.fiscalConfig, settings: input.settings }
+      set: { name: input.name, nit: input.nit, fiscalConfig: input.fiscalConfig, settings }
     })
 
   const locationId = id('location')

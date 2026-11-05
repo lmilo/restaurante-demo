@@ -3,20 +3,23 @@ import {
   bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
   jsonb,
   pgEnum,
+  pgSchema,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
   uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core'
-import type { TenantSettings, FiscalConfig, PosDocumentPayload } from '../../shared/types'
+import type { TenantModules, TenantSettings, FiscalConfig, PosDocumentPayload } from '../../shared/types'
 
 /**
  * Reglas del modelo (ver docs/investigacion/03 §3.1 y §3.4):
@@ -62,9 +65,14 @@ export const tenants = pgTable('tenants', {
   taxRegime: text('tax_regime').notNull().default('responsable_inc'),
   fiscalProvider: text('fiscal_provider').notNull().default('simulated'),
   fiscalConfig: jsonb('fiscal_config').$type<FiscalConfig>().notNull(),
-  settings: jsonb('settings').$type<TenantSettings>().notNull(),
+  /** Sin `modules`: viven en su propia columna, que solo el rol de plataforma puede escribir (0012) */
+  settings: jsonb('settings').$type<Omit<TenantSettings, 'modules'>>().notNull(),
+  /** Plan del restaurante: lo cambia solo el proveedor (restaurante_platform), la app solo lo lee */
+  modules: jsonb('modules').$type<TenantModules>().notNull().default({ cashier: true, qrOrdering: false, publicMenu: false }),
+  status: text('status').notNull().default('active'),
+  statusChangedAt: timestamp('status_changed_at', { withTimezone: true }),
   createdAt: createdAt()
-})
+}, (t) => [check('tenants_status_chk', sql`${t.status} in ('active', 'past_due', 'suspended')`)])
 
 /** Contadores por tenant (secuencia de eventos, consecutivo fiscal, número de orden). */
 export const counters = pgTable(
@@ -672,7 +680,8 @@ export const TENANT_TABLES = [
   'idempotency_keys',
   'login_throttle',
   'devices',
-  'device_enroll_codes'
+  'device_enroll_codes',
+  'tenant_activations'
 ] as const
 
 /**
@@ -680,3 +689,144 @@ export const TENANT_TABLES = [
  * se reescribe ni se borra. El reinicio de demo pasa por app_reset_append_only().
  */
 export const APPEND_ONLY_TABLES = ['fiscal_documents', 'payments', 'payment_allocations', 'order_events', 'cash_movements'] as const
+
+/**
+ * Enlaces de activación del primer admin (los emite el panel de proveedor). Solo se guarda el sha256
+ * del token. `created_by` apunta a platform.users sin FK: son schemas distintos y la app no ve `platform`.
+ */
+export const tenantActivations = pgTable('tenant_activations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: tenantId().references(() => tenants.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: createdAt(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdBy: uuid('created_by')
+})
+
+// ---------------------------------------------------------------- schema platform (panel de proveedor)
+// Datos del negocio del proveedor, no de los restaurantes: sin RLS por tenant. Se aísla por grants:
+// restaurante_app no tiene USAGE en el schema; solo restaurante_platform entra (migración 0012).
+
+export const platform = pgSchema('platform')
+const ts = (name: string) => timestamp(name, { withTimezone: true })
+
+export const platformUsers = platform.table(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull().unique(),
+    name: text('name').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    totpSecretEnc: text('totp_secret_enc'),
+    totpConfirmedAt: ts('totp_confirmed_at'),
+    totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+    recoveryCodes: jsonb('recovery_codes').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    failedLogins: integer('failed_logins').notNull().default(0),
+    lockedUntil: ts('locked_until'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    lastLoginAt: ts('last_login_at')
+  },
+  (t) => [check('platform_users_email_lower_chk', sql`${t.email} = lower(${t.email})`)]
+)
+
+export const platformSessions = platform.table(
+  'sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => platformUsers.id),
+    tokenHash: text('token_hash').notNull().unique(),
+    mfaAt: ts('mfa_at'),
+    createdAt: createdAt(),
+    lastSeenAt: ts('last_seen_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    revokedAt: ts('revoked_at'),
+    ip: text('ip'),
+    uaHash: text('ua_hash')
+  },
+  (t) => [index('platform_sessions_user_idx').on(t.userId)]
+)
+
+/** Precios en COP con IVA, sin decimales. Cada cambio es una fila nueva con effective_from: el historial se conserva. */
+export const platformPriceList = platform.table(
+  'price_list',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    item: text('item').notNull(),
+    amount: integer('amount').notNull(),
+    effectiveFrom: date('effective_from').notNull(),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by')
+  },
+  (t) => [
+    unique('price_list_item_from_uq').on(t.item, t.effectiveFrom),
+    check('price_list_item_chk', sql`${t.item} in ('base', 'qrOrdering', 'cashier', 'all', 'installation')`),
+    check('price_list_amount_chk', sql`${t.amount} >= 0`)
+  ]
+)
+
+export const platformAccounts = platform.table(
+  'accounts',
+  {
+    tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id),
+    kind: text('kind').notNull().default('pago'),
+    priceOverride: integer('price_override'),
+    billingCycle: text('billing_cycle').notNull().default('monthly'),
+    secondSite: boolean('second_site').notNull().default(false),
+    installationFee: integer('installation_fee'),
+    installationPaidAt: date('installation_paid_at'),
+    cutDay: smallint('cut_day').notNull().default(5),
+    contactName: text('contact_name'),
+    contactPhone: text('contact_phone'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    check('accounts_kind_chk', sql`${t.kind} in ('pago', 'fundador', 'demo')`),
+    check('accounts_price_override_chk', sql`${t.priceOverride} >= 0`),
+    check('accounts_billing_cycle_chk', sql`${t.billingCycle} in ('monthly', 'annual')`),
+    check('accounts_cut_day_chk', sql`${t.cutDay} between 1 and 28`)
+  ]
+)
+
+export const platformCharges = platform.table(
+  'charges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    amountExpected: integer('amount_expected').notNull(),
+    amountPaid: integer('amount_paid'),
+    paidAt: date('paid_at'),
+    method: text('method'),
+    reference: text('reference'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    createdBy: uuid('created_by'),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    unique('charges_tenant_period_uq').on(t.tenantId, t.periodStart),
+    check('charges_expected_chk', sql`${t.amountExpected} >= 0`),
+    check('charges_paid_chk', sql`${t.amountPaid} >= 0`),
+    check('charges_method_chk', sql`${t.method} in ('breb', 'transferencia', 'efectivo', 'otro')`)
+  ]
+)
+
+export const platformAuditLog = platform.table(
+  'audit_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    at: ts('at').notNull().defaultNow(),
+    actorId: uuid('actor_id').references(() => platformUsers.id),
+    /** Sin FK: el rastro sobrevive aunque el tenant cambie */
+    tenantId: uuid('tenant_id'),
+    action: text('action').notNull(),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({})
+  },
+  (t) => [index('audit_log_tenant_at_idx').on(t.tenantId, t.at.desc()), index('audit_log_at_idx').on(t.at.desc())]
+)

@@ -27,10 +27,29 @@ export function useDb(): Db {
   return _db
 }
 
+let _platformDb: Db | null = null
+let _platformSql: ReturnType<typeof postgres> | null = null
+
+/**
+ * Cliente del panel de proveedor: DATABASE_URL_PLATFORM (rol restaurante_platform, también sujeto a RLS
+ * por tenant, con acceso al schema `platform`). Pool aparte y pequeño. Solo lo importan server/api/platform,
+ * server/domain/platform, server/db y scripts (lo vigila un test): la app de los restaurantes nunca lo toca.
+ */
+export function usePlatformDb(): Db {
+  if (!_platformDb) {
+    _platformSql = postgres(connectionString('DATABASE_URL_PLATFORM'), { max: 5, onnotice: () => {} })
+    _platformDb = drizzle(_platformSql, { schema })
+  }
+  return _platformDb
+}
+
+export type PlatformDb = Db
+
 export async function closeDb() {
-  await _sql?.end()
-  _sql = null
-  _db = null
+  const sqls = [_sql, _platformSql]
+  _sql = _platformSql = null
+  _db = _platformDb = null
+  await Promise.all(sqls.map((s) => s?.end()))
 }
 
 export { schema }

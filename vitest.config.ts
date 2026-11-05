@@ -19,6 +19,7 @@ export default defineConfig({
     hookTimeout: 120_000,
     env: {
       DATABASE_URL: env.DATABASE_URL_TEST ?? '',
+      DATABASE_URL_PLATFORM: env.DATABASE_URL_TEST_PLATFORM ?? '',
       DATABASE_URL_TEST_OWNER: env.DATABASE_URL_TEST_OWNER ?? ''
     }
   }

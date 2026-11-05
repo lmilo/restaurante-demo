@@ -574,7 +574,6 @@ export async function getSettings(ctx: TenantCtx) {
 export interface SettingsPatch {
   brand?: { name?: string; logoUrl?: string | null; tagline?: string | null; colors?: Partial<TenantSettings['brand']['colors']> }
   tipsEnabled?: boolean
-  modules?: Partial<TenantSettings['modules']>
   qrOrderingOnlyOpenTable?: boolean
   kitchenThresholds?: Partial<TenantSettings['kitchenThresholds']>
   timezone?: string
@@ -583,11 +582,10 @@ export interface SettingsPatch {
 
 export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
   const t = await loadTenant(ctx)
-  const s = t.settings
-  const next: TenantSettings = {
+  const { modules: _modules, ...s } = t.settings
+  const next: Omit<TenantSettings, 'modules'> = {
     brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl, tagline: patch.brand?.tagline }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
     tipsEnabled: patch.tipsEnabled ?? s.tipsEnabled,
-    modules: { ...s.modules, ...pick(patch.modules ?? {}) },
     qrOrderingOnlyOpenTable: patch.qrOrderingOnlyOpenTable ?? s.qrOrderingOnlyOpenTable,
     kitchenThresholds: { ...s.kitchenThresholds, ...pick(patch.kitchenThresholds ?? {}) },
     timezone: patch.timezone ?? s.timezone,

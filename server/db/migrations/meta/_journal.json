@@ -85,6 +85,13 @@
       "when": 1793758011196,
       "tag": "0011_resolver_tenant_por_dispositivo",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793851003181,
+      "tag": "0012_plataforma",
+      "breakpoints": true
     }
   ]
 }

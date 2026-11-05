@@ -9,7 +9,7 @@ import { addItems, createOrder, sendOrder } from '../server/domain/orders'
 import { listTables } from '../server/domain/tables'
 import { QR_MAX_UNITS, QR_RATE, ensureQrActor, qrActorId, qrOrderInput, qrOrderLimiter, submitQrOrder } from '../server/domain/qrOrders'
 import { createRateLimiter } from '../server/utils/rateLimit'
-import { createTenant, setPortions, type TestTenant } from './helpers'
+import { createTenant, setPortions, setTestModules, type TestTenant } from './helpers'
 
 type Line = { productId: string; qty: number; modifierIds?: string[]; note?: string }
 
@@ -24,12 +24,13 @@ describe('pedido desde el QR de mesa', () => {
   // Cada test restaura los ajustes al terminar
   afterEach(async () => {
     for (const x of [t, other]) {
-      await x.as('admin', (ctx) => updateSettings(ctx, { modules: { qrOrdering: false }, qrOrderingOnlyOpenTable: false }))
+      await setTestModules(x, { qrOrdering: false })
+      await x.as('admin', (ctx) => updateSettings(ctx, { qrOrderingOnlyOpenTable: false }))
     }
   })
 
   const enable = (x: TestTenant, onlyOpenTable = false) =>
-    x.as('admin', (ctx) => updateSettings(ctx, { modules: { qrOrdering: true }, qrOrderingOnlyOpenTable: onlyOpenTable }))
+    setTestModules(x, { qrOrdering: true }).then(() => x.as('admin', (ctx) => updateSettings(ctx, { qrOrderingOnlyOpenTable: onlyOpenTable })))
   const tokenOf = (x: TestTenant, label: string) =>
     x.as('admin', async ({ tx }) => (await tx.select({ q: diningTables.qrToken }).from(diningTables).where(eq(diningTables.id, x.table(label))))[0]!.q)
   /** Cada llamada es un cliente distinto (IP propia) con su clave de idempotencia */
