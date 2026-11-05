@@ -62,3 +62,29 @@ export function monthlyFor(account: PricedAccount, modules: PlanModules, prices:
 export function chargeAmount(account: { billingCycle: 'monthly' | 'annual' }, monthly: number): number {
   return account.billingCycle === 'annual' ? monthly * 10 : monthly
 }
+
+/** Meses gratis por defecto desde la activación: Comal Azul (fundador) 3, el resto 2 */
+export const DEFAULT_FREE_MONTHS = 2
+export const FOUNDER_FREE_MONTHS = 3
+export const defaultFreeMonths = (kind: AccountKind): number => (kind === 'fundador' ? FOUNDER_FREE_MONTHS : DEFAULT_FREE_MONTHS)
+
+const ymd = (y: number, m0: number, d: number) => new Date(Date.UTC(y, m0, d)).toISOString().slice(0, 10)
+
+/** 'YYYY-MM-DD' de un Date en Bogotá (UTC-5 fijo, sin horario de verano) */
+const bogotaDay = (d: Date) => new Date(d.getTime() - 5 * 3_600_000).toISOString().slice(0, 10)
+
+/**
+ * Primer día de corte en o después de (activación + freeMonths meses). Si el mes destino no tiene el día
+ * de la activación se usa el último del mes (31 ene + 1 = 28 feb). `cutDay` va de 1 a 28.
+ * Activado el 5 nov con 2 meses y corte 5 → 5 ene; activado el 20 nov → 5 feb. Un `Date` se lee en Bogotá.
+ */
+export function billingStart(activatedOn: Date | string, freeMonths: number, cutDay: number): string {
+  const [y, m, d] = (typeof activatedOn === 'string' ? activatedOn.slice(0, 10) : bogotaDay(activatedOn)).split('-').map(Number) as [number, number, number]
+  const targetMonth0 = m - 1 + freeMonths
+  const lastDay = new Date(Date.UTC(y, targetMonth0 + 1, 0)).getUTCDate()
+  const targetDay = Math.min(d, lastDay)
+  return targetDay <= cutDay ? ymd(y, targetMonth0, cutDay) : ymd(y, targetMonth0 + 1, cutDay)
+}
+
+/** ¿El bar sigue en meses gratis? (`billingStartsOn` es 'YYYY-MM-DD'; hoy también). Cobra desde ese día. */
+export const isFreePeriod = (billingStartsOn: string | null | undefined, today: string): boolean => !!billingStartsOn && today < billingStartsOn

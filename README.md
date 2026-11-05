@@ -192,6 +192,8 @@ Producción (Render + Neon, mismo patrón de `gestion-glosas`):
 
 Panel de Otra Ronda para dar de alta bares, activar módulos, ver estado de cuenta y cobros. Tiene auth propia (contraseña + 2FA TOTP), sesiones aparte de las del bar y un rol de Postgres aparte. Lo que cruza bares va solo por las funciones `platform_*_overview()` (conteos, fechas y banderas, nunca filas de negocio); el resto de las tablas de bares lo lee el rol bajo RLS.
 
+**Meses gratis:** los primeros 2 meses son gratis desde la activación (fundador: 3). El primer cobro es el primer corte después de eso (activado el 5 de noviembre con corte el 5 → primer cobro el 5 de enero). La instalación se cobra aparte. `platform.accounts.billing_starts_on` la fija el canje del enlace de activación; el panel la muestra y la puede editar, y no se generan cobros antes de esa fecha ni para bares sin activar.
+
 ### Base de datos y rol `restaurante_platform`
 
 - Es un rol con `LOGIN`, sin superusuario, sin `BYPASSRLS` y que **no es dueño** de nada: las políticas RLS le aplican igual que a `restaurante_app`. Sus permisos son mínimos: lectura de las tablas de bares, escritura solo donde el proveedor aprovisiona un bar, y todo el esquema `platform` (cuentas, cobros, lista de precios, usuarios y sesiones del panel, auditoría). La app (`restaurante_app`) no tiene acceso al esquema `platform`.

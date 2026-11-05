@@ -4,7 +4,7 @@ import type { Db } from '../../db/client'
 import { platformAuditLog, platformCharges } from '../../db/schema'
 import { notFound } from '../errors'
 import { getAccount } from './accounts'
-import { currentPrices, listMonthly, monthlyFor, planOf, PLAN_LABEL, priceDateKey, type AccountKind, type Prices } from './pricing'
+import { currentPrices, defaultFreeMonths, isFreePeriod, listMonthly, monthlyFor, planOf, PLAN_LABEL, priceDateKey, type AccountKind, type Prices } from './pricing'
 
 export interface OverviewRow {
   id: string
@@ -23,6 +23,8 @@ export interface OverviewRow {
   billing_cycle: 'monthly' | 'annual' | null
   second_site: boolean | null
   cut_day: number | null
+  free_months: number | null
+  billing_starts_on: string | null
 }
 
 const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOString())
@@ -32,7 +34,7 @@ export async function tenantOverviewRows(db: Db): Promise<OverviewRow[]> {
   return (await db.execute(sql`select * from platform_tenant_overview()`)) as unknown as OverviewRow[]
 }
 
-function present(r: OverviewRow, prices: Prices) {
+function present(r: OverviewRow, prices: Prices, now: Date) {
   const kind: AccountKind = r.kind ?? 'pago'
   const account = { kind, priceOverride: r.price_override, secondSite: r.second_site ?? false }
   return {
@@ -58,13 +60,17 @@ function present(r: OverviewRow, prices: Prices) {
     priceOverride: r.price_override,
     billingCycle: r.billing_cycle ?? 'monthly',
     secondSite: r.second_site ?? false,
-    cutDay: r.cut_day ?? 5
+    cutDay: r.cut_day ?? 5,
+    freeMonths: r.free_months ?? defaultFreeMonths(kind),
+    billingStartsOn: r.billing_starts_on,
+    // Con admin, cuenta de pago y fecha de cobro en el futuro: «Gratis hasta …» (sin fecha = aún no activado)
+    freePeriod: kind !== 'demo' && isFreePeriod(r.billing_starts_on, priceDateKey(now))
   }
 }
 
 export async function listTenants(db: Db, now = new Date()) {
   const [rows, prices] = await Promise.all([tenantOverviewRows(db), currentPrices(db, now)])
-  return rows.map((r) => present(r, prices))
+  return rows.map((r) => present(r, prices, now))
 }
 
 export async function tenantDetail(db: Db, slug: string, now = new Date()) {
@@ -82,7 +88,7 @@ export async function tenantDetail(db: Db, slug: string, now = new Date()) {
       .limit(1)
   ])
   return {
-    ...present(row, prices),
+    ...present(row, prices, now),
     account,
     prices,
     audit: audit.map((a) => ({ id: a.id, at: a.at.toISOString(), actorId: a.actorId, action: a.action, detail: a.detail })),

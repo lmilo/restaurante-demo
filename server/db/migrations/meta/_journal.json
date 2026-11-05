@@ -92,6 +92,13 @@
       "when": 1793851003181,
       "tag": "0012_plataforma",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793896002685,
+      "tag": "0013_facturacion_meses_gratis",
+      "breakpoints": true
     }
   ]
 }

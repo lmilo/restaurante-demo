@@ -2,6 +2,7 @@ import { usePlatformDb } from './client'
 import { DEMO_TENANT_ID } from './seed'
 import { SIMPLE_TENANT_ID } from './seed-simple'
 import { seedAccount } from '../domain/platform/accounts'
+import { billingStart } from '../../shared/utils/pricing'
 import { localDateKey } from '../domain/time'
 
 /**
@@ -18,7 +19,10 @@ export async function seedPlatformAccounts(now = new Date()) {
     installationFee: 700_000,
     installationPaidAt: localDateKey(twoMonthsAgo, 'America/Bogota'),
     cutDay: 5,
-    billingCycle: 'monthly'
+    billingCycle: 'monthly',
+    // Comal Azul: 3 meses gratis desde su activación (4 nov 2026) → primer cobro el 5 feb 2027
+    freeMonths: 3,
+    billingStartsOn: billingStart('2026-11-04', 3, 5)
   })
   await seedAccount(db, SIMPLE_TENANT_ID, { kind: 'demo' })
 }

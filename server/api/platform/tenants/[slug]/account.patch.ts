@@ -14,6 +14,8 @@ const schema = z.object({
   installationFee: z.number().int().min(0).max(100_000_000).nullable().optional(),
   installationPaidAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD').nullable().optional(),
   cutDay: z.number().int().min(1).max(28).optional(),
+  freeMonths: z.number().int().min(0).max(12).optional(),
+  billingStartsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD').refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), 'Esa fecha no existe').nullable().optional(),
   contactName: text(120).optional(),
   contactPhone: text(40).optional(),
   notes: text(1000).optional()

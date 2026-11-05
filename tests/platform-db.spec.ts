@@ -217,7 +217,7 @@ describe('base del panel de proveedor (rol restaurante_platform y schema platfor
     it('el overview no expone columnas de negocio', async () => {
       const [first] = await overview()
       expect(Object.keys(first!).sort()).toEqual(
-        ['activation_pending', 'billing_cycle', 'created_at', 'cut_day', 'devices_active', 'has_admin', 'id', 'kind', 'last_activity', 'modules', 'name', 'orders_7d', 'price_override', 'second_site', 'slug', 'status']
+        ['activation_pending', 'billing_cycle', 'billing_starts_on', 'created_at', 'cut_day', 'devices_active', 'free_months', 'has_admin', 'id', 'kind', 'last_activity', 'modules', 'name', 'orders_7d', 'price_override', 'second_site', 'slug', 'status']
       )
     })
 

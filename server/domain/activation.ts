@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { and, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { useDb, type Db } from '../db/client'
+import { billingStart } from '../../shared/utils/pricing'
+import { useDb, type Db, type Tx } from '../db/client'
 import { devices, tenantActivations, tenants, users } from '../db/schema'
 import { withTenant } from '../db/tenant'
 import { createDevice, sha256 } from './devices'
@@ -48,6 +49,17 @@ export async function peekActivation(token: string, db: Db = useDb()) {
 }
 
 /**
+ * Fija cuándo empieza el cobro: primer corte tras los meses gratis contados desde hoy (Bogotá). restaurante_app
+ * no ve `platform.*`: lo hace con dos funciones SECURITY DEFINER que solo tocan la cuenta del tenant fijado,
+ * y solo si billing_starts_on sigue en NULL (si el proveedor ya pactó una fecha, se respeta).
+ */
+async function startBilling(tx: Tx, now: Date) {
+  const [acc] = await tx.execute<{ free_months: number; cut_day: number; billing_starts_on: string | null }>(sql`select * from app_account_billing()`)
+  if (!acc || acc.billing_starts_on) return
+  await tx.execute(sql`select app_set_billing_start(${billingStart(now, acc.free_months, acc.cut_day)}::date)`)
+}
+
+/**
  * Canjea el enlace: crea el admin y el aparato y marca el enlace como usado, en una sola transacción.
  * La fila se bloquea (FOR UPDATE): con dos canjes a la vez el segundo espera, ve `used_at` y recibe 410.
  */
@@ -78,6 +90,7 @@ export async function consumeActivation(token: string, input: ActivationInput, m
       const sid = randomUUID()
       await tx.update(devices).set({ sessionId: sid }).where(eq(devices.id, device.id))
       await tx.update(tenantActivations).set({ usedAt: now }).where(eq(tenantActivations.id, row.id))
+      await startBilling(tx, now)
       const { sessionVersion, ...sessionUser } = user!
       return { tenantId, slug, user: sessionUser, sessionVersion, device, deviceToken, sid }
     },

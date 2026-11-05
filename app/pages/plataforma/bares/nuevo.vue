@@ -26,6 +26,7 @@ const f = reactive({
   secondSite: false,
   fee: '',
   cutDay: 5,
+  freeMonths: 2,
   contactName: '',
   contactPhone: '',
   notes: ''
@@ -84,9 +85,13 @@ const monthly = computed(() =>
 const perCharge = computed(() => chargeAmount({ billingCycle: f.cycle }, monthly.value))
 const feePlaceholder = computed(() => (prices.value ? String(prices.value.current.installation) : ''))
 
+const freeInvalid = computed(() => !Number.isInteger(f.freeMonths) || f.freeMonths < 0 || f.freeMonths > 12)
+// Fundador 3 meses, el resto 2; si ya lo cambiaste a mano, no se pisa
+const freeTouched = ref(false)
+watch(() => f.kind, (k) => { if (!freeTouched.value) f.freeMonths = defaultFreeMonths(k) })
 const cutInvalid = computed(() => !Number.isInteger(f.cutDay) || f.cutDay < 1 || f.cutDay > 28)
 const tablesInvalid = computed(() => !Number.isInteger(f.tables) || f.tables < 1 || f.tables > 200)
-const valid = computed(() => f.name.trim().length > 0 && SLUG_PATTERN.test(f.slug) && slugState.value.kind !== 'taken' && !cutInvalid.value && !tablesInvalid.value)
+const valid = computed(() => f.name.trim().length > 0 && SLUG_PATTERN.test(f.slug) && slugState.value.kind !== 'taken' && !cutInvalid.value && !freeInvalid.value && !tablesInvalid.value)
 
 // ── Crear ───────────────────────────────────────────────────────
 const act = usePlatformAction()
@@ -109,6 +114,7 @@ async function create() {
           secondSite: f.secondSite,
           installationFee: parsePesos(f.fee),
           cutDay: f.cutDay,
+          freeMonths: f.freeMonths,
           contactName: f.contactName.trim() || null,
           contactPhone: f.contactPhone.trim() || null,
           notes: f.notes.trim() || null
@@ -126,7 +132,8 @@ const message = computed(() => (created.value ? activationMessage({ contactName:
 function another() {
   created.value = null
   slugTouched.value = false
-  Object.assign(f, { name: '', slug: '', tables: 8, cashier: false, qrOrdering: false, publicMenu: true, kind: 'pago', override: '', cycle: 'monthly', secondSite: false, fee: '', cutDay: 5, contactName: '', contactPhone: '', notes: '' })
+  freeTouched.value = false
+  Object.assign(f, { name: '', slug: '', tables: 8, cashier: false, qrOrdering: false, publicMenu: true, kind: 'pago', override: '', cycle: 'monthly', secondSite: false, fee: '', cutDay: 5, freeMonths: 2, contactName: '', contactPhone: '', notes: '' })
 }
 </script>
 
@@ -239,6 +246,11 @@ function another() {
                 <label for="pf-cut">Día de corte (1 a 28)</label>
                 <input id="pf-cut" v-model.number="f.cutDay" class="pf-input pf-input--mono" type="number" min="1" max="28" inputmode="numeric" :aria-invalid="cutInvalid ? true : undefined" aria-describedby="pf-cut-e">
                 <p id="pf-cut-e" class="pf-err">{{ cutInvalid ? 'Escribe un día entre 1 y 28.' : '' }}</p>
+              </div>
+              <div class="pf-field">
+                <label for="pf-free">Meses gratis (0 a 12)</label>
+                <input id="pf-free" v-model.number="f.freeMonths" class="pf-input pf-input--mono" type="number" min="0" max="12" inputmode="numeric" :aria-invalid="freeInvalid ? true : undefined" aria-describedby="pf-free-h" @input="freeTouched = true">
+                <p id="pf-free-h" :class="freeInvalid ? 'pf-err' : 'pf-hint'">{{ freeInvalid ? 'Escribe un número entre 0 y 12.' : `Cobra desde el primer corte después de la activación + ${f.freeMonths} ${f.freeMonths === 1 ? 'mes' : 'meses'}.` }}</p>
               </div>
             </div>
 

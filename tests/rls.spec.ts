@@ -1,7 +1,7 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeDb, useDb, usePlatformDb } from '../server/db/client'
-import { APPEND_ONLY_TABLES, TENANT_TABLES, tenantActivations } from '../server/db/schema'
+import { APPEND_ONLY_TABLES, platformAccounts, TENANT_TABLES, tenantActivations } from '../server/db/schema'
 import { withTenant } from '../server/db/tenant'
 import { addMovement, chargeOrder, openSession } from '../server/domain/cashier'
 import { resolveQr } from '../server/domain/auth'
@@ -163,5 +163,32 @@ describe('aislamiento multi-tenant (RLS)', () => {
     })
     expect(await resolveQr(token)).toEqual({ tenantId: A.id, tableId: A.table('1') })
     expect(await resolveQr('token-que-no-existe-123')).toBeNull()
+  })
+
+  it('la app no ve ni escribe platform.accounts: solo fija billing_starts_on, una vez, en su tenant', async () => {
+    const T = await createTenant('rls-bill')
+    await usePlatformDb().insert(platformAccounts).values({ tenantId: T.id, kind: 'pago', freeMonths: 2 })
+    const app = useDb()
+    const denied = { cause: { code: '42501' } }
+    // Sin USAGE sobre el esquema: ni leer ni escribir directo
+    await expect(withTenant(T.id, ({ tx }) => tx.execute(sql`select free_months from platform.accounts`), { db: app })).rejects.toMatchObject(denied)
+    for (const col of ['free_months = 0', 'kind = \'demo\'', 'cut_day = 1', 'price_override = 1', 'billing_starts_on = \'2020-01-01\'']) {
+      await expect(withTenant(T.id, ({ tx }) => tx.execute(sql.raw(`update platform.accounts set ${col} where tenant_id = '${T.id}'`)), { db: app })).rejects.toMatchObject(denied)
+    }
+    // Por la función: fija billing_starts_on solo si es NULL
+    const call = (id: string, d: string) => withTenant(id, async ({ tx }) => ((await tx.execute(sql`select app_set_billing_start(${d}::date) as ok`)) as unknown as { ok: boolean }[])[0]!.ok, { db: app })
+    expect(await call(T.id, '2027-01-05')).toBe(true)
+    expect(await call(T.id, '2030-01-05')).toBe(false)
+    const [acc] = await usePlatformDb().select().from(platformAccounts).where(eq(platformAccounts.tenantId, T.id))
+    expect(acc).toMatchObject({ billingStartsOn: '2027-01-05', freeMonths: 2, kind: 'pago', cutDay: 5 })
+    // Solo ve su propia cuenta; con otro tenant fijado no toca la ajena
+    const other = await createTenant('rls-bill2')
+    await usePlatformDb().insert(platformAccounts).values({ tenantId: other.id, kind: 'pago' })
+    const seen = await withTenant(T.id, async ({ tx }) => (await tx.execute(sql`select * from app_account_billing()`)) as unknown as { billing_starts_on: string }[], { db: app })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.billing_starts_on).toBe('2027-01-05')
+    expect(await call(other.id, '2027-02-05')).toBe(true)
+    const [mine] = await usePlatformDb().select().from(platformAccounts).where(eq(platformAccounts.tenantId, T.id))
+    expect(mine!.billingStartsOn).toBe('2027-01-05')
   })
 })

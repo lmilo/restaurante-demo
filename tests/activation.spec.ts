@@ -12,6 +12,8 @@ import { tenantOverviewRows } from '../server/domain/platform/overview'
 import { inTenant } from '../server/domain/platform/scope'
 import { assertSessionCurrent } from '../server/domain/session'
 import { sha256 } from '../server/domain/devices'
+import { upsertAccount } from '../server/domain/platform/accounts'
+import { billingStart } from '../shared/utils/pricing'
 
 const db = () => usePlatformDb()
 const ORIGIN = 'https://panel.otraronda.test'
@@ -104,6 +106,42 @@ describe('alta asistida', () => {
     await expect(createTenantAssisted({ ...input(), tables: 0 }, null, ORIGIN)).rejects.toThrow()
     await expect(createTenantAssisted({ ...input(), tables: 201 }, null, ORIGIN)).rejects.toThrow()
     await expect(createTenantAssisted({ ...input(), stations: 'parrilla' as 'barra' }, null, ORIGIN)).rejects.toThrow()
+  })
+})
+
+describe('activación y meses gratis', () => {
+  const accountOf = async (tenantId: string) => (await db().select().from(platformAccounts).where(eq(platformAccounts.tenantId, tenantId)))[0]!
+
+  it('el alta deja billing_starts_on en NULL y free_months según el tipo', async () => {
+    const f = await created()
+    expect(await accountOf(f.tenantId)).toMatchObject({ freeMonths: 3, billingStartsOn: null })
+    const p = await createTenantAssisted({ ...input(), account: { kind: 'pago' } }, null, ORIGIN)
+    expect(await accountOf(p.tenantId)).toMatchObject({ freeMonths: 2, billingStartsOn: null })
+    const x = await createTenantAssisted({ ...input(), account: { kind: 'pago', freeMonths: 5 } }, null, ORIGIN)
+    expect(await accountOf(x.tenantId)).toMatchObject({ freeMonths: 5 })
+  })
+
+  it('canjear el enlace fija billing_starts_on: hoy (Bogotá) + meses gratis, al corte de la cuenta', async () => {
+    const r = await created() // fundador, 3 meses, corte 10
+    const before = new Date()
+    await consumeActivation(r.token, owner)
+    expect((await accountOf(r.tenantId)).billingStartsOn).toBe(billingStart(before, 3, 10))
+    const p = await createTenantAssisted({ ...input(), account: { kind: 'pago', cutDay: 5 } }, null, ORIGIN)
+    await consumeActivation(tokenOf(p.activationUrl), owner)
+    expect((await accountOf(p.tenantId)).billingStartsOn).toBe(billingStart(before, 2, 5))
+  })
+
+  it('una fecha pactada antes de activar se respeta', async () => {
+    const r = await created()
+    await upsertAccount(db(), r.tenantId, { billingStartsOn: '2031-07-05' }, null)
+    await consumeActivation(r.token, owner)
+    expect((await accountOf(r.tenantId)).billingStartsOn).toBe('2031-07-05')
+  })
+
+  it('un canje fallido no deja fecha', async () => {
+    const r = await created()
+    await expectDomain(consumeActivation(r.token, owner, { now: new Date(Date.now() + 49 * 3600_000) }), 410, 'activation_invalid')
+    expect((await accountOf(r.tenantId)).billingStartsOn).toBeNull()
   })
 })
 

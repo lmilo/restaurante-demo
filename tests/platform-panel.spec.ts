@@ -6,7 +6,7 @@ import { withTenant } from '../server/db/tenant'
 import { DomainError } from '../server/domain/errors'
 import { assertSessionCurrent } from '../server/domain/session'
 import { upsertAccount, type AccountPatch } from '../server/domain/platform/accounts'
-import { ensureCharges, listCharges, recordPayment } from '../server/domain/platform/charges'
+import { ensureCharges, listCharges, listFreeBars, recordPayment } from '../server/domain/platform/charges'
 import { listDevicesOverview, revokeDeviceOfTenant } from '../server/domain/platform/devices'
 import { listTenants, tenantDetail } from '../server/domain/platform/overview'
 import { addPrice } from '../server/domain/platform/prices'
@@ -15,6 +15,7 @@ import { inTenant } from '../server/domain/platform/scope'
 import { setStatus } from '../server/domain/platform/status'
 import { listTenantUsers, resetAdminPin, supportEnrollCode, supportRevokeDevice, supportUnlockUser } from '../server/domain/platform/support'
 import { weeklyUsage } from '../server/domain/platform/usage'
+import { billingStart } from '../shared/utils/pricing'
 import { createTenant, enrollTestDevice, loginOn, setTestModules, type TestTenant } from './helpers'
 
 const db = () => usePlatformDb()
@@ -32,9 +33,10 @@ const expectDomain = async (p: Promise<unknown>, code: string) => {
   expect((err as DomainError).code).toBe(code)
 }
 
+/** Por defecto el cobro ya empezó (2027-01-05, antes de MONTH): los meses gratis se prueban en su describe */
 async function tenantWithAccount(prefix: string, account: AccountPatch = { kind: 'pago' }) {
   const t = await createTenant(prefix)
-  await upsertAccount(db(), t.id, account, null)
+  await upsertAccount(db(), t.id, { billingStartsOn: '2027-01-05', ...account }, null)
   return t
 }
 const chargesOf = (tenantId: string) => db().select().from(platformCharges).where(eq(platformCharges.tenantId, tenantId))
@@ -181,6 +183,81 @@ describe('estado del bar', () => {
     const detail = await tenantDetail(db(), t.slug, NOW)
     expect(detail.account?.kind).toBe('demo')
     await expectDomain(tenantDetail(db(), 'no-existe-zzz', NOW), 'not_found')
+  })
+})
+
+describe('meses gratis', () => {
+  const NOV = new Date('2026-11-05T15:00:00Z')
+
+  it('cuenta sin activar (sin billing_starts_on) no genera cobros', async () => {
+    const t = await createTenant('free-none')
+    await upsertAccount(db(), t.id, { kind: 'pago' }, null)
+    await ensureCharges(db(), '2027-06', NOW)
+    expect(await chargesOf(t.id)).toHaveLength(0)
+  })
+
+  it('activada el 5 nov con 2 meses: nada en nov ni dic, sí en enero', async () => {
+    const t = await createTenant('free-two')
+    await upsertAccount(db(), t.id, { kind: 'pago', freeMonths: 2, billingStartsOn: billingStart('2026-11-05', 2, 5) }, null)
+    await ensureCharges(db(), '2026-11', NOV)
+    await ensureCharges(db(), '2026-12', NOV)
+    expect(await chargesOf(t.id)).toHaveLength(0)
+    expect((await listFreeBars(db(), '2026-12')).some((b) => b.slug === t.slug && b.billingStartsOn === '2027-01-05')).toBe(true)
+    await ensureCharges(db(), '2027-01', NOW)
+    const rows = await chargesOf(t.id)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ periodStart: '2027-01-01' })
+    expect((await listFreeBars(db(), '2027-01')).some((b) => b.slug === t.slug)).toBe(false)
+  })
+
+  it('fundador con 3 meses: primer cobro en febrero', async () => {
+    const t = await createTenant('free-three')
+    await upsertAccount(db(), t.id, { kind: 'fundador', freeMonths: 3, billingStartsOn: billingStart('2026-11-05', 3, 5) }, null)
+    await ensureCharges(db(), '2027-01', NOW)
+    expect(await chargesOf(t.id)).toHaveLength(0)
+    await ensureCharges(db(), '2027-02', NOW)
+    expect(await chargesOf(t.id)).toHaveLength(1)
+  })
+
+  it('es idempotente y no toca los cobros que ya existían', async () => {
+    const t = await tenantWithAccount('free-idem')
+    await ensureCharges(db(), MONTH, NOW)
+    const before = await chargesOf(t.id)
+    // Mover el inicio al futuro no borra ni reescribe lo ya generado
+    await upsertAccount(db(), t.id, { billingStartsOn: '2028-01-05' }, null)
+    await Promise.all([ensureCharges(db(), MONTH, NOW), ensureCharges(db(), MONTH, NOW)])
+    expect(await chargesOf(t.id)).toEqual(before)
+    await ensureCharges(db(), '2027-04', NOW)
+    expect(await chargesOf(t.id)).toHaveLength(1)
+  })
+
+  it('el ciclo anual empieza en el mes de billing_starts_on', async () => {
+    const t = await createTenant('free-annual')
+    await upsertAccount(db(), t.id, { kind: 'pago', billingCycle: 'annual', billingStartsOn: '2027-03-05' }, null)
+    await ensureCharges(db(), '2027-02', NOW)
+    expect(await chargesOf(t.id)).toHaveLength(0)
+    await ensureCharges(db(), '2027-03', NOW)
+    await ensureCharges(db(), '2027-04', NOW)
+    const rows = await chargesOf(t.id)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ periodStart: '2027-03-01', periodEnd: '2028-02-29' })
+  })
+
+  it('el panel marca el periodo gratis y las cuentas demo nunca', async () => {
+    const t = await createTenant('free-ui')
+    await upsertAccount(db(), t.id, { kind: 'pago', billingStartsOn: '2027-05-05' }, null)
+    expect((await listTenants(db(), NOW)).find((x) => x.id === t.id)).toMatchObject({ freePeriod: true, billingStartsOn: '2027-05-05', freeMonths: 2 })
+    expect((await listTenants(db(), new Date('2027-05-05T15:00:00Z'))).find((x) => x.id === t.id)).toMatchObject({ freePeriod: false })
+    const d = await createTenant('free-demo')
+    await upsertAccount(db(), d.id, { kind: 'demo', billingStartsOn: '2027-05-05' }, null)
+    expect((await listTenants(db(), NOW)).find((x) => x.id === d.id)).toMatchObject({ freePeriod: false })
+  })
+
+  it('la BD rechaza meses gratis fuera de 0 a 12', async () => {
+    const t = await createTenant('free-chk')
+    await expect(upsertAccount(db(), t.id, { freeMonths: 13 }, null)).rejects.toMatchObject({ cause: { code: '23514' } })
+    await expect(upsertAccount(db(), t.id, { freeMonths: -1 }, null)).rejects.toMatchObject({ cause: { code: '23514' } })
+    await expect(upsertAccount(db(), t.id, { freeMonths: 0 }, null)).resolves.toMatchObject({ freeMonths: 0 })
   })
 })
 

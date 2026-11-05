@@ -8,6 +8,7 @@ import { withTenant, type TenantCtx } from '../../db/tenant'
 import { resolveTenantId } from '../auth'
 import { conflict } from '../errors'
 import { audit } from './audit'
+import { defaultFreeMonths } from './pricing'
 import { SLUG_RE } from './scope'
 
 export const ACTIVATION_TTL_MS = 48 * 60 * 60_000
@@ -28,6 +29,7 @@ export const assistedTenantInput = z.object({
       secondSite: z.boolean().optional(),
       installationFee: z.number().int().min(0).max(100_000_000).nullable().optional(),
       cutDay: z.number().int().min(1).max(28).optional(),
+      freeMonths: z.number().int().min(0).max(12).optional(),
       contactName: text(120),
       contactPhone: text(40),
       notes: text(1000)
@@ -85,7 +87,10 @@ export async function createTenantAssisted(raw: AssistedTenantInput, actorId: st
         await provisionTenant(ctx, newTenantProvision({ ...input, ...input.modules }, []))
         await setCounters(ctx, { order_number: 0, fiscal_pos: 0 })
         const defined = Object.fromEntries(Object.entries(input.account).filter(([, v]) => v !== undefined))
-        await ctx.tx.insert(platformAccounts).values({ tenantId, ...defined })
+        // Fundador: 3 meses gratis; el resto 2 (default de la tabla). Un valor explícito manda.
+        const freeMonths = input.account.freeMonths ?? defaultFreeMonths(input.account.kind ?? 'pago')
+        // billing_starts_on queda NULL: lo fija la activación del dueño
+        await ctx.tx.insert(platformAccounts).values({ tenantId, ...defined, freeMonths })
         const { token, expiresAt } = await issueActivation(ctx, actorId)
         // Sin token ni datos de contacto: el rastro lo leen personas
         await audit(ctx.tx, { actorId, tenantId, action: 'tenant.created', detail: { slug: input.slug, stations: input.stations, tables: input.tables, modules: input.modules, kind: input.account.kind ?? 'pago' } })

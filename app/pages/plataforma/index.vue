@@ -100,7 +100,10 @@ const rows = computed(() => {
                 {{ t.planLabel }}
                 <span v-if="t.kind === 'fundador'" class="pf-muted pf-sub">fundador</span>
               </td>
-              <td class="is-num">{{ t.kind === 'demo' ? '—' : pesos(t.monthly) }}</td>
+              <td class="is-num">
+                {{ t.kind === 'demo' ? '—' : pesos(t.monthly) }}
+                <span v-if="t.freePeriod && t.billingStartsOn" class="pf-sub pf-free" :title="`Primer cobro: ${fechaCorta(t.billingStartsOn)}`">Gratis hasta {{ fechaCorta(t.billingStartsOn).replace(/\s\d{4}$/, '').replace(' ', '\u00a0') }}</span>
+              </td>
               <td class="is-num">{{ t.cutDay }}</td>
               <td><PlataformaStatusChip :status="chipOf(t)" /></td>
               <td class="is-nowrap">{{ haceCuanto(t.lastActivity, now) }}</td>

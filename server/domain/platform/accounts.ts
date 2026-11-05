@@ -14,6 +14,8 @@ export interface AccountPatch {
   installationFee?: number | null
   installationPaidAt?: string | null
   cutDay?: number
+  freeMonths?: number
+  billingStartsOn?: string | null
   contactName?: string | null
   contactPhone?: string | null
   notes?: string | null

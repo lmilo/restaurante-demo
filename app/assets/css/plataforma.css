@@ -533,6 +533,12 @@
   font-size: 0.8125rem;
   line-height: 1.3;
 }
+.pf-table .pf-free {
+  font-family: var(--or-font-sans);
+  font-weight: 600;
+  color: var(--or-ok, var(--or-fg-2));
+  white-space: normal;
+}
 .pf-table .is-nowrap {
   white-space: nowrap;
 }

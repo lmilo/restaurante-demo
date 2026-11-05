@@ -19,6 +19,7 @@ const totals = computed(() => ({
   paid: rows.value.reduce((s, c) => s + (c.amountPaid ?? 0), 0),
   pending: rows.value.filter((c) => !c.paid).length
 }))
+const freeBars = computed(() => data.value?.freeBars ?? [])
 const METHODS = [
   { v: 'breb', label: 'Bre-B' },
   { v: 'transferencia', label: 'Transferencia' },
@@ -120,12 +121,26 @@ async function saveStatus() {
           <button type="button" class="pf-btn pf-btn--secondary pf-btn--sm" style="align-self: start" @click="refresh()">Reintentar</button>
         </div>
       </div>
-      <div v-else-if="!rows.length" class="pf-empty">
+      <div v-else-if="!rows.length && !freeBars.length" class="pf-empty">
         <Icon name="lucide:receipt" size="32" aria-hidden="true" />
         <strong>No hay cobros en este mes</strong>
-        <span>Los bares demo y los pausados no generan cobro, y los bares nuevos cobran desde su mes de alta.</span>
+        <span>Los bares demo y los pausados no generan cobro, y los bares nuevos cobran desde el primer corte tras sus meses gratis.</span>
       </div>
       <template v-else>
+        <section v-if="freeBars.length" class="pf-card" aria-labelledby="pf-free-h" style="margin-bottom: 1rem">
+          <div class="pf-card__head"><h2 id="pf-free-h" class="pf-h2">En meses gratis</h2><span class="pf-hint">No generan cobro en {{ month }}.</span></div>
+          <ul class="pf-stack" style="gap: 0.5rem; padding: 0; list-style: none; margin: 0">
+            <li v-for="b in freeBars" :key="b.slug">
+              <NuxtLink :to="`/plataforma/bares/${b.slug}`" class="pf-rowlink">{{ b.name }}</NuxtLink>
+              <span class="pf-chip pf-chip--ok" style="margin-left: 0.5rem">Gratis hasta {{ fechaCorta(b.billingStartsOn) }}</span>
+            </li>
+          </ul>
+        </section>
+        <div v-if="!rows.length" class="pf-empty">
+          <strong>Ningún cobro en este mes</strong>
+          <span>Los bares de arriba empiezan a cobrar en la fecha indicada.</span>
+        </div>
+        <template v-else>
         <div class="pf-kpis">
           <div class="pf-kpi"><span class="or-label pf-muted">Por cobrar</span><div class="pf-kpi__v">{{ pesos(totals.expected) }}</div></div>
           <div class="pf-kpi"><span class="or-label pf-muted">Cobrado</span><div class="pf-kpi__v">{{ pesos(totals.paid) }}</div></div>
@@ -170,6 +185,7 @@ async function saveStatus() {
             </tbody>
           </table>
         </div>
+        </template>
       </template>
     </div>
 

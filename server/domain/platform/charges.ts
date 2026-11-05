@@ -35,6 +35,9 @@ export async function ensureCharges(db: Db, month: string, now = new Date()): Pr
   let created = 0
   for (const t of tenants) {
     if (!t.kind || t.kind === 'demo' || t.status === 'suspended') continue
+    // Meses gratis: sin fecha de inicio (aún no se activa) no se cobra; con ella, desde el mes del primer corte.
+    // Se compara por mes porque los periodos empiezan el día 1 y el corte cae dentro del mes.
+    if (!t.billing_starts_on || month < t.billing_starts_on.slice(0, 7)) continue
     // Un bar que nació después del mes no debe nada de ese mes
     if (priceDateKey(new Date(t.created_at)) > monthEnd) continue
     const [covered] = (await db.execute(sql`
@@ -108,6 +111,23 @@ export async function listCharges(db: Db, month: string, now = new Date()): Prom
       suggestPastDue: !paid && today > dueDate && r.status === 'active'
     }
   })
+}
+
+export interface FreeBar {
+  slug: string
+  name: string
+  /** Primer corte que se cobra ('YYYY-MM-DD') */
+  billingStartsOn: string
+}
+
+/** Bares activados que en ese mes aún no cobran (meses gratis): el panel los muestra aparte, no son cobros */
+export async function listFreeBars(db: Db, month: string): Promise<FreeBar[]> {
+  assertMonth(month)
+  const rows = await tenantOverviewRows(db)
+  return rows
+    .filter((t) => t.kind && t.kind !== 'demo' && t.status !== 'suspended' && t.billing_starts_on && month < t.billing_starts_on.slice(0, 7) && month >= priceDateKey(new Date(t.created_at)).slice(0, 7))
+    .map((t) => ({ slug: t.slug, name: t.name, billingStartsOn: t.billing_starts_on! }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
 }
 
 export interface PaymentInput {

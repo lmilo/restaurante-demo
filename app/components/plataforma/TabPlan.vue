@@ -35,6 +35,8 @@ const readInitial = () => {
   fee: acc?.installationFee != null ? String(acc.installationFee) : '',
   feePaidAt: acc?.installationPaidAt ?? '',
   cutDay: acc?.cutDay ?? 5,
+  freeMonths: acc?.freeMonths ?? 2,
+  billingStartsOn: acc?.billingStartsOn ?? '',
   contactName: acc?.contactName ?? '',
   contactPhone: acc?.contactPhone ?? '',
   notes: acc?.notes ?? ''
@@ -64,6 +66,17 @@ const charge = computed(() => chargeAmount({ billingCycle: f.cycle }, effective.
 
 const cutInvalid = computed(() => !Number.isInteger(Number(f.cutDay)) || Number(f.cutDay) < 1 || Number(f.cutDay) > 28)
 
+const freeInvalid = computed(() => !Number.isInteger(Number(f.freeMonths)) || Number(f.freeMonths) < 0 || Number(f.freeMonths) > 12)
+/** Sin fecha = el bar aún no activa su enlace: el cobro arranca solo en ese momento */
+const notActivated = computed(() => !initial.billingStartsOn)
+const billingHint = computed(() => {
+  if (f.kind === 'demo') return 'Una cuenta demo no cobra nunca.'
+  if (notActivated.value) return `Desde la activación + ${Number(f.freeMonths) || 0} ${Number(f.freeMonths) === 1 ? 'mes' : 'meses'}. La fecha se fija cuando el dueño abre su enlace.`
+  return isFreePeriod(initial.billingStartsOn, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }))
+    ? `Gratis hasta el ${fechaCorta(initial.billingStartsOn)}. El primer cobro es ese día.`
+    : 'Ya está cobrando. Cambiar la fecha no modifica los cobros ya generados.'
+})
+
 /** Solo viaja lo que cambió: la auditoría registra los campos tocados */
 const patch = computed(() => {
   const p: Record<string, unknown> = {}
@@ -74,6 +87,8 @@ const patch = computed(() => {
   if (f.fee !== initial.fee) p.installationFee = parsePesos(f.fee)
   if (f.feePaidAt !== initial.feePaidAt) p.installationPaidAt = f.feePaidAt || null
   if (Number(f.cutDay) !== initial.cutDay) p.cutDay = Number(f.cutDay)
+  if (Number(f.freeMonths) !== initial.freeMonths) p.freeMonths = Number(f.freeMonths)
+  if (f.billingStartsOn && f.billingStartsOn !== initial.billingStartsOn) p.billingStartsOn = f.billingStartsOn
   if (f.contactName !== initial.contactName) p.contactName = f.contactName.trim() || null
   if (f.contactPhone !== initial.contactPhone) p.contactPhone = f.contactPhone.trim() || null
   if (f.notes !== initial.notes) p.notes = f.notes.trim() || null
@@ -147,6 +162,20 @@ const KINDS: { v: Kind; label: string }[] = [
           </div>
         </div>
 
+        <div class="pf-grid">
+          <div class="pf-field">
+            <label for="pf-free">Meses gratis (0 a 12)</label>
+            <input id="pf-free" v-model.number="f.freeMonths" class="pf-input pf-input--mono" type="number" min="0" max="12" inputmode="numeric" :aria-invalid="freeInvalid ? true : undefined" aria-describedby="pf-free-e">
+            <p id="pf-free-e" class="pf-err">{{ freeInvalid ? 'Escribe un número entre 0 y 12.' : '' }}</p>
+          </div>
+          <div class="pf-field">
+            <label for="pf-since">Cobra desde</label>
+            <input v-if="!notActivated && f.kind !== 'demo'" id="pf-since" v-model="f.billingStartsOn" class="pf-input" type="date" aria-describedby="pf-since-h">
+            <input v-else id="pf-since" class="pf-input" :value="f.kind === 'demo' ? 'No cobra' : `Desde la activación + ${Number(f.freeMonths) || 0}`" readonly aria-describedby="pf-since-h">
+            <p id="pf-since-h" class="pf-hint">{{ billingHint }}</p>
+          </div>
+        </div>
+
         <label class="pf-switch"><input v-model="f.secondSite" type="checkbox">Segunda sede del mismo dueño (20 % menos sobre la lista)</label>
 
         <div class="pf-grid">
@@ -176,7 +205,7 @@ const KINDS: { v: Kind; label: string }[] = [
         </div>
 
         <div class="pf-actions">
-          <button type="submit" class="pf-btn" :disabled="accAction.busy.value || cutInvalid || !Object.keys(patch).length">{{ accAction.busy.value ? 'Guardando…' : 'Guardar cuenta' }}</button>
+          <button type="submit" class="pf-btn" :disabled="accAction.busy.value || cutInvalid || freeInvalid || !Object.keys(patch).length">{{ accAction.busy.value ? 'Guardando…' : 'Guardar cuenta' }}</button>
           <span v-if="!Object.keys(patch).length" class="pf-hint">Sin cambios por guardar.</span>
         </div>
         <p class="pf-ok" role="status">{{ accAction.notice.value }}</p>

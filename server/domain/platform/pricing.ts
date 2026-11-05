@@ -3,7 +3,7 @@ import { PRICE_ITEMS, type PriceItem, type Prices } from '../../../shared/utils/
 import type { Db, Tx } from '../../db/client'
 import { localDateKey } from '../time'
 
-export { PRICE_ITEMS, PLAN_LABEL, planOf, listMonthly, monthlyFor, chargeAmount } from '../../../shared/utils/pricing'
+export { PRICE_ITEMS, PLAN_LABEL, planOf, listMonthly, monthlyFor, chargeAmount, billingStart, defaultFreeMonths, isFreePeriod } from '../../../shared/utils/pricing'
 export type { PriceItem, Prices, Plan, AccountKind, PricedAccount } from '../../../shared/utils/pricing'
 
 /** Los precios se fijan por fecha de Bogotá: es la fecha con la que se acuerdan con el cliente */

@@ -778,6 +778,10 @@ export const platformAccounts = platform.table(
     installationFee: integer('installation_fee'),
     installationPaidAt: date('installation_paid_at'),
     cutDay: smallint('cut_day').notNull().default(5),
+    /** Meses sin cobro contados desde la activación (fundador: 3, el resto: 2) */
+    freeMonths: smallint('free_months').notNull().default(2),
+    /** Primer corte que se cobra. null = el bar aún no se activa (o es demo): no genera cobros */
+    billingStartsOn: date('billing_starts_on'),
     contactName: text('contact_name'),
     contactPhone: text('contact_phone'),
     notes: text('notes'),
@@ -788,7 +792,8 @@ export const platformAccounts = platform.table(
     check('accounts_kind_chk', sql`${t.kind} in ('pago', 'fundador', 'demo')`),
     check('accounts_price_override_chk', sql`${t.priceOverride} >= 0`),
     check('accounts_billing_cycle_chk', sql`${t.billingCycle} in ('monthly', 'annual')`),
-    check('accounts_cut_day_chk', sql`${t.cutDay} between 1 and 28`)
+    check('accounts_cut_day_chk', sql`${t.cutDay} between 1 and 28`),
+    check('accounts_free_months_chk', sql`${t.freeMonths} between 0 and 12`)
   ]
 )
 
