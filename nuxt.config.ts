@@ -45,9 +45,8 @@ export default defineNuxtConfig({
       { name: 'Figtree', provider: 'google', weights: ['400 800'] },
       { name: 'Atkinson Hyperlegible Mono', provider: 'google', weights: ['400 700'] },
       // Marca Otra Ronda (_producto/_branding/TOKENS.md §Tipografía): solo dentro de [data-surface="producto"].
-      // Archivo 800 normal: @nuxt/fonts 0.14 no expone el eje wdth (la marca pide wdth 112), así que
-      // los titulares salen con el ancho 100. Su Figtree es la de arriba.
-      { name: 'Archivo', provider: 'google', weights: [800], styles: ['normal'] },
+      // Archivo 800 ancho 112 (titulares): @nuxt/fonts 0.14 no sirve el eje wdth, así que se
+      // auto-hospeda en public/fonts con su @font-face en producto.css. Figtree es la de arriba.
       { name: 'IBM Plex Mono', provider: 'google', weights: [400, 600], styles: ['normal'] }
     ]
   },
@@ -96,7 +95,16 @@ export default defineNuxtConfig({
     // Cifra el secreto TOTP del panel de proveedor; se llena con NUXT_PLATFORM_SECRET_KEY (32 bytes en base64)
     platformSecretKey: '',
     // Archivos subidos (logo). Con NUXT_S3_* usa el bucket S3/R2; en dev, sin ellas, usa .data/uploads
-    s3: { endpoint: '', bucket: '', accessKeyId: '', secretAccessKey: '', region: 'auto' }
+    s3: { endpoint: '', bucket: '', accessKeyId: '', secretAccessKey: '', region: 'auto' },
+    // Landing de Otra Ronda (/). Se cambian en runtime con NUXT_PUBLIC_*
+    public: {
+      // Dominio objetivo (aún sin comprar): canonical, og:url y og:image
+      siteUrl: 'https://otraronda.co',
+      // Solo dígitos con indicativo; el enlace es wa.me/<número>
+      contactWhatsapp: '573147450082',
+      // Aún no existe: vacío = la landing no muestra la línea del correo
+      contactEmail: ''
+    }
   },
 
   // Compatibilidad local: un .env viejo con DEMO_MODE=true sigue activando /demo en `nuxt dev`

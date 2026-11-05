@@ -9,6 +9,13 @@ export const PRICE_ITEMS = ['base', 'qrOrdering', 'cashier', 'all', 'installatio
 export type PriceItem = (typeof PRICE_ITEMS)[number]
 export type Prices = Record<PriceItem, number>
 
+/**
+ * Precios de lista vigentes desde el 2026-11-04 (COP por local y por mes, IVA incluido; `installation` es pago único).
+ * Los muestra la landing de Otra Ronda (app/pages/index.vue). La lista que cobra el panel vive en la tabla
+ * `platform.price_list`, y es la que manda: si cambia, cambia también esta (ver _producto/PLANES.md).
+ */
+export const LIST_PRICES: Prices = { base: 99_000, qrOrdering: 29_000, cashier: 39_000, all: 149_000, installation: 800_000 }
+
 export type Plan = 'comandas' | 'comandas_qr' | 'comandas_caja' | 'todo'
 export const PLAN_LABEL: Record<Plan, string> = {
   comandas: 'Comandas',

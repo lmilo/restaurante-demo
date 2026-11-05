@@ -37,7 +37,7 @@
   --or-error: #B42318;
 
   /* Tipografía */
-  --or-font-display: 'Archivo', 'Arial Black', system-ui, sans-serif;   /* wght 800 (wdth 112 pendiente: ver nuxt.config) */
+  --or-font-display: 'Otra Ronda Display', 'Arial Black', system-ui, sans-serif;   /* Archivo wght 800, wdth 112 */
   --or-font-sans: 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
   --or-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
@@ -125,13 +125,25 @@
   outline-offset: 2px;
 }
 
+/* Archivo variable (eje wdth) auto-hospedado, subset latin (OFL, Google Fonts): @nuxt/fonts 0.14 no sirve el eje
+   wdth. Archivo 800 a ancho 112 es el titular de la marca. Si no carga, cae en Arial Black. */
+@font-face {
+  font-family: 'Otra Ronda Display';
+  font-style: normal;
+  font-weight: 800;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('/fonts/archivo-800-w112-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ── Tipografía del producto ──────────────────────────────────────────
    Archivo 800 para titulares y precios; IBM Plex Mono para datos y etiquetas.
    @nuxt/fonts genera el @font-face de las familias que ve declaradas aquí. */
 [data-surface='producto'] .or-display {
-  font-family: 'Archivo', 'Arial Black', system-ui, sans-serif;
+  font-family: var(--or-font-display);
   font-weight: 800;
-  /* La marca pide wdth 112; @nuxt/fonts 0.14 no sirve ese eje y queda en ancho 100 */
+  font-stretch: 112%;
   letter-spacing: var(--or-tracking-display);
 }
 [data-surface='producto'] .or-mono {

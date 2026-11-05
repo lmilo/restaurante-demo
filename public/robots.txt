@@ -1,0 +1,17 @@
+# Solo la landing de Otra Ronda y la carta pública de cada bar (/m/) se indexan. Lo demás es de uso interno.
+User-agent: *
+Allow: /
+Allow: /m/
+Disallow: /plataforma
+Disallow: /activar
+Disallow: /admin
+Disallow: /api
+Disallow: /caja
+Disallow: /cocina
+Disallow: /mesera
+Disallow: /dashboard
+Disallow: /login
+Disallow: /autorizar
+Disallow: /demo
+Disallow: /dev
+Disallow: /carta
