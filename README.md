@@ -140,6 +140,10 @@ La sesión dura 12 h (un turno), vive atada a su dispositivo y se revoca al desa
 | `pnpm db:migrate` | Aplica migraciones con `DATABASE_URL_OWNER` |
 | `pnpm db:seed` | Reinicia el tenant de demo a la semilla |
 | `pnpm db:setup` | `db:migrate` + `db:seed` |
+| `pnpm db:dev-roles` | Habilita `restaurante_platform` en un volumen local ya existente (solo `127.0.0.1`) |
+| `pnpm platform:user` | Crea o administra usuarios del panel `/plataforma` (ver [Panel del proveedor](#panel-del-proveedor-plataforma-despliegue-y-operación)) |
+| `pnpm tenant:create` | Alta de un bar con enlace de activación de 48 h |
+| `pnpm tenant:modules` | Muestra o cambia los módulos del plan de un bar |
 | `pnpm thumbs` | Genera las miniaturas de `public/menu/` (sharp) |
 | `node scripts/fotos-comal.mjs` | Recorta las fotos de producto de Comal Azul desde `_comal/ig/` (solo en local; luego `pnpm db:seed`) |
 | `pnpm smoke` | Smoke test del flujo completo contra el servidor en marcha (`BASE=http://localhost:3210`, requiere `jq`) |
@@ -182,3 +186,82 @@ Producción (Render + Neon, mismo patrón de `gestion-glosas`):
 - `NUXT_TRUSTED_PROXY_HOPS=1` en Render (un proxy delante): el freno de login toma la IP real del final de `X-Forwarded-For`. Con `0` se usa la IP del socket.
 - `pnpm db:migrate` corre con el rol dueño (`DATABASE_URL_OWNER`) en el paso de despliegue, nunca a mano. En Neon, la migración 0001 crea `restaurante_app` como `NOLOGIN`: dale `LOGIN` y una clave desde el panel de Neon o un paso de despliegue revisado (`ALTER ROLE restaurante_app LOGIN PASSWORD …`) y usa ese rol en `DATABASE_URL`.
 - Postgres local escucha solo en `127.0.0.1:5442`. Si tu contenedor se creó antes de ese cambio, recréalo (`docker compose up -d --force-recreate postgres`; el volumen se conserva).
+
+## Panel del proveedor (`/plataforma`): despliegue y operación
+
+Panel de Otra Ronda para dar de alta bares, activar módulos, ver estado de cuenta y cobros. Tiene auth propia (contraseña + 2FA TOTP), sesiones aparte de las del bar y un rol de Postgres aparte. Lo que cruza bares va solo por las funciones `platform_*_overview()` (conteos, fechas y banderas, nunca filas de negocio); el resto de las tablas de bares lo lee el rol bajo RLS.
+
+### Base de datos y rol `restaurante_platform`
+
+- Es un rol con `LOGIN`, sin superusuario, sin `BYPASSRLS` y que **no es dueño** de nada: las políticas RLS le aplican igual que a `restaurante_app`. Sus permisos son mínimos: lectura de las tablas de bares, escritura solo donde el proveedor aprovisiona un bar, y todo el esquema `platform` (cuentas, cobros, lista de precios, usuarios y sesiones del panel, auditoría). La app (`restaurante_app`) no tiene acceso al esquema `platform`.
+- **Los GRANTs los aplica la migración** `server/db/migrations/0012_plataforma.sql`, que corre con el rol dueño (`DATABASE_URL_OWNER`). Si el rol no existe, la migración lo crea como `NOLOGIN` (mismo patrón de 0001 con `restaurante_app`). `docker/postgres-init.sql` solo lo crea con `LOGIN` y clave de desarrollo en volúmenes nuevos; en un volumen que ya existía, `pnpm db:dev-roles` (solo contra `127.0.0.1`/`localhost`).
+- **En producción los cambios de esquema, los GRANTs y las migraciones van solo por un paso de despliegue revisado o el job de migrate de CI, nunca a mano.** Eso incluye dar `LOGIN` y clave al rol.
+- **Neon**, siguiendo el patrón de [`../gestion-glosas/DESPLIEGUE.md`](../gestion-glosas/DESPLIEGUE.md) (§1 Neon, §2 R2, §4 Render):
+  1. Corre `pnpm db:migrate` con `DATABASE_URL_OWNER` en el paso de despliegue. Crea `restaurante_platform` como `NOLOGIN` y le da sus GRANTs.
+  2. En un paso de despliegue revisado (o desde el panel de Neon), habilita el rol: `ALTER ROLE restaurante_platform LOGIN PASSWORD …`, con una clave generada y guardada solo en el gestor de secretos. No le des `SUPERUSER`, `BYPASSRLS` ni propiedad de tablas.
+  3. Pon en el servicio `DATABASE_URL_PLATFORM` con la cadena de ese rol. Usa la cadena *pooled* de Neon, con `?sslmode=require`.
+  4. No corras `pnpm db:seed` contra producción: reinicia datos de demo.
+
+### Variables de entorno nuevas
+
+Solo nombres; los valores van en el gestor de secretos de Render, nunca en el repo. Plantilla en [`.env.example`](.env.example).
+
+| Variable | Para qué | Notas |
+|---|---|---|
+| `DATABASE_URL_PLATFORM` | Conexión del rol `restaurante_platform` | Obligatoria para `/plataforma`, `pnpm platform:user`, `pnpm tenant:create` y `pnpm tenant:modules` |
+| `NUXT_PLATFORM_SECRET_KEY` | Cifra el secreto TOTP de los usuarios del panel | 32 bytes en base64: `openssl rand -base64 32`. Si la cambias, los 2FA ya enrolados dejan de abrir: hay que correr `--reset-2fa` a cada usuario |
+| `NUXT_S3_ENDPOINT` | Endpoint de R2: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | Se lee en runtime |
+| `NUXT_S3_BUCKET` | Bucket de los logos | |
+| `NUXT_S3_ACCESS_KEY_ID`, `NUXT_S3_SECRET_ACCESS_KEY` | Llaves de R2 con permiso solo sobre ese bucket | |
+| `NUXT_S3_REGION` | `auto` en R2 | |
+| `NUXT_PUBLIC_SITE_URL` | Dominio de la landing (canonical, `og:url`, `og:image`) | Por defecto `https://otraronda.co` |
+| `NUXT_PUBLIC_CONTACT_WHATSAPP` | WhatsApp de contacto: solo dígitos con indicativo (`wa.me/<número>`) | |
+| `NUXT_PUBLIC_CONTACT_EMAIL` | Correo de contacto | Vacío = la landing no muestra la línea del correo |
+
+- **Logos en R2.** En desarrollo, con las `NUXT_S3_*` vacías, los logos van a `.data/uploads`. En producción son obligatorias: sin ellas subir un logo falla con un error claro (el disco de Render es efímero; nunca cae a disco en silencio).
+- Las `NUXT_PUBLIC_*` y `NUXT_S3_*` se leen en runtime, no en el build.
+- Para agregar a un `.env` existente las claves nuevas de `.env.example` sin tocar las que ya tiene: `node scripts/setup-env.mjs --add-missing` (imprime los nombres agregados, nunca los valores). Genera `NUXT_PLATFORM_SECRET_KEY` sola.
+
+### Primer usuario del panel
+
+```bash
+pnpm platform:user --email tu@correo.co --name "Tu nombre"   # pide la contraseña (mín. 12 caracteres) por stdin, sin eco
+```
+
+La contraseña nunca va por argumento ni se imprime. En el primer ingreso a `/plataforma/entrar` se configura el 2FA (QR + códigos de recuperación, que se muestran una sola vez). Mantenimiento de un usuario existente:
+
+| Comando | Efecto |
+|---|---|
+| `pnpm platform:user --email … --reset-2fa` | Borra el 2FA y los códigos de recuperación, reinicia el contador de fallos y cierra sus sesiones; reenrola en el próximo ingreso |
+| `pnpm platform:user --email … --disable` | Desactiva al usuario y cierra sus sesiones |
+| `pnpm platform:user --email … --enable` | Lo reactiva |
+
+### Alta de un bar
+
+Desde `/plataforma/bares/nuevo`, o por terminal:
+
+```bash
+pnpm tenant:create --slug mi-bar --name "Mi Bar" --stations barra|cocina|ambas \
+  [--tables 8] [--cashier] [--qr-ordering] [--public-menu] \
+  [--kind pago|fundador|demo] [--price <cop>] [--cut-day <1-28>] [--base <url>]
+```
+
+Crea el bar, local, piso, mesas con QR, estaciones y la cuenta del proveedor, **sin usuarios ni productos**, y imprime un **enlace de activación** `/activar/<token>` de un solo uso que **vence en 48 h**. El dueño crea ahí su nombre y su PIN, y ese mismo paso autoriza su primer dispositivo; después entra a `/admin/bienvenida` y carga la carta (también por CSV). El enlace se ve una sola vez (no se guarda, solo su huella): si se pierde, se genera otro desde el panel. `--base` es el origen con el que se arma el enlace (por defecto `http://localhost:3210`; en producción pasa el dominio real). Ya no existe `--admin-pin`. Si el slug existe, aborta sin tocar nada.
+
+**Módulos del plan** (`tenants.modules`: `cashier`, `qrOrdering`, `publicMenu`): solo el proveedor, desde la pestaña «Plan y cobro» de `/plataforma/bares/<slug>` o con `pnpm tenant:modules --slug mi-bar [--cashier on|off] [--qr-ordering on|off] [--public-menu on|off]` (sin flags solo muestra el estado). El admin del bar los ve en Ajustes, en solo lectura.
+
+### Estados de cuenta
+
+`Al día` (`active`), `Debe` (`past_due`) y `Pausado` (`suspended`); los cambia solo el proveedor desde la pestaña «Estado» del bar y queda en la auditoría. `Debe` solo muestra un aviso al admin del bar. `Pausado` muestra un aviso a todos y bloquea las escrituras nuevas (pedidos nuevos y pedidos QR, con 423 `tenant_suspended`); sigue permitido cobrar, cerrar, anular y recoger lo que ya estaba abierto. La carta pública y la del QR dejan de estar disponibles.
+
+### Landing
+
+`/` muestra la landing de Otra Ronda a quien no tiene sesión ni cookie de equipo; un navegador autorizado como equipo de un bar va a `/login`, y con sesión abierta va a su pantalla de rol. Las imágenes de `public/landing/` (incluida la OG de 1200×630) se regeneran con `node scripts/landing-images.mjs`, a partir de las capturas con datos ficticios de `_producto/landing-src/`.
+
+### Riesgos aceptados
+
+- **Enumeración de correos en el login del panel.** Un correo inexistente o inactivo responde 401 `invalid_credentials`, igual que una contraseña mala, pero una cuenta real con el freno activo responde 429 `account_locked`. Quien provoque fallos repetidos puede inferir qué correos tienen cuenta.
+- **El contador de fallos no decae con el tiempo.** `platform.users.failed_logins` no guarda cuándo fue el último fallo. Hay 5 fallos libres; del sexto en adelante bloquea 60 s, 2 min, 4 min… con tope de 60 min, y el contador sigue subiendo. Se reinicia solo con un segundo factor correcto (código TOTP o de recuperación), con la confirmación del enrolamiento, con la contraseña correcta **solo si la cuenta aún no tiene 2FA**, o con `pnpm platform:user --reset-2fa`. En una cuenta con 2FA, acertar la contraseña no lo reinicia a propósito (si lo hiciera, quien la conozca podría adivinar el TOTP en rondas de 5 intentos). No hay un comando de desbloqueo aparte.
+- **Logos huérfanos en R2.** Al reemplazar o quitar un logo, el archivo anterior puede quedar en el bucket sin referencia.
+- **Límite de pedidos QR en memoria por instancia.** Con varias instancias, limita en el proxy.
+- **Escritura en un GET.** `GET /api/platform/charges` genera las filas de cobro del mes que falten (`ensureCharges`, idempotente) y luego lista.
