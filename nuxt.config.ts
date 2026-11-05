@@ -33,8 +33,8 @@ export default defineNuxtConfig({
 
   modules: ['nuxt-auth-utils', '@nuxt/fonts', '@nuxt/icon'],
 
-  // producto.css: tokens --or-* de Otra Ronda, solo bajo [data-surface="producto"]
-  css: ['~/assets/css/main.css', '~/assets/css/producto.css'],
+  // producto.css: tokens --or-* de Otra Ronda, solo bajo [data-surface="producto"]; plataforma.css: componentes .pf-* del panel del proveedor
+  css: ['~/assets/css/main.css', '~/assets/css/producto.css', '~/assets/css/plataforma.css'],
 
   // Se descargan en build y se sirven desde /_fonts: cero peticiones a Google en producción
   fonts: {

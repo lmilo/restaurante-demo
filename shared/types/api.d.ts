@@ -97,3 +97,18 @@ export type ApiFetch = <
   url: R,
   opts?: O & ApiExtras
 ) => Promise<TypedInternalResponse<R, T, NitroFetchOptions<R> extends O ? 'get' : ExtractedRouteMethod<R, O>>>
+
+// ── Panel del proveedor (/plataforma) ────────────────────────────────
+export type PlatformMe = ApiResponse<'/api/platform/auth/me'>
+export type PlatformTenants = ApiResponse<'/api/platform/tenants'>
+export type PlatformTenant = Item<PlatformTenants>
+export type PlatformTenantDetail = ApiResponse<'/api/platform/tenants/:slug'>
+export type PlatformUsage = ApiResponse<'/api/platform/tenants/:slug/usage'>
+export type PlatformWeek = Item<PlatformUsage['weeks']>
+export type PlatformPrices = ApiResponse<'/api/platform/prices'>
+export type PlatformCharges = ApiResponse<'/api/platform/charges'>
+export type PlatformCharge = Item<PlatformCharges['charges']>
+export type PlatformDevice = Item<ApiResponse<'/api/platform/devices'>>
+export type PlatformTenantDevice = Item<ApiResponse<'/api/platform/tenants/:slug/devices'>>
+export type PlatformTenantUser = Item<ApiResponse<'/api/platform/tenants/:slug/users'>>
+export type PlatformCreated = ApiResponse<'/api/platform/tenants', 'post'>
