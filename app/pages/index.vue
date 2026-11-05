@@ -212,12 +212,10 @@ useHead({
         <div class="l-wrap">
           <p class="or-label l-muted">El sábado sin Otra Ronda</p>
           <h2 id="sabado-title" class="or-display l-h2 l-sr">El sábado sin Otra Ronda</h2>
-          <figure class="l-quote">
-            <blockquote>
-              <p>Un sábado la mesera hace cuarenta viajes a la barra con la libreta. El barman no le entiende la letra, la picada de la 7 termina en la 9 y una mesa se cansa de esperar y se va. Yo me entero el domingo, cuando ya no hay nada que hacer.</p>
-            </blockquote>
-            <figcaption class="or-label l-muted">Lo que se oye en la barra un domingo</figcaption>
-          </figure>
+          <!-- Escena compuesta, no testimonio: va en segunda persona, sin comillas ni atribución -->
+          <div class="l-quote">
+            <p>Un sábado tu mesera hace cuarenta viajes a la barra con la libreta. El barman no le entiende la letra, la picada de la 7 termina en la 9 y una mesa se cansa de esperar y se va. Te enteras el domingo, cuando ya no hay nada que hacer.</p>
+          </div>
           <ul class="l-pains" role="list">
             <li>
               <h3 class="l-h3">Viajes</h3>
@@ -467,10 +465,8 @@ useHead({
 }
 
 /* 2 · Sábado */
-.l-quote { margin: 32px 0 0; max-width: 62ch; border-left: 4px solid var(--or-fg); padding-left: 20px; }
-.l-quote blockquote { margin: 0; }
+.l-quote { margin: 32px 0 0; max-width: 62ch; }
 .l-quote p { font-size: clamp(1.375rem, 1.6vw + 1rem, 1.875rem); line-height: 1.35; font-weight: 600; }
-.l-quote figcaption { margin-top: 16px; }
 .l-pains { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 28px; }
 .l-pains li { border-top: 1.5px dashed var(--or-rule); padding-top: 16px; }
 .l-pains p { margin-top: 8px; color: var(--or-fg-2); }
