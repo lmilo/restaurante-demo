@@ -22,7 +22,8 @@ function files(dir: string): string[] {
 const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts', 'public/orders/[qrToken].post.ts']
 
 describe('permisos por rol', () => {
-  const handlers = files(API).filter((f) => f.endsWith('.ts'))
+  // server/api/platform tiene su propia autenticación (sesión de proveedor, sin roles de restaurante): se revisa abajo
+  const handlers = files(API).filter((f) => f.endsWith('.ts') && !relative(API, f).startsWith('platform/'))
   const writes = handlers.filter((f) => !f.endsWith('.get.ts'))
 
   it('hay handlers de escritura que revisar', () => {
@@ -40,6 +41,17 @@ describe('permisos por rol', () => {
       expect(roles).not.toContain('cocina')
     })
   }
+
+  it('panel de proveedor: todo handler usa definePlatformHandler (salvo el login, que frena por IP y por cuenta) y nada usa la sesión del personal', () => {
+    const platformFiles = files(join(API, 'platform')).filter((f) => f.endsWith('.ts'))
+    expect(platformFiles.length).toBeGreaterThan(0)
+    for (const f of platformFiles) {
+      const src = readFileSync(f, 'utf8')
+      const rel = relative(API, f)
+      if (rel !== 'platform/auth/login.post.ts') expect(src, rel).toMatch(/definePlatformHandler\(/)
+      expect(src, rel).not.toMatch(/getUserSession|setUserSession|requireAuth|defineStaffHandler/)
+    }
+  })
 
   it('S4: cocina no lee órdenes, cuentas ni mesas (dinero y comensales ajenos)', () => {
     for (const rel of ['orders/index.get.ts', 'orders/[id]/index.get.ts', 'orders/[id]/bill.get.ts', 'tables/index.get.ts']) {

@@ -20,7 +20,9 @@ export default defineConfig({
     env: {
       DATABASE_URL: env.DATABASE_URL_TEST ?? '',
       DATABASE_URL_PLATFORM: env.DATABASE_URL_TEST_PLATFORM ?? '',
-      DATABASE_URL_TEST_OWNER: env.DATABASE_URL_TEST_OWNER ?? ''
+      DATABASE_URL_TEST_OWNER: env.DATABASE_URL_TEST_OWNER ?? '',
+      // Llave fija SOLO para tests (32 bytes en base64); nunca la del .env
+      NUXT_PLATFORM_SECRET_KEY: Buffer.alloc(32, 7).toString('base64')
     }
   }
 })

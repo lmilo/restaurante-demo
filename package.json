@@ -19,6 +19,7 @@
     "db:studio": "drizzle-kit studio",
     "device:code": "tsx --env-file=.env scripts/device-code.mjs",
     "tenant:create": "tsx --env-file=.env scripts/tenant-create.mjs",
+    "platform:user": "tsx --env-file=.env scripts/platform-user.mjs",
     "tenant:modules": "tsx --env-file=.env scripts/tenant-modules.mjs",
     "thumbs": "node scripts/thumbs.mjs",
     "smoke": "bash scripts/smoke.sh",

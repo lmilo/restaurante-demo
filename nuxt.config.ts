@@ -86,7 +86,9 @@ export default defineNuxtConfig({
     demoMode: false,
     // Proxies de confianza delante de la app (NUXT_TRUSTED_PROXY_HOPS=1 en Render); 0 = ignora X-Forwarded-For
     trustedProxyHops: 0,
-    defaultTenantSlug: process.env.DEFAULT_TENANT_SLUG || 'demo'
+    defaultTenantSlug: process.env.DEFAULT_TENANT_SLUG || 'demo',
+    // Cifra el secreto TOTP del panel de proveedor; se llena con NUXT_PLATFORM_SECRET_KEY (32 bytes en base64)
+    platformSecretKey: ''
   },
 
   // Compatibilidad local: un .env viejo con DEMO_MODE=true sigue activando /demo en `nuxt dev`
