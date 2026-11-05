@@ -47,6 +47,9 @@ function openProduct(p: AdminProduct | null) {
   sheetOpen.value = true
 }
 
+// Importar carta desde CSV
+const importOpen = ref(false)
+
 // Categoría: diálogo
 const catOpen = ref(false)
 const catEditing = ref<Category | null>(null)
@@ -141,6 +144,7 @@ function onToggle(p: AdminProduct, on: boolean) {
         <div class="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <div class="min-w-56 flex-1"><UiInput v-model="query" icon="search" placeholder="Buscar producto" aria-label="Buscar producto" /></div>
           <UiSwitch v-model="showInactive" label="Ver desactivados" />
+          <UiButton variant="secondary" icon="file-up" @click="importOpen = true">Importar desde CSV</UiButton>
           <UiButton icon="plus" @click="openProduct(null)">Nuevo producto</UiButton>
         </div>
         <div v-if="loading" class="p-4"><UiSkeleton :lines="6" /></div>
@@ -185,6 +189,7 @@ function onToggle(p: AdminProduct, on: boolean) {
     </div>
 
     <AdminProductSheet v-model:open="sheetOpen" :product="editing" :categories="cats.items.value" :stations="activeStations" :groups="groups.items.value" :default-category-id="selected === 'all' ? null : selected" @saved="reload" />
+    <AdminMenuImportSheet v-model:open="importOpen" @imported="reload" />
     <AdminCategoryDialog v-model:open="catOpen" :category="catEditing" :stations="activeStations" :next-sort="(sortedCats.at(-1)?.sort ?? 0) + 1" @saved="cats.load" />
     <AdminConfirmDeactivate v-model:open="confirm.open" :title="`¿Desactivar ${confirm.name}?`" :description="confirm.kind === 'product' ? 'Deja de aparecer en la carta y en la app de la mesera. Las órdenes anteriores no cambian y puedes activarlo otra vez.' : 'Sus platos dejan de mostrarse en la carta. Puedes activarla otra vez.'" :loading="confirm.busy" @confirm="doDeactivate" />
   </AdminShell>

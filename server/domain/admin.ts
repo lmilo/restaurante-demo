@@ -297,7 +297,7 @@ function unsatisfiableGroup(g: Pick<GroupCount, 'id' | 'name' | 'minSelect' | 'o
  * elegir (hasta maxSelect por grupo). Si baja de 0, pedir ese producto rompería el
  * CHECK de la base: se rechaza al configurar, no al pedir.
  */
-async function assertNoNegativeLine(ctx: TenantCtx, productIds: string[]) {
+export async function assertNoNegativeLine(ctx: TenantCtx, productIds: string[]) {
   if (!productIds.length) return
   const prods = await ctx.tx.select().from(products).where(inArray(products.id, productIds))
   const tree = await loadModifierTree(ctx, productIds)
