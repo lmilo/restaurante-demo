@@ -184,7 +184,8 @@ Producción (Render + Neon, mismo patrón de `gestion-glosas`):
 
 - `NUXT_DEMO_MODE`: se lee en **runtime**; déjala en `false` salvo en el servicio de la demo comercial. Un build hecho con `DEMO_MODE=true` ya no la activa.
 - `NUXT_TRUSTED_PROXY_HOPS=1` en Render (un proxy delante): el freno de login toma la IP real del final de `X-Forwarded-For`. Con `0` se usa la IP del socket.
-- `pnpm db:migrate` corre con el rol dueño (`DATABASE_URL_OWNER`) en el paso de despliegue, nunca a mano. En Neon, la migración 0001 crea `restaurante_app` como `NOLOGIN`: dale `LOGIN` y una clave desde el panel de Neon o un paso de despliegue revisado (`ALTER ROLE restaurante_app LOGIN PASSWORD …`) y usa ese rol en `DATABASE_URL`.
+- Las migraciones de producción corren solo con el workflow **«Migrar producción»** (`.github/workflows/migrate.yml`): se lanza a mano en Actions con el commit a migrar, espera la aprobación del environment `production` y usa el secreto `DATABASE_URL_OWNER` (rol dueño). Nunca `pnpm db:migrate` contra Neon desde un portátil (a diferencia de `gestion-glosas`, que sí lo hace).
+- Configuración única en GitHub: Settings › Environments › `production` con revisores obligatorios y el secreto `DATABASE_URL_OWNER`. En Neon, la migración 0001 crea `restaurante_app` como `NOLOGIN`: dale `LOGIN` y una clave desde el panel de Neon o un paso de despliegue revisado (`ALTER ROLE restaurante_app LOGIN PASSWORD …`) y usa ese rol en `DATABASE_URL`.
 - Postgres local escucha solo en `127.0.0.1:5442`. Si tu contenedor se creó antes de ese cambio, recréalo (`docker compose up -d --force-recreate postgres`; el volumen se conserva).
 
 ## Panel del proveedor (`/plataforma`): despliegue y operación
@@ -195,7 +196,7 @@ Panel de Otra Ronda para dar de alta bares, activar módulos, ver estado de cuen
 
 - Es un rol con `LOGIN`, sin superusuario, sin `BYPASSRLS` y que **no es dueño** de nada: las políticas RLS le aplican igual que a `restaurante_app`. Sus permisos son mínimos: lectura de las tablas de bares, escritura solo donde el proveedor aprovisiona un bar, y todo el esquema `platform` (cuentas, cobros, lista de precios, usuarios y sesiones del panel, auditoría). La app (`restaurante_app`) no tiene acceso al esquema `platform`.
 - **Los GRANTs los aplica la migración** `server/db/migrations/0012_plataforma.sql`, que corre con el rol dueño (`DATABASE_URL_OWNER`). Si el rol no existe, la migración lo crea como `NOLOGIN` (mismo patrón de 0001 con `restaurante_app`). `docker/postgres-init.sql` solo lo crea con `LOGIN` y clave de desarrollo en volúmenes nuevos; en un volumen que ya existía, `pnpm db:dev-roles` (solo contra `127.0.0.1`/`localhost`).
-- **En producción los cambios de esquema, los GRANTs y las migraciones van solo por un paso de despliegue revisado o el job de migrate de CI, nunca a mano.** Eso incluye dar `LOGIN` y clave al rol.
+- **En producción los cambios de esquema, los GRANTs y las migraciones van solo por el workflow «Migrar producción» (o una migración nueva que él aplique), nunca a mano.** Eso incluye dar `LOGIN` y clave al rol.
 - **Neon**, siguiendo el patrón de [`../gestion-glosas/DESPLIEGUE.md`](../gestion-glosas/DESPLIEGUE.md) (§1 Neon, §2 R2, §4 Render):
   1. Corre `pnpm db:migrate` con `DATABASE_URL_OWNER` en el paso de despliegue. Crea `restaurante_platform` como `NOLOGIN` y le da sus GRANTs.
   2. En un paso de despliegue revisado (o desde el panel de Neon), habilita el rol: `ALTER ROLE restaurante_platform LOGIN PASSWORD …`, con una clave generada y guardada solo en el gestor de secretos. No le des `SUPERUSER`, `BYPASSRLS` ni propiedad de tablas.

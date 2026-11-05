@@ -1,0 +1,37 @@
+name: Migrar producción
+
+# Único camino para aplicar migraciones (esquema, RLS, GRANTs, roles) en producción.
+# Se lanza a mano desde Actions › «Migrar producción» y espera la aprobación del environment
+# `production` (revisores obligatorios en Settings › Environments). Nunca se migra a mano desde un portátil.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit o rama a migrar (debe haber pasado CI)
+        required: true
+        default: main
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Rol dueño de Neon (cadena pooled con sslmode=require), guardado como secreto del environment
+      - name: Aplicar migraciones
+        env:
+          DATABASE_URL_OWNER: ${{ secrets.DATABASE_URL_OWNER }}
+        run: pnpm exec tsx server/db/migrate.ts
