@@ -1,9 +1,10 @@
 // Alta de un restaurante nuevo (tenant) desde la terminal. Necesita acceso local a la base
 // (DATABASE_URL_PLATFORM de .env). Corre con tsx: importa el dominio en TS.
 //
-//   pnpm tenant:create --slug mi-bar --name "Mi Bar" --stations barra --qr-ordering --public-menu \
-//     [--tables 8] [--cashier] [--kind pago|fundador|demo] [--price <cop>] [--cut-day <1-28>] [--base <url>]
+//   pnpm tenant:create --slug mi-bar --name "Mi Bar" --stations barra --qr-ordering \
+//     [--tables 8] [--cashier] [--no-public-menu] [--kind pago|fundador|demo] [--price <cop>] [--cut-day <1-28>] [--base <url>]
 //
+// La carta pública viene encendida: es parte de la base (PLANES.md). `--no-public-menu` la apaga.
 // Crea tenant, local, piso, mesas con QR aleatorio, estaciones y la cuenta del proveedor, SIN usuarios, y
 // emite un enlace de activación de 48 h: el dueño crea ahí su PIN. Sin productos: la carta se carga desde Admin.
 // Si el slug ya existe, aborta sin tocar nada.
@@ -13,7 +14,7 @@ import { createTenantAssisted } from '../server/domain/platform/onboarding'
 
 const USAGE =
   'Uso: pnpm tenant:create --slug <slug> --name <nombre> --stations barra|cocina|ambas\n' +
-  '       [--tables <n>] [--cashier] [--qr-ordering] [--public-menu]\n' +
+  '       [--tables <n>] [--cashier] [--qr-ordering] [--no-public-menu]\n' +
   '       [--kind pago|fundador|demo] [--price <cop>] [--cut-day <1-28>] [--base <url>]'
 
 function fail(msg) {
@@ -24,6 +25,7 @@ function fail(msg) {
 let values
 try {
   ;({ values } = parseArgs({
+    allowNegative: true,
     options: {
       slug: { type: 'string' },
       name: { type: 'string' },
@@ -31,7 +33,7 @@ try {
       tables: { type: 'string', default: '8' },
       cashier: { type: 'boolean', default: false },
       'qr-ordering': { type: 'boolean', default: false },
-      'public-menu': { type: 'boolean', default: false },
+      'public-menu': { type: 'boolean', default: true },
       kind: { type: 'string', default: 'pago' },
       price: { type: 'string' },
       'cut-day': { type: 'string' },

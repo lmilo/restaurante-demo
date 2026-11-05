@@ -243,7 +243,7 @@ Desde `/plataforma/bares/nuevo`, o por terminal:
 
 ```bash
 pnpm tenant:create --slug mi-bar --name "Mi Bar" --stations barra|cocina|ambas \
-  [--tables 8] [--cashier] [--qr-ordering] [--public-menu] \
+  [--tables 8] [--cashier] [--qr-ordering] [--no-public-menu] \
   [--kind pago|fundador|demo] [--price <cop>] [--cut-day <1-28>] [--base <url>]
 ```
 
