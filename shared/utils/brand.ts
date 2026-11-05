@@ -73,9 +73,76 @@ export function brandIssues(colors: BrandColors): string[] {
   return issues
 }
 
+/**
+ * Pares tipográficos curados (lista cerrada: el bar elige uno, no escribe fuentes libres).
+ * `display` = titulares, títulos de la carta y precios grandes; `script` = nombre del bar sin logo y lema.
+ * Las familias nuevas se cargan en nuxt.config.ts (@nuxt/fonts); `neutra` solo usa Figtree, que ya va en el bundle.
+ */
+export const FONT_PAIR_KEYS = ['neutra', 'comal', 'bistro', 'taller'] as const
+export type FontPairKey = (typeof FONT_PAIR_KEYS)[number]
+
+export interface FontPair {
+  label: string
+  description: string
+  display: { family: string; weight: number }
+  script: { family: string; weight: number; style: 'normal' | 'italic' }
+}
+
+export const FONT_PAIRS: Record<FontPairKey, FontPair> = {
+  neutra: {
+    label: 'Neutra',
+    description: 'Sans redondeada y sólida. La de cualquier bar nuevo.',
+    display: { family: "'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif", weight: 800 },
+    script: { family: "'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif", weight: 800, style: 'normal' }
+  },
+  comal: {
+    label: 'Comal Azul',
+    description: 'Titulares condensados en mayúsculas y nombre a pincel.',
+    display: { family: "'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif", weight: 400 },
+    script: { family: "'Kaushan Script', 'Brush Script MT', cursive", weight: 400, style: 'normal' }
+  },
+  bistro: {
+    label: 'Bistró',
+    description: 'Serif con carácter, para cartas de cocina de autor.',
+    display: { family: "'Fraunces', Georgia, 'Times New Roman', serif", weight: 800 },
+    script: { family: "'Fraunces', Georgia, 'Times New Roman', serif", weight: 700, style: 'italic' }
+  },
+  taller: {
+    label: 'Taller',
+    description: 'Condensada de rótulo industrial, muy legible a distancia.',
+    display: { family: "'Barlow Condensed', 'Arial Narrow', sans-serif", weight: 700 },
+    script: { family: "'Barlow Condensed', 'Arial Narrow', sans-serif", weight: 700, style: 'normal' }
+  }
+}
+
+export function isFontPairKey(v: unknown): v is FontPairKey {
+  return typeof v === 'string' && (FONT_PAIR_KEYS as readonly string[]).includes(v)
+}
+
+/**
+ * Par tipográfico de un bar. Sin `fonts` guardado, el kit de Comal Azul del repo (logo en /brand/) conserva
+ * su par de siempre; cualquier otro bar nace con la tipografía neutra. La regla del kit vive solo aquí (`usesComalKit`): ProductRow también la usa.
+ */
+export function usesComalKit(brand?: { logoUrl?: string | null } | null): boolean {
+  return brand?.logoUrl?.startsWith('/brand/') ?? false
+}
+
+export function resolveFontPair(brand?: { fonts?: string | null; logoUrl?: string | null } | null): FontPairKey {
+  if (isFontPairKey(brand?.fonts)) return brand.fonts
+  return usesComalKit(brand) ? 'comal' : 'neutra'
+}
+
 /** Variables CSS de la marca del tenant, listas para el atributo style de <html> */
-export function brandVars(colors?: BrandColors | null): Record<string, string> {
+export function brandVars(colors?: BrandColors | null, fonts?: FontPairKey | null): Record<string, string> {
   const vars: Record<string, string> = {}
+  if (fonts) {
+    const pair = FONT_PAIRS[fonts]
+    vars['--tenant-font-display'] = pair.display.family
+    vars['--tenant-display-weight'] = String(pair.display.weight)
+    vars['--tenant-font-script'] = pair.script.family
+    vars['--tenant-script-weight'] = String(pair.script.weight)
+    vars['--tenant-script-style'] = pair.script.style
+  }
   if (colors?.primary && HEX.test(colors.primary)) {
     vars['--tenant-brand'] = colors.primary
     vars['--tenant-on-brand'] = onColor(colors.primary)
@@ -93,8 +160,8 @@ export function brandVars(colors?: BrandColors | null): Record<string, string> {
 }
 
 /** Igual que brandVars pero como texto "a:b;c:d" */
-export function brandStyle(colors?: BrandColors | null): string {
-  return Object.entries(brandVars(colors))
+export function brandStyle(colors?: BrandColors | null, fonts?: FontPairKey | null): string {
+  return Object.entries(brandVars(colors, fonts))
     .map(([k, v]) => `${k}:${v}`)
     .join(';')
 }

@@ -39,6 +39,8 @@ export interface TenantSettings {
     /** Lema bajo el logo en la carta pública; null = no se muestra */
     tagline: string | null
     colors: { primary: string; secondary: string; accent: string }
+    /** Par tipográfico curado (FONT_PAIR_KEYS en shared/utils/brand.ts). Ausente = neutra (o comal si usa el kit /brand/) */
+    fonts?: 'neutra' | 'comal' | 'bistro' | 'taller'
   }
   tipsEnabled: boolean
   /** Módulos que el tenant enciende o apaga; apagar un módulo gatea, no borra código */

@@ -99,7 +99,7 @@ const method = (m: string) => METHOD_LABEL[m as PaymentMethod] ?? m
 }
 .pos-receipt p { margin: 0 0 1.5mm; }
 .pos-center { text-align: center; }
-.pos-name { font-family: 'Bebas Neue', 'Arial Narrow', sans-serif; font-size: 20px; letter-spacing: 0.02em; line-height: 1.15; margin-bottom: 1mm !important; }
+.pos-name { font-family: var(--font-display); font-weight: var(--tenant-display-weight, 800); font-size: 20px; letter-spacing: 0.02em; line-height: 1.15; margin-bottom: 1mm !important; }
 .pos-strong { font-weight: 800; }
 .pos-small { font-size: 9.5px; }
 .pos-block { display: block; }

@@ -95,15 +95,15 @@ const selectedLive = computed(() => {
       <UiBrandLogo class="h-11" />
       <span v-if="mode === 'table' && 'table' in menu" class="shrink-0 rounded-pill bg-surface-2 px-3 py-1 text-sm font-bold text-ink">Mesa {{ menu.table.label }}</span>
     </header>
-    <!-- Kaushan solo aquí y en el logo (TOKENS.md §Tipografía) -->
-    <p v-if="tagline" class="pb-3 font-script text-[34px] leading-none text-brand">{{ tagline }}</p>
+    <!-- La fuente script del par del bar solo va aquí y en el logo (TOKENS.md §Tipografía) -->
+    <p v-if="tagline" class="pb-3 font-script fw-script text-[34px] leading-none text-brand">{{ tagline }}</p>
   <p v-if="ordering" class="pb-2 text-sm text-ink-muted">Toca un plato para agregarlo a tu pedido. Se envía directo a la barra o la cocina.</p>
 
     <CartaCategoryChips v-if="categories.length > 1" :categories="categories" :active="active" @select="goTo" />
 
     <main aria-live="polite">
       <section v-for="(c, ci) in categories" :id="`cat-${c.id}`" :key="c.id" class="scroll-mt-[60px] pt-5" :aria-labelledby="`h-${c.id}`">
-        <h2 :id="`h-${c.id}`" class="mb-1 font-display text-[32px] font-normal leading-none tracking-wide">{{ c.name }}</h2>
+        <h2 :id="`h-${c.id}`" class="mb-1 font-display fw-display text-[32px] leading-none tracking-wide">{{ c.name }}</h2>
         <CartaProductRow v-for="(p, pi) in c.products" :key="p.id" :product="p" :eager="ci === 0 && pi < 3" @open="openProduct" />
       </section>
       <UiEmptyState v-if="!categories.length" icon="martini" title="Esta sección vuelve pronto." />

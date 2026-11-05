@@ -49,7 +49,7 @@ const retry = () => clearError({ redirect: route.fullPath })
 
       <div class="flex flex-col gap-3">
         <p class="font-mono text-[15px] font-bold tabular text-ink-muted" aria-label="Código de error">{{ status }}</p>
-        <h1 id="error-title" :class="['text-[32px] font-extrabold leading-tight', isCarta && 'font-display font-normal']">{{ copy.title }}</h1>
+        <h1 id="error-title" :class="['text-[32px] leading-tight', isCarta ? 'font-display fw-display' : 'font-extrabold']">{{ copy.title }}</h1>
         <p class="max-w-[44ch] text-[17px] leading-relaxed text-ink-muted">{{ copy.body }}</p>
       </div>
 

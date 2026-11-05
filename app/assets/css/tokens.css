@@ -30,11 +30,14 @@
 
 @theme {
   /* ── Tipografía ─────────────────────────────────────────────────── */
-  /* Bebas Neue: titulares, TV y precios grandes (solo mayúsculas, un peso: nunca font-bold encima).
-     Kaushan Script: SOLO el logotipo y el título grande de la carta, nunca interfaz.
+  /* Display y script son POR BAR: el layout escribe --tenant-font-* desde settings.brand.fonts
+     (shared/utils/brand.ts, pares curados). Sin ellos, neutra: Figtree 800. Bebas Neue y Kaushan Script
+     son del par `comal` (_branding/TOKENS.md §Tipografía), no del producto.
+     Display: titulares, títulos de la carta y precios grandes. Script: SOLO nombre del bar sin logo y lema.
+     El peso va aparte (.fw-display / .fw-script): Bebas solo existe en 400 y la neutra pide 800.
      Figtree: interfaz y cuerpo, con cifras tabulares para caja. */
-  --font-display: 'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif;
-  --font-script: 'Kaushan Script', 'Brush Script MT', cursive;
+  --font-display: var(--tenant-font-display, 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif);
+  --font-script: var(--tenant-font-script, 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif);
   --font-sans: 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 

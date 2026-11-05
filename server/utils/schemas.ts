@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { COMP_REASONS, PAYMENT_METHODS, ROLES } from '../../shared/types'
+import { FONT_PAIR_KEYS } from '../../shared/utils/brand'
 
 /** Esquemas zod reutilizados por varios endpoints */
 export const uuid = z.uuid()
@@ -29,6 +30,8 @@ export const newItem = z.object({
 export const paymentMethod = z.enum(PAYMENT_METHODS as [string, ...string[]]).transform((m) => m as (typeof PAYMENT_METHODS)[number])
 export const role = z.enum(ROLES as [string, ...string[]]).transform((r) => r as (typeof ROLES)[number])
 export const pin = z.string().regex(/^\d{4}$/, 'El PIN debe tener 4 dígitos')
+/** Par tipográfico del bar: lista cerrada (shared/utils/brand.ts), nunca una fuente escrita a mano */
+export const fontPairKey = z.enum(FONT_PAIR_KEYS)
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 /** URL de imagen o logo: https absoluta (R2, CDN) o ruta del mismo sitio ("/menu/flan.jpg", "/brand/logo.svg") */
 export const assetUrl = z.union([z.url({ protocol: /^https$/ }), z.string().regex(/^\/(?!\/)[\w\-./]+$/, 'Ruta inválida').refine((v) => !v.split('/').some((seg) => seg === '..' || seg === '.'), 'Ruta inválida')]).pipe(z.string().max(500))

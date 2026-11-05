@@ -38,8 +38,10 @@ export function useTenantBrand() {
     name: computed(() => brand.value?.name ?? ''),
     logoUrl: computed(() => brand.value?.logoUrl ?? null),
     colors: computed(() => brand.value?.colors ?? null),
+    /** Clave del par tipográfico (shared/utils/brand.ts): fonts del bar, o comal si usa el kit /brand/, o neutra */
+    fontPair: computed(() => resolveFontPair(brand.value)),
     /** Texto para <html style>: "--tenant-brand:#18181B;…" */
-    style: computed(() => brandStyle(brand.value?.colors)),
+    style: computed(() => brandStyle(brand.value?.colors, brand.value ? resolveFontPair(brand.value) : null)),
     refresh,
     setBrand
   }

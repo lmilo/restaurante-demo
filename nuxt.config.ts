@@ -39,9 +39,13 @@ export default defineNuxtConfig({
   // Se descargan en build y se sirven desde /_fonts: cero peticiones a Google en producción
   fonts: {
     families: [
-      // Marca Comal Azul (_branding/TOKENS.md §Tipografía): Kaushan solo para el logotipo y el título de la carta
+      // Par `comal` (_branding/TOKENS.md §Tipografía): Kaushan solo para el logotipo y el título de la carta
       { name: 'Bebas Neue', provider: 'google', weights: [400] },
       { name: 'Kaushan Script', provider: 'google', weights: [400] },
+      // Pares de settings.brand.fonts (shared/utils/brand.ts). Fraunces (bistro) y Barlow Condensed (taller)
+      // solo pesan si un bar los elige: @nuxt/fonts sirve el @font-face y el navegador baja el archivo al usarlo.
+      { name: 'Fraunces', provider: 'google', weights: ['700 800'], styles: ['normal', 'italic'] },
+      { name: 'Barlow Condensed', provider: 'google', weights: [700], styles: ['normal'] },
       { name: 'Figtree', provider: 'google', weights: ['400 800'] },
       { name: 'Atkinson Hyperlegible Mono', provider: 'google', weights: ['400 700'] },
       // Marca Otra Ronda (_producto/_branding/TOKENS.md §Tipografía): solo dentro de [data-surface="producto"].

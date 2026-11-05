@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { updateSettings } from '../../domain/admin'
 import { DomainError } from '../../domain/errors'
 import { isValidTimeZone } from '../../domain/time'
-import { assetUrl, hexColor } from '../../utils/schemas'
+import { assetUrl, fontPairKey, hexColor } from '../../utils/schemas'
 
 const schema = z.object({
   brand: z
@@ -11,7 +11,8 @@ const schema = z.object({
       // Además de URL/ruta del sitio, el logo subido (/api/public/brand/<slug>/logo?v=<sha8>)
       logoUrl: z.union([assetUrl, z.string().regex(/^\/api\/public\/brand\/[a-z0-9-]+\/logo\?v=[0-9a-f]{8}$/)]).nullable().optional(),
       tagline: z.string().trim().max(60).transform((v) => v || null).nullable().optional(),
-      colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional()
+      colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional(),
+      fonts: fontPairKey.optional()
     })
     .optional(),
   tipsEnabled: z.boolean().optional(),

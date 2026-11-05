@@ -20,7 +20,7 @@ const failed = ref(false)
 // El isotipo y la guirnalda de /brand/ son del kit de Comal Azul: solo los ve el bar que usa ese kit.
 // Cualquier otro bar, sin foto, ve un ícono neutro sobre su propio color (nunca la marca de otro cliente).
 const brand = useTenantBrand()
-const comalKit = computed(() => brand.logoUrl.value?.startsWith('/brand/') ?? false)
+const comalKit = computed(() => usesComalKit(brand.brand.value))
 </script>
 
 <template>

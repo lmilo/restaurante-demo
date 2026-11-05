@@ -572,7 +572,7 @@ export async function getSettings(ctx: TenantCtx) {
 }
 
 export interface SettingsPatch {
-  brand?: { name?: string; logoUrl?: string | null; tagline?: string | null; colors?: Partial<TenantSettings['brand']['colors']> }
+  brand?: { name?: string; logoUrl?: string | null; tagline?: string | null; colors?: Partial<TenantSettings['brand']['colors']>; fonts?: TenantSettings['brand']['fonts'] }
   tipsEnabled?: boolean
   qrOrderingOnlyOpenTable?: boolean
   kitchenThresholds?: Partial<TenantSettings['kitchenThresholds']>
@@ -584,7 +584,7 @@ export async function updateSettings(ctx: TenantCtx, patch: SettingsPatch) {
   const t = await loadTenant(ctx)
   const { modules: _modules, ...s } = t.settings
   const next: Omit<TenantSettings, 'modules'> = {
-    brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl, tagline: patch.brand?.tagline }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
+    brand: { ...s.brand, ...pick({ name: patch.brand?.name, logoUrl: patch.brand?.logoUrl, tagline: patch.brand?.tagline, fonts: patch.brand?.fonts }), colors: { ...s.brand.colors, ...pick(patch.brand?.colors ?? {}) } },
     tipsEnabled: patch.tipsEnabled ?? s.tipsEnabled,
     qrOrderingOnlyOpenTable: patch.qrOrderingOnlyOpenTable ?? s.qrOrderingOnlyOpenTable,
     kitchenThresholds: { ...s.kitchenThresholds, ...pick(patch.kitchenThresholds ?? {}) },

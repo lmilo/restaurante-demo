@@ -70,6 +70,19 @@
 }
 
 @layer utilities {
+  /* Peso y estilo del par tipográfico del bar (--tenant-*, ver tokens.css). Úsalas junto a font-display / font-script
+     en vez de font-normal: Bebas es 400, la neutra 800. */
+  .fw-display { font-weight: var(--tenant-display-weight, 800); }
+  .fw-script { font-weight: var(--tenant-script-weight, 800); font-style: var(--tenant-script-style, normal); }
+
+  /* @nuxt/fonts solo genera el @font-face de las familias que encuentra en un `font-family` del CSS; los pares
+     llegan por variables inline (brandVars), así que se declaran aquí. El archivo solo se baja si un bar lo usa.
+     Mantener en sync con FONT_PAIRS (shared/utils/brand.ts). */
+  .font-pair-comal-display { font-family: 'Bebas Neue', sans-serif; }
+  .font-pair-comal-script { font-family: 'Kaushan Script', cursive; }
+  .font-pair-bistro { font-family: 'Fraunces', serif; }
+  .font-pair-taller { font-family: 'Barlow Condensed', sans-serif; }
+
   /* Etiquetas en versalitas: estados, encabezados de sección del personal */
   .caps {
     text-transform: uppercase;
