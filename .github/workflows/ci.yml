@@ -29,6 +29,8 @@ jobs:
     env:
       DATABASE_URL_TEST: postgresql://restaurante_app:restaurante_app_dev@localhost:5432/restaurante_test
       DATABASE_URL_TEST_OWNER: postgresql://restaurante:restaurante_ci@localhost:5432/restaurante_test
+      # Rol del panel de proveedor (lo crea docker/postgres-init.sql); sin ella fallan los tests de plataforma
+      DATABASE_URL_TEST_PLATFORM: postgresql://restaurante_platform:restaurante_platform_dev@localhost:5432/restaurante_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
