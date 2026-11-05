@@ -7,7 +7,7 @@ import type { TenantSettings } from '~~/shared/types'
  * <html style> solo las variables --tenant-* (shared/utils/brand.ts). tokens.css deriva el resto.
  *
  *   const brand = useTenantBrand()
- *   brand.name.value        // "Comal Azul"
+ *   brand.name.value        // nombre del bar
  *   brand.setBrand(menu.tenant.brand)   // la carta QR trae la marca de su propio tenant
  *   await brand.refresh()   // tras settings.updated (useStream ya lo hace solo)
  *
@@ -25,7 +25,7 @@ export function useTenantBrand() {
       const r = await fetcher('/api/public/brand')
       brand.value = r.brand
     } catch {
-      // Sin marca se usan los tokens por defecto (Comal Azul): la app sigue usable
+      // Sin marca se usan los tokens por defecto (tinta y papel de Otra Ronda, neutros): la app sigue usable
     }
   }
 
@@ -38,7 +38,7 @@ export function useTenantBrand() {
     name: computed(() => brand.value?.name ?? ''),
     logoUrl: computed(() => brand.value?.logoUrl ?? null),
     colors: computed(() => brand.value?.colors ?? null),
-    /** Texto para <html style>: "--tenant-brand:#A8431F;…" */
+    /** Texto para <html style>: "--tenant-brand:#18181B;…" */
     style: computed(() => brandStyle(brand.value?.colors)),
     refresh,
     setBrand

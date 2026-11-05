@@ -2,7 +2,6 @@
 import type { StaffMember } from '~~/shared/types/api'
 
 definePageMeta({ layout: false })
-useHead({ title: 'Entrar' })
 
 const route = useRoute()
 const session = useSession()
@@ -50,6 +49,9 @@ const { data: others } = useLazyAsyncData('login-restaurants', async () => {
 const otherRestaurants = computed(() => others.value.filter((r) => r.slug !== activeSlug.value))
 const showOthers = ref(false)
 const enrolled = computed(() => access.value?.enrolled !== false)
+// Sin bar resuelto manda Otra Ronda (favicon y título del producto); con bar, el de siempre
+useHead(() => (enrolled.value ? { title: 'Entrar' } : {}))
+useProductSurface(() => (enrolled.value ? null : 'Autoriza este equipo'))
 const users = computed(() => access.value?.users ?? [])
 const deviceName = computed(() => access.value?.device?.name ?? null)
 
@@ -186,21 +188,25 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-8">
-    <div v-if="!enrolled" class="w-full max-w-[460px]">
-      <header class="mb-6 flex justify-center">
-        <UiBrandLogo class="h-11 md:h-12" />
+  <!-- Sin bar resuelto (equipo sin autorizar): superficie del producto, tokens --or-* -->
+  <div v-if="!enrolled" data-surface="producto" class="or-login">
+    <div class="or-login__col">
+      <header class="or-login__logo">
+        <img src="/otra-ronda/logo.svg" alt="Otra Ronda" height="32" class="h-8 w-auto">
       </header>
-      <p class="mb-4 text-center text-[15px] font-semibold text-ink-muted">Este dispositivo todavía no está autorizado en <span class="font-bold text-ink">{{ tenantBrand.name.value }}</span>.</p>
-      <AuthDeviceEnroll :tenant="activeSlug ?? undefined" @enrolled="onEnrolled" />
-      <ul v-if="otherRestaurants.length" class="mt-4 flex flex-col items-center gap-1" role="list">
+      <AuthDeviceEnroll variant="producto" :tenant="activeSlug ?? undefined" :bar-name="tenantBrand.name.value" @enrolled="onEnrolled" />
+      <ul v-if="otherRestaurants.length" class="or-login__others" role="list">
         <li v-for="r in otherRestaurants" :key="r.slug">
-          <a :href="`/login?tenant=${encodeURIComponent(r.slug)}`" class="text-sm font-semibold text-action underline underline-offset-2">Entrar a {{ r.name }}</a>
+          <a :href="`/login?tenant=${encodeURIComponent(r.slug)}`">Entrar a {{ r.name }}</a>
         </li>
       </ul>
+      <p class="or-login__made or-mono">Hecho en Medellín</p>
     </div>
+  </div>
 
-    <div v-else class="w-full max-w-[400px] md:max-w-[920px]">
+  <!-- Con bar resuelto: manda el bar y Otra Ronda firma al pie -->
+  <div v-else class="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-8">
+    <div class="w-full max-w-[400px] md:max-w-[920px]">
       <header class="mb-6 flex flex-col items-center gap-3 text-center md:mb-8">
         <UiBrandLogo class="h-11 md:h-12" />
         <p class="text-[15px] font-semibold text-ink-muted">Elige tu nombre y escribe tu PIN de 4 dígitos</p>
@@ -344,11 +350,49 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
           </li>
         </ul>
       </div>
+      <ProductoFirma class="mt-8" />
     </div>
   </div>
 </template>
 
 <style scoped>
+/* Login sin bar: solo tokens --or-* (el contenedor lleva data-surface="producto") */
+.or-login {
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  background: var(--or-bg-2);
+}
+.or-login__col {
+  width: 100%;
+  max-width: 400px;
+}
+.or-login__logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+.or-login__others {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.or-login__others a {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--or-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.or-login__made {
+  margin: 1.5rem 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--or-fg-muted);
+}
 .selected-name {
   font-size: clamp(28px, 7vw, 36px);
 }

@@ -13,6 +13,8 @@ useSurfaceRoot('carta')
     <div class="guirnalda h-4 w-full" aria-hidden="true" />
     <div class="mx-auto w-full max-w-[560px] px-4 pb-10">
       <slot />
+      <!-- Firma del producto: en todos los planes, sin ajuste para quitarla -->
+      <ProductoFirma variant="pedidos" class="mt-8" />
     </div>
   </div>
 </template>
@@ -21,10 +23,10 @@ useSurfaceRoot('carta')
 /*
  * Guirnalda dibujada con CSS (sin imagen), con los colores de marca del tenant: fondo en el
  * principal, bombillos en el acento y el cable a medio camino entre los dos. Sin marca cae en
- * la paleta por defecto (selva y pola).
+ * los neutros de Otra Ronda.
  */
 .guirnalda {
-  --bulb: var(--tenant-accent, var(--pola-500));
+  --bulb: var(--tenant-accent, var(--gris-300));
   background-color: var(--brand);
   background-image:
     radial-gradient(circle at 50% 62%, var(--bulb) 0 3px, transparent 3.5px),

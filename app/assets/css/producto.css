@@ -1,0 +1,146 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Otra Ronda — tokens de la marca del PRODUCTO
+   Fuente de verdad en prosa: _producto/_branding/TOKENS.md
+
+   COPIA de _producto/_branding/tokens.css (fuente de verdad). Si cambia un token,
+   cámbialo allá y vuelve a copiar; lo único propio de esta copia es el bloque
+   «Base de la superficie» del final y que los tokens viven bajo la superficie.
+   Convive con app/assets/css/tokens.css
+   (marca del bar, re-tematizable con --tenant-*) así:
+     · Todo lleva prefijo --or-*: nunca pisa --tenant-* ni la semántica del bar.
+     · Solo existe dentro de [data-surface="producto"]: landing, panel del
+       proveedor, login sin restaurante resuelto, correos y documentos.
+     · Dentro del bar (mesera, caja, cocina, carta, admin) manda la marca del bar.
+   Contrastes medidos (WCAG 2.x) en TOKENS.md §Contraste.
+   ═══════════════════════════════════════════════════════════════════ */
+
+[data-surface='producto'] {
+  /* Primitivos */
+  --or-papel: #F7F5F0;         /* papel térmico: fondo */
+  --or-papel-2: #EEEBE3;       /* papel hundido: bandas, filas alternas */
+  --or-blanco: #FFFFFF;        /* campos de formulario */
+  --or-tinta: #18181B;         /* impresión térmica: texto y logotipo */
+  --or-tinta-2: #3F3D39;       /* texto secundario fuerte */
+  --or-gris: #6B6862;          /* metadatos (≥ 4,5 sobre papel y papel-2) */
+  --or-borde: #847E73;         /* borde de controles (≥ 3 sobre papel y papel-2) */
+  --or-linea: #D9D5CA;         /* separadores decorativos, nunca el único borde de un control */
+  --or-carbon: #3B32C8;        /* papel carbón de la comanda: el ÚNICO acento */
+  --or-carbon-hover: #2E26A8;
+  --or-carbon-50: #E9E7FA;     /* fondo de selección y del sello en tablas */
+  --or-carbon-claro: #A9A3FF;  /* acento en oscuro */
+  --or-noche: #18181B;         /* superficie oscura = tinta */
+  --or-noche-2: #232327;
+
+  /* Estados (no son acento: no se usan para decorar) */
+  --or-ok: #1E6B45;
+  --or-aviso: #8A5300;
+  --or-error: #B42318;
+
+  /* Tipografía */
+  --or-font-display: 'Archivo', 'Arial Black', system-ui, sans-serif;   /* wght 800 (wdth 112 pendiente: ver nuxt.config) */
+  --or-font-sans: 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --or-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Escala de la landing (la interfaz usa la escala de la app) */
+  --or-text-hero: clamp(2.5rem, 6vw + 1rem, 4.5rem);   /* 40 → 72 */
+  --or-text-h2: clamp(1.75rem, 2.5vw + 1rem, 2.5rem);  /* 28 → 40 */
+  --or-text-h3: 1.375rem;                               /* 22 */
+  --or-text-lead: 1.25rem;                              /* 20 */
+  --or-text-body: 1.0625rem;                            /* 17 */
+  --or-text-label: 0.8125rem;                           /* 13, mono, mayúsculas */
+  --or-tracking-display: -0.02em;
+  --or-tracking-label: 0.08em;
+
+  /* Forma: papel, no plástico */
+  --or-radius-sm: 4px;
+  --or-radius-md: 8px;
+  --or-radius-pill: 999px;    /* solo chips de estado */
+  --or-diente: 8px;           /* ancho de un diente del borde rasgado */
+  --or-diente-alto: 5px;
+  --or-shadow-papel: 0 1px 0 rgb(24 24 27 / 0.06), 0 10px 24px -14px rgb(24 24 27 / 0.28);
+
+  /* Superficies semánticas (claro) */
+  --or-bg: var(--or-papel);
+  --or-bg-2: var(--or-papel-2);
+  --or-fg: var(--or-tinta);
+  --or-fg-2: var(--or-tinta-2);
+  --or-fg-muted: var(--or-gris);
+  --or-accent: var(--or-carbon);
+  --or-accent-hover: var(--or-carbon-hover);
+  --or-on-accent: var(--or-papel);
+  --or-accent-soft: var(--or-carbon-50);
+  --or-control-border: var(--or-borde);
+  --or-rule: var(--or-linea);
+}
+
+[data-surface='producto'][data-theme='dark'] {
+  --or-bg: var(--or-noche);
+  --or-bg-2: var(--or-noche-2);
+  --or-fg: var(--or-papel);
+  --or-fg-2: #D6D3CC;
+  --or-fg-muted: #A3A09A;
+  --or-accent: var(--or-carbon-claro);
+  --or-accent-hover: #C4C0FF;
+  --or-on-accent: var(--or-tinta);
+  --or-accent-soft: #2B2850;
+  --or-control-border: #7A766E;
+  --or-rule: #3A3935;
+  --or-ok: #6FCF97;
+  --or-aviso: #F2B33D;
+  --or-error: #FF8A7A;
+}
+
+/* Borde rasgado del tiquete: se aplica al borde inferior de una tarjeta.
+   Uso: <article class="or-tiquete">…</article> */
+.or-tiquete {
+  background: var(--or-bg);
+  --_d: var(--or-diente);
+  --_h: var(--or-diente-alto);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--_d) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--_d) 100%;
+  padding-bottom: calc(var(--_h) + 1rem);
+}
+
+/* Separador de recibo: guiones como los de la impresora térmica */
+.or-corte {
+  border: 0;
+  border-top: 1.5px dashed var(--or-rule);
+  margin: 0;
+}
+
+/* ── Base de la superficie (solo en esta copia) ───────────────────────
+   main.css pinta todo [data-surface] con --bg/--ink del bar (en @layer base). Este bloque,
+   sin capa, gana y lo cambia por los tokens del producto. */
+[data-surface='producto'] {
+  background: var(--or-bg);
+  color: var(--or-fg);
+  font-family: var(--or-font-sans);
+  color-scheme: light;
+}
+[data-surface='producto'][data-theme='dark'] {
+  color-scheme: dark;
+}
+[data-surface='producto'] :focus-visible {
+  outline: 2px solid var(--or-accent);
+  outline-offset: 2px;
+}
+
+/* ── Tipografía del producto ──────────────────────────────────────────
+   Archivo 800 para titulares y precios; IBM Plex Mono para datos y etiquetas.
+   @nuxt/fonts genera el @font-face de las familias que ve declaradas aquí. */
+[data-surface='producto'] .or-display {
+  font-family: 'Archivo', 'Arial Black', system-ui, sans-serif;
+  font-weight: 800;
+  /* La marca pide wdth 112; @nuxt/fonts 0.14 no sirve ese eje y queda en ancho 100 */
+  letter-spacing: var(--or-tracking-display);
+}
+[data-surface='producto'] .or-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+[data-surface='producto'] .or-label {
+  font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: var(--or-text-label);
+  font-weight: 600;
+  letter-spacing: var(--or-tracking-label);
+  text-transform: uppercase;
+}

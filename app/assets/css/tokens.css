@@ -19,8 +19,8 @@
 
    Marca del tenant: el layout inyecta en <html style="…"> lo que venga de
    tenants.settings.colors. Solo se tocan --tenant-*; todo lo demás se deriva.
-     --tenant-brand      color principal (default selva)
-     --tenant-brand-2    color secundario (default hawai oscuro: la acción del personal)
+     --tenant-brand      color principal (default tinta de Otra Ronda: neutro, no es la marca de ningún bar)
+     --tenant-brand-2    color secundario (default tinta-2 de Otra Ronda: la acción del personal)
      --tenant-on-brand   texto sobre brand: #fff o la tinta, lo calcula el
                          servidor con contraste ≥ 4.5 (ver TOKENS.md §Re-tematizar)
 
@@ -143,8 +143,8 @@
   --gris-900: #1C1F20;
 
   /* Marca del tenant (sobrescribible) */
-  --brand: var(--tenant-brand, var(--selva-600));
-  --brand-2: var(--tenant-brand-2, var(--hawai-600));
+  --brand: var(--tenant-brand, #18181B);          /* tinta de Otra Ronda; Comal Azul guarda los suyos en tenants.settings */
+  --brand-2: var(--tenant-brand-2, #3F3D39);       /* tinta-2: blanco sobre él 10,9:1 */
   --on-brand: var(--tenant-on-brand, #FFFFFF);
   --brand-hover: color-mix(in oklch, var(--brand), black 16%);
   --brand-subtle: color-mix(in oklch, var(--brand), white 88%);
@@ -227,9 +227,9 @@
 /* ═════════════════ 3. Personal en oscuro ═════════════════ */
 :root[data-theme='dark'],
 .dark {
-  --brand: var(--tenant-brand-dark, var(--selva-300));
-  --brand-2: var(--tenant-brand-2-dark, var(--hawai-300));
-  --on-brand: var(--tenant-on-brand-dark, var(--noche));
+  --brand: var(--tenant-brand-dark, #F7F5F0);       /* papel de Otra Ronda */
+  --brand-2: var(--tenant-brand-2-dark, #D6D3CC);
+  --on-brand: var(--tenant-on-brand-dark, #18181B);
 
   --bg: #0E1511;
   --surface: #17201A;
@@ -294,10 +294,10 @@
   --line: var(--arena-300);
   --line-strong: var(--madera-500);
 
-  /* En la carta la acción sí es la marca (selva): es su casa */
+  /* En la carta la acción sí es la marca del bar: es su casa */
   --action: var(--brand);
   --action-hover: var(--brand-hover);
-  --on-action: var(--tenant-on-brand, var(--arena-100));
+  --on-action: var(--tenant-on-brand, #F7F5F0);
   --focus: var(--hawai-600);
 
   --soldout-bg: var(--tinta);

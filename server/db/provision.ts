@@ -140,7 +140,7 @@ export const STATION_CHOICES = {
 /** Ajustes iniciales de un restaurante nuevo: marca neutra (se edita en Admin › Marca) */
 export function newTenantSettings(input: Pick<CreateTenantInput, 'name' | 'cashier' | 'qrOrdering' | 'publicMenu'>): TenantSettings {
   return {
-    brand: { name: input.name, logoUrl: null, tagline: null, colors: { primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' } },
+    brand: { name: input.name, logoUrl: null, tagline: null, colors: { primary: '#18181B', secondary: '#3F3D39', accent: '#EEEBE3' } },
     tipsEnabled: input.cashier,
     modules: { cashier: input.cashier, qrOrdering: input.qrOrdering, publicMenu: input.publicMenu },
     qrOrderingOnlyOpenTable: false,

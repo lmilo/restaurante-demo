@@ -16,7 +16,7 @@ const uploading = ref(false)
 const logoError = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const HEX = /^#[0-9a-fA-F]{6}$/
-const form = reactive({ name: '', logoUrl: '', tagline: '', primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' })
+const form = reactive({ name: '', logoUrl: '', tagline: '', primary: '#18181B', secondary: '#3F3D39', accent: '#EEEBE3' })
 
 function fill() {
   const b = settings.data.value?.settings.brand
@@ -44,9 +44,9 @@ const blocked = computed(() => issues.value.length > 0 || !validHex(form.primary
 
 // Vista previa: colores directos (los tokens del sitio resuelven la marca en :root y no cambian aquí)
 const pv = computed(() => ({
-  primary: validHex(form.primary) ? form.primary : '#A8431F',
-  secondary: validHex(form.secondary) ? form.secondary : '#1F4E8C',
-  accent: validHex(form.accent) ? form.accent : '#F2B233',
+  primary: validHex(form.primary) ? form.primary : '#18181B',
+  secondary: validHex(form.secondary) ? form.secondary : '#3F3D39',
+  accent: validHex(form.accent) ? form.accent : '#EEEBE3',
   onSecondary: validHex(form.secondary) ? onColor(form.secondary) : '#FFFFFF',
   onAccent: validHex(form.accent) ? onColor(form.accent) : '#1C1F20'
 }))
@@ -102,7 +102,7 @@ async function removeLogo() {
 async function save() {
   clear()
   if (!form.name.trim()) errors.name = 'Escribe el nombre del restaurante.'
-  for (const k of ['primary', 'secondary', 'accent'] as const) if (!validHex(form[k])) errors[k] = 'Usa el formato #RRGGBB, por ejemplo #A8431F.'
+  for (const k of ['primary', 'secondary', 'accent'] as const) if (!validHex(form[k])) errors[k] = 'Usa el formato #RRGGBB, por ejemplo #18181B.'
   if (form.logoUrl && form.logoUrl.trim() !== (savedLogo.value ?? '') && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.logoUrl.trim())) errors.logoUrl = 'Usa una URL completa o una ruta como /brand/logo.svg.'
   if (Object.keys(errors).length || blocked.value) return
   saving.value = true

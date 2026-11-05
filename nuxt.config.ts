@@ -33,7 +33,8 @@ export default defineNuxtConfig({
 
   modules: ['nuxt-auth-utils', '@nuxt/fonts', '@nuxt/icon'],
 
-  css: ['~/assets/css/main.css'],
+  // producto.css: tokens --or-* de Otra Ronda, solo bajo [data-surface="producto"]
+  css: ['~/assets/css/main.css', '~/assets/css/producto.css'],
 
   // Se descargan en build y se sirven desde /_fonts: cero peticiones a Google en producción
   fonts: {
@@ -42,7 +43,12 @@ export default defineNuxtConfig({
       { name: 'Bebas Neue', provider: 'google', weights: [400] },
       { name: 'Kaushan Script', provider: 'google', weights: [400] },
       { name: 'Figtree', provider: 'google', weights: ['400 800'] },
-      { name: 'Atkinson Hyperlegible Mono', provider: 'google', weights: ['400 700'] }
+      { name: 'Atkinson Hyperlegible Mono', provider: 'google', weights: ['400 700'] },
+      // Marca Otra Ronda (_producto/_branding/TOKENS.md §Tipografía): solo dentro de [data-surface="producto"].
+      // Archivo 800 normal: @nuxt/fonts 0.14 no expone el eje wdth (la marca pide wdth 112), así que
+      // los titulares salen con el ancho 100. Su Figtree es la de arriba.
+      { name: 'Archivo', provider: 'google', weights: [800], styles: ['normal'] },
+      { name: 'IBM Plex Mono', provider: 'google', weights: [400, 600], styles: ['normal'] }
     ]
   },
 
@@ -61,9 +67,9 @@ export default defineNuxtConfig({
       title: 'Comal Azul',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#F5F6F2' }
+        { key: 'theme-color', name: 'theme-color', content: '#F5F6F2' }
       ],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/brand/isotipo.svg' }]
+      link: [{ key: 'favicon', rel: 'icon', type: 'image/svg+xml', href: '/brand/isotipo.svg' }]
     }
   },
 
