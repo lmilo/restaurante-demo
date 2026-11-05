@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { updateSettings } from '../../domain/admin'
+import { DomainError } from '../../domain/errors'
 import { isValidTimeZone } from '../../domain/time'
 import { assetUrl, hexColor } from '../../utils/schemas'
 
@@ -13,7 +14,6 @@ const schema = z.object({
     })
     .optional(),
   tipsEnabled: z.boolean().optional(),
-  modules: z.object({ cashier: z.boolean(), qrOrdering: z.boolean(), publicMenu: z.boolean() }).partial().optional(),
   qrOrderingOnlyOpenTable: z.boolean().optional(),
   kitchenThresholds: z.object({ warnMin: z.number().int().min(1).max(120), lateMin: z.number().int().min(2).max(240) }).partial().optional(),
   // Una zona inválida rompería agotados, dashboard y la emisión fiscal (y con ella el cobro)
@@ -22,4 +22,12 @@ const schema = z.object({
   payments: z.object({ brebKey: z.string().trim().min(3).max(60).nullable(), brebQrUrl: assetUrl.nullable() }).partial().optional()
 })
 
-export default defineStaffHandler(['admin'], async (event, ctx) => updateSettings(ctx, await body(event, schema)))
+// Los módulos (`modules`) son del plan del restaurante: solo el proveedor los cambia con `pnpm tenant:modules`.
+// El admin del tenant no puede encenderlos ni apagarlos desde aquí.
+export default defineStaffHandler(['admin'], async (event, ctx) => {
+  const raw = await readBody(event).catch(() => null)
+  if (raw && typeof raw === 'object' && 'modules' in raw) {
+    throw new DomainError(403, 'modules_platform_only', 'Los módulos del plan solo los cambia el proveedor.')
+  }
+  return updateSettings(ctx, await body(event, schema))
+})

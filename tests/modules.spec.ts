@@ -144,4 +144,12 @@ describe('módulos por tenant', () => {
     const src = readFileSync(join(API, 'orders/[id]/close.post.ts'), 'utf8')
     expect(src).toMatch(/defineStaffHandler\(\['mesero', 'admin'\]/)
   })
+
+  it('el admin del tenant no puede cambiar los módulos: el PATCH de ajustes los rechaza', () => {
+    const src = readFileSync(join(API, 'admin/settings.patch.ts'), 'utf8')
+    // El esquema no acepta `modules` y el handler responde 403 si vienen en el cuerpo
+    expect(src).not.toMatch(/^\s*modules:\s*z\./m)
+    expect(src).toMatch(/'modules' in raw/)
+    expect(src).toMatch(/403, 'modules_platform_only'/)
+  })
 })
