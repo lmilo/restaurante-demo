@@ -1,5 +1,7 @@
+import { desc, eq } from 'drizzle-orm'
 import type { Db, Tx } from '../../db/client'
 import { platformAuditLog } from '../../db/schema'
+import { platformTenantId } from './scope'
 
 export type PlatformAction =
   | 'platform.login'
@@ -9,6 +11,15 @@ export type PlatformAction =
   | 'platform.2fa_reset'
   | 'platform.user_disabled'
   | 'platform.user_enabled'
+  | 'tenant.modules_changed'
+  | 'tenant.status_changed'
+  | 'account.updated'
+  | 'charge.updated'
+  | 'price.added'
+  | 'support.enroll_code'
+  | 'support.device_revoked'
+  | 'support.pin_reset'
+  | 'support.user_unlocked'
 
 export interface AuditEntry {
   actorId: string | null
@@ -20,4 +31,15 @@ export interface AuditEntry {
 
 export async function audit(db: Db | Tx, e: AuditEntry) {
   await db.insert(platformAuditLog).values({ actorId: e.actorId, tenantId: e.tenantId ?? null, action: e.action, detail: e.detail ?? {} })
+}
+
+/** Rastro más reciente primero; `tenant` (slug) filtra a un bar */
+export async function listAudit(db: Db, opts: { tenant?: string; limit: number }) {
+  const rows = await db
+    .select({ id: platformAuditLog.id, at: platformAuditLog.at, actorId: platformAuditLog.actorId, tenantId: platformAuditLog.tenantId, action: platformAuditLog.action, detail: platformAuditLog.detail })
+    .from(platformAuditLog)
+    .where(opts.tenant ? eq(platformAuditLog.tenantId, await platformTenantId(opts.tenant)) : undefined)
+    .orderBy(desc(platformAuditLog.at), desc(platformAuditLog.id))
+    .limit(opts.limit)
+  return rows.map((r) => ({ ...r, at: r.at.toISOString() }))
 }

@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { DomainError } from '../domain/errors'
 import { readSession, type PlatformSession, type PlatformUser } from '../domain/platform/sessions'
+import { SLUG_RE } from '../domain/platform/scope'
 import { toHttpError } from './api'
 import { clearPlatformCookie, platformCookieName, readPlatformToken } from './platformSession'
 
@@ -32,4 +33,11 @@ export function definePlatformHandler<T>(fn: (event: H3Event, ctx: PlatformCtx) 
       throw toHttpError(err)
     }
   })
+}
+
+/** Slug del bar en la URL (validado contra la regex; no toca la base) */
+export function platformSlug(event: H3Event): string {
+  const slug = getRouterParam(event, 'slug') ?? ''
+  if (!SLUG_RE.test(slug)) throw toHttpError(new DomainError(400, 'invalid_slug', 'El identificador del restaurante no es válido'))
+  return slug
 }
