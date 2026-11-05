@@ -88,7 +88,9 @@ export default defineNuxtConfig({
     trustedProxyHops: 0,
     defaultTenantSlug: process.env.DEFAULT_TENANT_SLUG || 'demo',
     // Cifra el secreto TOTP del panel de proveedor; se llena con NUXT_PLATFORM_SECRET_KEY (32 bytes en base64)
-    platformSecretKey: ''
+    platformSecretKey: '',
+    // Archivos subidos (logo). Con NUXT_S3_* usa el bucket S3/R2; en dev, sin ellas, usa .data/uploads
+    s3: { endpoint: '', bucket: '', accessKeyId: '', secretAccessKey: '', region: 'auto' }
   },
 
   // Compatibilidad local: un .env viejo con DEMO_MODE=true sigue activando /demo en `nuxt dev`

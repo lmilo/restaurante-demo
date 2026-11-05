@@ -8,7 +8,8 @@ const schema = z.object({
   brand: z
     .object({
       name: z.string().trim().min(1).max(80).optional(),
-      logoUrl: assetUrl.nullable().optional(),
+      // Además de URL/ruta del sitio, el logo subido (/api/public/brand/<slug>/logo?v=<sha8>)
+      logoUrl: z.union([assetUrl, z.string().regex(/^\/api\/public\/brand\/[a-z0-9-]+\/logo\?v=[0-9a-f]{8}$/)]).nullable().optional(),
       tagline: z.string().trim().max(60).transform((v) => v || null).nullable().optional(),
       colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional()
     })

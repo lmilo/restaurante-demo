@@ -6,10 +6,15 @@ import { brandIssues, darkenUntil, onColor } from '~~/shared/utils/brand'
 definePageMeta({ layout: false, roles: PAGE_ROLES.admin, title: 'Admin' })
 
 const settings = useAdminSettings()
+const tenantBrand = useTenantBrand()
 const toast = useToast()
-const { toApiError } = useApi()
+const { api, toApiError } = useApi()
 const { errors, general, clear, fromServer } = useFormErrors()
 const saving = ref(false)
+const MAX_LOGO_BYTES = 2 * 1024 * 1024
+const uploading = ref(false)
+const logoError = ref<string | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const HEX = /^#[0-9a-fA-F]{6}$/
 const form = reactive({ name: '', logoUrl: '', tagline: '', primary: '#A8431F', secondary: '#1F4E8C', accent: '#F2B233' })
 
@@ -46,15 +51,65 @@ const pv = computed(() => ({
   onAccent: validHex(form.accent) ? onColor(form.accent) : '#1C1F20'
 }))
 
+const savedLogo = computed(() => saved.value?.logoUrl ?? null)
+const logoUploaded = computed(() => /^\/api\/public\/brand\/[a-z0-9-]+\/logo\?v=[0-9a-f]{8}$/.test(savedLogo.value ?? ''))
+
+// Subir o quitar el logo se guarda al instante; lo que el admin ya escribió en el resto del formulario no se pierde
+async function refreshAfterLogo(logoUrl: string | null) {
+  const keep = { ...form }
+  await settings.load()
+  await nextTick()
+  Object.assign(form, keep, { logoUrl: logoUrl ?? '' })
+  await tenantBrand.refresh()
+}
+
+async function onLogoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  logoError.value = null
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { logoError.value = 'Sube una imagen PNG, JPG o WebP. No aceptamos SVG ni GIF.'; return }
+  if (file.size > MAX_LOGO_BYTES) { logoError.value = 'El logo pesa más de 2 MB. Sube uno más liviano.'; return }
+  uploading.value = true
+  try {
+    const body = new FormData()
+    body.append('file', file)
+    const r = await api('/api/admin/brand/logo', { method: 'POST', body, toast: false })
+    await refreshAfterLogo(r.logoUrl)
+    toast.success('Logo actualizado.')
+  } catch (err) {
+    logoError.value = toApiError(err).message
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function removeLogo() {
+  logoError.value = null
+  uploading.value = true
+  try {
+    const r = await api('/api/admin/brand/logo', { method: 'DELETE', toast: false })
+    await refreshAfterLogo(r.logoUrl)
+    toast.success('Logo quitado.')
+  } catch (err) {
+    logoError.value = toApiError(err).message
+  } finally {
+    uploading.value = false
+  }
+}
+
 async function save() {
   clear()
   if (!form.name.trim()) errors.name = 'Escribe el nombre del restaurante.'
   for (const k of ['primary', 'secondary', 'accent'] as const) if (!validHex(form[k])) errors[k] = 'Usa el formato #RRGGBB, por ejemplo #A8431F.'
-  if (form.logoUrl && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.logoUrl.trim())) errors.logoUrl = 'Usa una URL completa o una ruta como /brand/logo.svg.'
+  if (form.logoUrl && form.logoUrl.trim() !== (savedLogo.value ?? '') && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.logoUrl.trim())) errors.logoUrl = 'Usa una URL completa o una ruta como /brand/logo.svg.'
   if (Object.keys(errors).length || blocked.value) return
   saving.value = true
   try {
-    await settings.patch({ brand: { name: form.name.trim(), logoUrl: form.logoUrl.trim() || null, tagline: form.tagline.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent } } })
+    // El logo solo viaja si cambió: el subido ya quedó guardado por su propio endpoint
+    const logoChanged = form.logoUrl.trim() !== (savedLogo.value ?? '')
+    await settings.patch({ brand: { name: form.name.trim(), ...(logoChanged ? { logoUrl: form.logoUrl.trim() || null } : {}), tagline: form.tagline.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent } } })
     toast.success('Marca guardada. Ya se ve en la carta y en las pantallas del equipo.')
   } catch (e) {
     fromServer(toApiError(e))
@@ -73,7 +128,23 @@ async function save() {
         <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="save">
           <UiBanner v-if="general" tone="danger" icon="circle-alert" :title="general" compact />
           <UiField label="Nombre del restaurante" required :error="errors.name"><UiInput v-model="form.name" maxlength="80" autocomplete="off" /></UiField>
-          <UiField label="Logo" hint="URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre." :error="errors.logoUrl"><UiInput v-model="form.logoUrl" maxlength="500" placeholder="/brand/logo.svg" /></UiField>
+          <div class="flex flex-col gap-2">
+            <p id="logo-label" class="text-[15px] font-bold leading-tight text-ink">Logo</p>
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-surface">
+                <img v-if="savedLogo" :src="savedLogo" :alt="`Logo de ${saved?.name ?? 'tu restaurante'}`" class="size-full object-contain" >
+                <Icon v-else name="lucide:image" class="size-7 text-ink-muted" aria-hidden="true" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" tabindex="-1" aria-labelledby="logo-label" @change="onLogoPicked" >
+                <UiButton variant="secondary" icon="upload" :loading="uploading" loading-text="Subiendo…" @click="fileInput?.click()">{{ savedLogo ? 'Cambiar logo' : 'Subir logo' }}</UiButton>
+                <UiButton v-if="savedLogo" variant="ghost" icon="trash-2" :disabled="uploading" @click="removeLogo">Quitar logo</UiButton>
+              </div>
+            </div>
+            <p class="text-sm text-ink-muted">PNG, JPG o WebP, hasta 2 MB. Lo ajustamos a 512 px.</p>
+            <p v-if="logoError" role="alert" class="text-sm font-semibold text-danger-fg">{{ logoError }}</p>
+          </div>
+          <UiField label="O usa una dirección web" :hint="logoUploaded ? 'Ahora usas el logo que subiste; si escribes una dirección, la reemplaza al guardar.' : 'URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre.'" :error="errors.logoUrl"><UiInput v-model="form.logoUrl" maxlength="500" placeholder="/brand/logo.svg" /></UiField>
           <UiField label="Lema" hint="Frase corta bajo el logo en la carta pública. Vacío no muestra nada." :error="errors.tagline"><UiInput v-model="form.tagline" maxlength="60" autocomplete="off" /></UiField>
           <fieldset class="flex flex-col gap-4">
             <legend class="sr-only">Colores</legend>
