@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Carta del cliente (QR): arena, una columna de máx. 560 px centrada, guirnalda de bombillos arriba
- * (la de la terraza de Comal Azul).
+ * Carta del cliente (QR y pública): arena, una columna de máx. 560 px centrada, guirnalda de
+ * bombillos arriba con los colores de marca del tenant.
  * Sin registro, sin cookies de seguimiento, sin pop-ups. La marca la pone la página con
  * useTenantBrand().setBrand(menu.tenant.brand).
  */
@@ -18,12 +18,17 @@ useSurfaceRoot('carta')
 </template>
 
 <style scoped>
-/* Guirnalda: bombillos pola sobre selva con el cable en comal, dibujada con CSS (sin imagen) */
+/*
+ * Guirnalda dibujada con CSS (sin imagen), con los colores de marca del tenant: fondo en el
+ * principal, bombillos en el acento y el cable a medio camino entre los dos. Sin marca cae en
+ * la paleta por defecto (selva y pola).
+ */
 .guirnalda {
-  background-color: var(--selva-600);
+  --bulb: var(--tenant-accent, var(--pola-500));
+  background-color: var(--brand);
   background-image:
-    radial-gradient(circle at 50% 62%, var(--pola-500) 0 3px, transparent 3.5px),
-    linear-gradient(to bottom, transparent 30%, var(--comal-500) 30% 38%, transparent 38%);
+    radial-gradient(circle at 50% 62%, var(--bulb) 0 3px, transparent 3.5px),
+    linear-gradient(to bottom, transparent 30%, color-mix(in oklab, var(--brand), var(--bulb)) 30% 38%, transparent 38%);
   background-size: 18px 16px, 100% 16px;
 }
 </style>

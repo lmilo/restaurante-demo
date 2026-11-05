@@ -87,6 +87,8 @@ export function brandVars(colors?: BrandColors | null): Record<string, string> {
     vars['--tenant-brand-2'] = colors.secondary
     vars['--tenant-brand-2-dark'] = lightenUntil(colors.secondary)
   }
+  // Solo decorativo (guirnalda de la carta): nunca lleva texto, así que no se valida contraste
+  if (colors?.accent && HEX.test(colors.accent)) vars['--tenant-accent'] = colors.accent
   return vars
 }
 
