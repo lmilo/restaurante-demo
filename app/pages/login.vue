@@ -6,24 +6,49 @@ useHead({ title: 'Entrar' })
 
 const route = useRoute()
 const session = useSession()
-/** `/login?tenant=<slug>` para entrar a otro restaurante; sin él, el del dispositivo autorizado */
+/** `/login?tenant=<slug>` para entrar a un restaurante concreto; sin él, el último donde entró este navegador */
 const tenantSlug = typeof route.query.tenant === 'string' && route.query.tenant ? route.query.tenant : undefined
 const { api } = useApi()
+const tenantBrand = useTenantBrand()
 
 /**
- * La lista del personal solo llega a un dispositivo autorizado (cookie `device`). Sin él,
- * la API responde 403 device_not_enrolled y aquí se muestra la pantalla para autorizarlo.
+ * La lista del personal solo llega a un dispositivo autorizado EN ESE restaurante (cookie `device_<tenant>`).
+ * Sin él, la API responde 403 device_not_enrolled con el `tenant` que hay que autorizar y aquí se muestra
+ * la pantalla para autorizarlo; nunca se cae en otro restaurante.
  */
 const { data: access, status: staffStatus, refresh: refreshAccess } = await useAsyncData('login-staff', async () => {
+  let result: { enrolled: boolean; slug: string | null; device: { name: string } | null; users: StaffMember[] }
   try {
     const r = await api('/api/auth/staff', { query: { tenant: tenantSlug }, toast: false })
-    return { enrolled: true as const, device: r.device, users: r.users }
+    result = { enrolled: true, slug: r.tenant.slug, device: r.device, users: r.users }
   } catch (e) {
     const err = toApiError(e)
-    if (err.code === 'device_not_enrolled') return { enrolled: false as const, device: null, users: [] }
-    throw err
+    if (err.code !== 'device_not_enrolled') throw err
+    result = { enrolled: false, slug: typeof err.data.tenant === 'string' ? err.data.tenant : (tenantSlug ?? null), device: null, users: [] }
   }
+  // El logo y el nombre de la pantalla son los del restaurante al que se va a entrar
+  try {
+    const b = await api('/api/public/brand', { query: { tenant: result.slug ?? undefined }, toast: false })
+    tenantBrand.setBrand(b.brand)
+  } catch {
+    // Sin marca se queda la que ya hubiera
+  }
+  return result
 })
+/** Restaurante resuelto por el servidor para esta pantalla */
+const activeSlug = computed(() => access.value?.slug ?? tenantSlug)
+
+/** Otros restaurantes donde este navegador ya está autorizado (solo en el cliente: no hace falta en SSR) */
+const { data: others } = useLazyAsyncData('login-restaurants', async () => {
+  try {
+    const r = await api('/api/auth/restaurants', { toast: false })
+    return r.restaurants
+  } catch {
+    return []
+  }
+}, { server: false, default: () => [] })
+const otherRestaurants = computed(() => others.value.filter((r) => r.slug !== activeSlug.value))
+const showOthers = ref(false)
 const enrolled = computed(() => access.value?.enrolled !== false)
 const users = computed(() => access.value?.users ?? [])
 const deviceName = computed(() => access.value?.device?.name ?? null)
@@ -98,7 +123,7 @@ async function submit() {
   submitting.value = true
   error.value = null
   try {
-    const user = await session.login(pin.value, selected.value.id, tenantSlug)
+    const user = await session.login(pin.value, selected.value.id, activeSlug.value ?? undefined)
     await navigateTo(safeNext() ?? homeFor(user.role), { replace: true })
   } catch (e) {
     const err = toApiError(e)
@@ -166,13 +191,20 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
       <header class="mb-6 flex justify-center">
         <UiBrandLogo class="h-11 md:h-12" />
       </header>
-      <AuthDeviceEnroll :tenant="tenantSlug" @enrolled="onEnrolled" />
+      <p class="mb-4 text-center text-[15px] font-semibold text-ink-muted">Este dispositivo todavía no está autorizado en <span class="font-bold text-ink">{{ tenantBrand.name.value }}</span>.</p>
+      <AuthDeviceEnroll :tenant="activeSlug ?? undefined" @enrolled="onEnrolled" />
+      <ul v-if="otherRestaurants.length" class="mt-4 flex flex-col items-center gap-1" role="list">
+        <li v-for="r in otherRestaurants" :key="r.slug">
+          <a :href="`/login?tenant=${encodeURIComponent(r.slug)}`" class="text-sm font-semibold text-action underline underline-offset-2">Entrar a {{ r.name }}</a>
+        </li>
+      </ul>
     </div>
 
     <div v-else class="w-full max-w-[400px] md:max-w-[920px]">
       <header class="mb-6 flex flex-col items-center gap-3 text-center md:mb-8">
         <UiBrandLogo class="h-11 md:h-12" />
         <p class="text-[15px] font-semibold text-ink-muted">Elige tu nombre y escribe tu PIN de 4 dígitos</p>
+        <p v-if="tenantBrand.name.value" class="text-sm text-ink-muted" data-test="login-restaurante">Vas a entrar a <span class="font-bold text-ink">{{ tenantBrand.name.value }}</span></p>
       </header>
 
       <UiBanner
@@ -304,6 +336,14 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
         <Icon name="lucide:monitor-smartphone" class="size-4" aria-hidden="true" />
         Dispositivo autorizado: <span class="font-bold text-ink">{{ deviceName }}</span>
       </p>
+      <div v-if="otherRestaurants.length" class="mt-2 text-center text-sm">
+        <button type="button" class="font-semibold text-action underline underline-offset-2" :aria-expanded="showOthers" @click="showOthers = !showOthers">Cambiar de restaurante</button>
+        <ul v-if="showOthers" class="mt-2 flex flex-col items-center gap-1" role="list">
+          <li v-for="r in otherRestaurants" :key="r.slug">
+            <a :href="`/login?tenant=${encodeURIComponent(r.slug)}`" class="font-bold text-ink hover:underline">{{ r.name }}</a>
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 </template>

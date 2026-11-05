@@ -220,8 +220,9 @@ export async function loginWithPin(input: LoginAttempt, db?: Db): Promise<Verifi
   return result.user
 }
 
-export const deviceNotEnrolled = () =>
-  new DomainError(403, 'device_not_enrolled', 'Este dispositivo no está autorizado. Pide al administrador un código de autorización.')
+/** `tenant`: restaurante en el que hay que autorizar este navegador (la UI muestra el enrolamiento con él) */
+export const deviceNotEnrolled = (tenant?: string) =>
+  new DomainError(403, 'device_not_enrolled', 'Este dispositivo no está autorizado. Pide al administrador un código de autorización.', tenant ? { tenant } : undefined)
 
 async function attemptPin(tx: Tx, input: PinAttempt): Promise<AttemptResult> {
   const now = new Date()

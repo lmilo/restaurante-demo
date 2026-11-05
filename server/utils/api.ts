@@ -106,7 +106,8 @@ async function readAuth(event: H3Event, roles?: Role[]): Promise<SessionAuth> {
     frame: String(session.id ?? '').startsWith('demo-frame:'),
     deviceId: session.secure?.d,
     sid: session.secure?.sid,
-    deviceHash: deviceTokenHash(event)
+    // Solo la cookie del tenant de la sesión: la de otro restaurante nunca valida esta sesión
+    deviceHash: deviceTokenHash(event, user.tenantId)
   }
 }
 

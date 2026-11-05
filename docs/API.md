@@ -150,7 +150,7 @@ Solo un aparato autorizado ve el personal y puede iniciar sesión. El aparato se
 
 - **Primer arranque** (nadie autorizado): `pnpm device:code [--name "Portátil caja"] [--base http://IP:3210] [--json]` crea un código con acceso local a la BD e imprime el código y la URL `/autorizar?code=…`.
 - **Después**: un admin, desde un aparato ya autorizado, en Admin › Dispositivos › «Autorizar nuevo» (QR + código).
-- **Sesión ligada al aparato**: la sesión guarda `d` (devices.id) y `sid`, y `devices.session_id` es la única sesión viva del aparato (un navegador = una cookie de sesión). Cada petición autenticada comprueba, en una sola consulta junto con `users.session_version`, que el aparato no esté revocado, que llegue su cookie `device` y que `sid` siga siendo `devices.session_id`. Revocado: `401 device_revoked`; cookie copiada a otro navegador, logout o login de otra persona en el aparato: `401 session_revoked`. En ambos casos el servidor borra la cookie de sesión. Las sesiones de antes de esta versión (sin `d`/`sid`) quedan revocadas.
+- **Sesión ligada al aparato**: la sesión guarda `d` (devices.id) y `sid`, y `devices.session_id` es la única sesión viva del aparato (un navegador = una cookie de sesión). Cada petición autenticada comprueba, en una sola consulta junto con `users.session_version`, que el aparato no esté revocado, que llegue la cookie de dispositivo DEL TENANT de la sesión (`device_<tenantId>`; la de otro restaurante no cuenta) y que `sid` siga siendo `devices.session_id`. Revocado: `401 device_revoked`; cookie copiada a otro navegador, logout o login de otra persona en el aparato: `401 session_revoked`. En ambos casos el servidor borra la cookie de sesión. Las sesiones de antes de esta versión (sin `d`/`sid`) quedan revocadas.
 - **Por qué `sid` en el aparato y no subir `users.session_version` en el logout**: subir la versión cerraría la sesión de esa persona en todos sus aparatos, revocaría los marcos de `/demo` del admin y el reinicio de demo la devuelve a 1 (reviviría copias viejas). El `sid` por aparato invalida exactamente la cookie que salió y no crece una tabla por cada login.
 - `last_seen_at` se escribe como mucho cada 5 min (en `staff`, `login` y en peticiones autenticadas).
 - El **reinicio de demo no toca** `devices` ni `device_enroll_codes` (y `created_by` no tiene FK, así que el `delete from users` del reinicio no choca): el presentador sigue autorizado y con sesión.
@@ -158,7 +158,7 @@ Solo un aparato autorizado ve el personal y puede iniciar sesión. El aparato se
 
 ### `POST /api/auth/device` · Público (frenado por IP)
 
-Body: `{ "code": "123456", "name"?: "Tablet de la barra" (≤ 60), "tenant"?: "demo" }`. Canjea el código, crea el aparato y pone la cookie `device`. `name` reemplaza al que puso el admin al pedir el código. Si el navegador ya tenía una cookie `device` vigente del tenant, ese aparato queda revocado (reautorizar no duplica). Cierra la sesión que hubiera en ese navegador.
+Body: `{ "code": "123456", "name"?: "Tablet de la barra" (≤ 60), "tenant"?: "demo" }`. Canjea el código, crea el aparato y pone la cookie `device_<tenantId>` (un navegador puede estar autorizado en varios restaurantes; la cookie única `device` de antes se acepta y se migra al usarla). `name` reemplaza al que puso el admin al pedir el código. Si el navegador ya tenía una cookie vigente de ese tenant, ese aparato queda revocado (reautorizar no duplica). Cierra la sesión del navegador solo si era de ese tenant.
 
 ```json
 { "device": { "id": "6bc53631-…", "name": "Tablet de la barra" } }
@@ -168,7 +168,7 @@ Errores (`data.attemptsLeft` antes del freno): `400 enroll_code_invalid` «Ese c
 
 ### `GET /api/auth/staff[?tenant=demo]` · Dispositivo autorizado
 
-Nombres y roles para el teclado de PIN, y el nombre del aparato. Sin cookie `device` válida (falta, inventada, revocada o de otro tenant): **`403 device_not_enrolled`** y no se revela la lista.
+Nombres y roles para el teclado de PIN, y el nombre del aparato. `?tenant=` manda; sin él, el último restaurante usado, luego el único con cookie válida, luego el de por defecto. Sin dispositivo válido EN ESE tenant (falta, inventado o revocado; la cookie de otro tenant no sirve): **`403 device_not_enrolled`** con `data.tenant` (el restaurante a autorizar) y no se revela la lista. `GET /api/auth/restaurants` lista slug y nombre de los tenants con cookie válida en este navegador.
 
 ```json
 { "device": { "name": "Tablet de la barra" }, "users": [ { "id": "08c73ffa-…", "name": "Andrea (admin)", "role": "admin" }, … ] }

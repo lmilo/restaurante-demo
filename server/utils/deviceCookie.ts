@@ -1,33 +1,69 @@
 import type { H3Event } from 'h3'
 import { deviceNotEnrolled, resolveDeviceTenant, resolveTenantId } from '../domain/auth'
+import { decideAuthTenant, deviceCookieName, deviceTokenFor, LEGACY_DEVICE_COOKIE, tenantIdOfDeviceCookie, type ValidDevice } from '../domain/deviceTenant'
 import { findActiveDevice, sha256 } from '../domain/devices'
 import { withTenant } from '../db/tenant'
 
-/** Cookie del dispositivo autorizado: token aleatorio de 32 bytes, en BD solo su sha256 */
-export const DEVICE_COOKIE = 'device'
 const ONE_YEAR_S = 365 * 24 * 60 * 60
 
-export function deviceTokenHash(event: H3Event): string | null {
-  const token = getCookie(event, DEVICE_COOKIE)
-  return token && token.length <= 128 ? sha256(token) : null
-}
-
-/** Slug del restaurante al que se autorizó el aparato: solo una pista; la verdad es el token (`resolveAuthTenant`) */
+/** Slug del restaurante donde se entró por última vez: solo una pista de cuál mostrar, la verdad son los tokens */
 export const DEVICE_TENANT_COOKIE = 'device_tenant'
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/
 
 const cookieOpts = () => ({ httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: ONE_YEAR_S }) as const
 
-export function setDeviceCookie(event: H3Event, token: string, tenantSlug?: string) {
-  setCookie(event, DEVICE_COOKIE, token, cookieOpts())
-  if (tenantSlug) setCookie(event, DEVICE_TENANT_COOKIE, tenantSlug, cookieOpts())
+/** Hash del token de dispositivo que vale para este tenant (su cookie, o la única vieja); null si no hay */
+export function deviceTokenHash(event: H3Event, tenantId: string): string | null {
+  const token = deviceTokenFor(tenantId, parseCookies(event))
+  return token && token.length <= 128 ? sha256(token) : null
+}
+
+/** Guarda el token del tenant en SU cookie y lo marca como el último usado (la cookie única vieja se migra en `validDevices`) */
+export function setDeviceCookie(event: H3Event, token: string, tenantId: string, tenantSlug: string) {
+  setCookie(event, deviceCookieName(tenantId), token, cookieOpts())
+  setCookie(event, DEVICE_TENANT_COOKIE, tenantSlug, cookieOpts())
+}
+
+export function markLastTenant(event: H3Event, slug: string) {
+  if (getCookie(event, DEVICE_TENANT_COOKIE) !== slug) setCookie(event, DEVICE_TENANT_COOKIE, slug, cookieOpts())
 }
 
 /**
- * Tenant al ENROLAR un aparato (device.post): `?tenant=` / `tenant` explícito, si no la pista
- * `device_tenant`, si no el de por defecto. Aquí manda lo explícito porque el aparato todavía no
- * pertenece a nadie (o está cambiando de restaurante).
+ * Tenants donde ESTE navegador tiene un dispositivo vigente (no revocado). Cada cookie `device_<id>`
+ * debe resolver al tenant de su nombre. La cookie única vieja cuenta para el tenant al que resuelva y,
+ * al usarla, se reescribe como cookie de ese tenant (migración suave).
  */
+export async function validDevices(event: H3Event): Promise<ValidDevice[]> {
+  const cookies = parseCookies(event)
+  const found = new Map<string, ValidDevice>()
+  for (const [name, token] of Object.entries(cookies)) {
+    const id = tenantIdOfDeviceCookie(name)
+    if (!id || !token || token.length > 128) continue
+    const owned = await resolveDeviceTenant(sha256(token))
+    if (owned && owned.tenantId === id) found.set(id, owned)
+  }
+  const legacy = cookies[LEGACY_DEVICE_COOKIE]
+  if (legacy && legacy.length <= 128) {
+    const owned = await resolveDeviceTenant(sha256(legacy))
+    if (owned) {
+      if (!found.has(owned.tenantId)) {
+        setCookie(event, deviceCookieName(owned.tenantId), legacy, cookieOpts())
+        found.set(owned.tenantId, owned)
+      }
+      deleteCookie(event, LEGACY_DEVICE_COOKIE, { path: '/' })
+    }
+  }
+  return [...found.values()]
+}
+
+export interface AuthTenant {
+  tenantId: string | null
+  slug: string
+  /** Este navegador no tiene un dispositivo vigente para ese tenant: hay que autorizarlo ahí */
+  needsEnroll: boolean
+}
+
+/** Tenant al ENROLAR (device.post): el explícito, si no la pista `device_tenant`, si no el de por defecto */
 export function authTenantSlug(event: H3Event, explicit?: string): string {
   if (explicit) return explicit
   const hint = getCookie(event, DEVICE_TENANT_COOKIE)
@@ -35,28 +71,21 @@ export function authTenantSlug(event: H3Event, explicit?: string): string {
 }
 
 /**
- * Tenant de una petición previa al login desde un aparato ya autorizado. El token del aparato manda:
- *  1. cookie `device` válida y no revocada -> su tenant (autoritativo; `?tenant=` se IGNORA, no da 403,
- *     y si `device_tenant` lo contradice se reescribe);
- *  2. si no, `?tenant=` / `tenant` explícito -> cookie `device_tenant` -> el de por defecto
- *     (el aparato no existe o está revocado: `requireDevice` responde 403 device_not_enrolled).
- * Así los aparatos autorizados antes de que existiera la cookie `device_tenant` caen en SU restaurante.
+ * Tenant de una petición previa al login (reglas en `decideAuthTenant`). Con `?tenant=` jamás se cae
+ * en otro restaurante: sin dispositivo válido ahí, `needsEnroll`.
  */
-export async function resolveAuthTenant(event: H3Event, explicit?: string): Promise<{ tenantId: string | null; slug: string }> {
-  const hash = deviceTokenHash(event)
-  const owned = hash ? await resolveDeviceTenant(hash) : null
-  if (owned) {
-    if (getCookie(event, DEVICE_TENANT_COOKIE) !== owned.slug) setCookie(event, DEVICE_TENANT_COOKIE, owned.slug, cookieOpts())
-    return owned
-  }
-  const slug = authTenantSlug(event, explicit)
-  return { tenantId: await resolveTenantId(slug), slug }
+export async function resolveAuthTenant(event: H3Event, explicit?: string): Promise<AuthTenant> {
+  const valid = await validDevices(event)
+  const last = getCookie(event, DEVICE_TENANT_COOKIE)
+  const d = decideAuthTenant({ explicit, last: last && SLUG.test(last) ? last : null, valid, defaultSlug: useRuntimeConfig().defaultTenantSlug })
+  const tenantId = valid.find((v) => v.slug === d.slug)?.tenantId ?? (await resolveTenantId(d.slug))
+  return { tenantId, slug: d.slug, needsEnroll: d.kind === 'enroll' }
 }
 
 /** Dispositivo vigente del tenant o 403 device_not_enrolled (sin revelar nada más) */
-export async function requireDevice(event: H3Event, tenantId: string) {
-  const hash = deviceTokenHash(event)
+export async function requireDevice(event: H3Event, tenantId: string, slug?: string) {
+  const hash = deviceTokenHash(event, tenantId)
   const device = hash ? await withTenant(tenantId, ({ tx }) => findActiveDevice(tx, hash)) : null
-  if (!device) throw toHttpError(deviceNotEnrolled())
+  if (!device) throw toHttpError(deviceNotEnrolled(slug))
   return device
 }
