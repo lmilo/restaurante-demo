@@ -26,4 +26,4 @@ export default defineStaffHandler(['mesero', 'admin', 'cajero'], async (event, c
       )
     : null
   return voidItem(ctx, param(event, 'id'), param(event, 'itemId'), input.reason, { role: auth.role, approvedBy })
-})
+}, { whileSuspended: true })

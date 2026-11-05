@@ -4,6 +4,7 @@ import type { ModuleKey, Role } from '../../shared/types'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { DEMO_TENANT_ID } from '../db/seed'
 import { DomainError } from '../domain/errors'
+import { assertWritable } from '../domain/accountStatus'
 import { assertModule } from '../domain/menu'
 import { assertSessionCurrent, type SessionClaims } from '../domain/session'
 import './zodEs'
@@ -135,8 +136,9 @@ export async function requireAuth(event: H3Event, roles?: Role[]): Promise<Auth>
 export function defineStaffHandler<T>(
   roles: Role[] | null,
   fn: (event: H3Event, ctx: TenantCtx, auth: Auth) => Promise<T>,
-  opts: { module?: ModuleKey } = {}
+  opts: { module?: ModuleKey; whileSuspended?: true } = {}
 ) {
+  const readOnly = (method: string) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
   return defineEventHandler(async (event) => {
     const session = await readAuth(event, roles ?? undefined)
     const auth: Auth = { userId: session.userId, tenantId: session.tenantId, role: session.role, name: session.name, deviceId: session.deviceId }
@@ -146,6 +148,8 @@ export function defineStaffHandler<T>(
         async (ctx) => {
           await assertSessionCurrent(ctx.tx, session)
           if (opts.module) await assertModule(ctx, opts.module)
+          // Cuenta pausada: toda escritura se bloquea salvo la lista blanca (`whileSuspended`), así un endpoint nuevo nace bloqueado
+          if (!readOnly(event.method)) await assertWritable(ctx, { whileSuspended: opts.whileSuspended })
           return fn(event, ctx, auth)
         },
         { actorId: auth.userId }

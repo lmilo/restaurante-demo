@@ -7,4 +7,4 @@ const schema = z.object({ reason })
 export default defineStaffHandler(['admin', 'cajero'], async (event, ctx) => {
   const input = await body(event, schema)
   return voidOrder(ctx, param(event, 'id'), input.reason)
-})
+}, { whileSuspended: true })

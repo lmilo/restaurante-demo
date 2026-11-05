@@ -34,8 +34,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div :class="['h-dvh overflow-hidden bg-bg p-6 text-ink', barVisible && 'cursor-auto']">
-    <slot />
+  <div :class="['flex h-dvh flex-col gap-3 overflow-hidden bg-bg p-6 text-ink', barVisible && 'cursor-auto']">
+    <SharedAccountBanner v-if="!inDemoFrame" class="shrink-0" />
+    <div class="min-h-0 flex-1"><slot /></div>
     <CocinaTopBar v-if="!inDemoFrame" />
   </div>
 </template>

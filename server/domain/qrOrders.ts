@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { diningTables, orderItems, orders, users } from '../db/schema'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { createRateLimiter } from '../utils/rateLimit'
+import { assertWritable } from './accountStatus'
 import { resolveQr } from './auth'
 import { CH } from './channels'
 import { DomainError, conflict, notFound } from './errors'
@@ -93,6 +94,7 @@ export async function submitQrOrder(input: { token: string; ip: string; order: Q
       qr.tenantId,
       async (ctx) => {
         await assertModule(ctx, 'qrOrdering')
+        await assertWritable(ctx, { message: 'Este bar no está recibiendo pedidos por QR en este momento.' })
         await ensureQrActor(ctx)
         const { result } = await withIdempotency(ctx, `qr:${input.order.idempotencyKey}`, `qr-order:${qr.tableId}`, input.order.items, () =>
           placeOrder(ctx, qr.tableId, input.order.items)

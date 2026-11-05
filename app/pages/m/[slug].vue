@@ -21,7 +21,14 @@ useHead(() => ({ title: brand.name.value || 'Carta', meta: [{ name: 'robots', co
 <template>
   <div>
     <UiEmptyState
-      v-if="error"
+      v-if="error?.statusCode === 423"
+      icon="pause"
+      title="Esta carta no está disponible por ahora."
+      description="Vuelve a intentarlo más tarde."
+      class="pt-16"
+    />
+    <UiEmptyState
+      v-else-if="error"
       icon="book-open"
       title="No encontramos esta carta."
       description="Puede que el enlace haya cambiado o que la carta no esté disponible."

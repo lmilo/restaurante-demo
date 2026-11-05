@@ -7,6 +7,7 @@ import { createEnrollCode, enrollDevice, sha256 } from '../server/domain/devices
 import { usePlatformDb } from '../server/db/client'
 import { uuidv7, withTenant, type TenantCtx } from '../server/db/tenant'
 import { setModules } from '../server/domain/platform/modules'
+import { setStatus, type TenantStatus } from '../server/domain/platform/status'
 import type { TenantModules } from '../shared/types'
 
 export interface TestTenant {
@@ -67,3 +68,7 @@ export async function loginOn(device: TestDevice, input: { tenantId: string; use
 /** Cambia los módulos del plan como lo haría el proveedor (el rol de la app no puede escribirlos) */
 export const setTestModules = (t: Pick<TestTenant, 'id'>, patch: Partial<TenantModules>) =>
   withTenant(t.id, (ctx) => setModules(ctx, patch), { db: usePlatformDb() })
+
+/** Cambia el estado de la cuenta como lo haría el proveedor (el rol de la app no puede escribir `tenants.status`) */
+export const setTestStatus = (t: Pick<TestTenant, 'id'>, status: TenantStatus) =>
+  withTenant(t.id, (ctx) => setStatus(ctx, { status, reason: 'prueba', actorId: null }), { db: usePlatformDb() })

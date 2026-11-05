@@ -64,7 +64,7 @@ describe('módulos por tenant', () => {
       join(API, 'dashboard/hourly.get.ts')
     ]
     expect(gated.length).toBeGreaterThan(12)
-    for (const f of gated) expect(readFileSync(f, 'utf8'), relative(API, f)).toContain("{ module: 'cashier' }")
+    for (const f of gated) expect(readFileSync(f, 'utf8'), relative(API, f)).toMatch(/\{ module: 'cashier'(,|\s*\})/)
   })
 
   it('el canal cashier se rechaza sin caja y el resto sigue', () => {

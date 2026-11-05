@@ -50,6 +50,8 @@ useHead({ title: pageTitle })
       <!-- Reconectando: barra ámbar fina; sin conexión: aviso completo (LAYOUT.md §Indicador de conexión) -->
       <div v-if="connection.active && connection.status === 'reconnecting'" class="h-1 w-full bg-warning" role="status" aria-label="Reconectando" />
       <UiOnlineIndicator v-if="connection.active && connection.status === 'offline'" v-bind="connection" variant="banner" />
+      <!-- Aviso de cuenta pausada o con pago pendiente: dentro del header sticky, siempre a la vista -->
+      <div v-if="!inDemoFrame" class="mx-auto px-4 pb-2 empty:hidden md:px-6" :class="!wide && 'max-w-[1440px]'"><SharedAccountBanner /></div>
     </header>
     <main id="contenido" class="mx-auto w-full flex-1 px-4 py-4 md:px-6 md:py-6" :class="!wide && 'max-w-[1440px]'">
       <slot />

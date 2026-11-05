@@ -14,7 +14,7 @@ import type { DomainEvent, StreamChannel } from '~~/shared/types'
  *   servidor reenvía lo perdido; los eventos repetidos se descartan por seq.
  * - Si pasan 45 s sin evento ni ping, reconecta (conexiones "zombi" del Wi-Fi).
  * - `persistKey` guarda el último seq en sessionStorage: al recargar la página no se pierde nada.
- * - `demo.reset` recarga la app (o llama `onReset`); dentro de un marco de /demo lo recarga /demo. `settings.updated` refresca la marca.
+ * - `demo.reset` recarga la app (o llama `onReset`); dentro de un marco de /demo lo recarga /demo. `settings.updated` refresca la marca y `me` (aviso de cuenta).
  * - Solo corre en el cliente; se abre en onMounted y se cierra al desmontar.
  */
 
@@ -61,6 +61,8 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
   const tenantBrand = useTenantBrand()
   const connection = useConnection()
   const demoFrame = useDemoFrame()
+  // Solo el stream del personal: la carta pública no tiene sesión que recargar
+  const session = options.url ? null : useSession()
 
   let source: EventSource | null = null
   let attempt = 0
@@ -99,7 +101,11 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
     options.onEvent?.(event)
     handlers.get(event.type)?.forEach((h) => h(event))
     handlers.get('*')?.forEach((h) => h(event))
-    if (event.type === 'settings.updated') void tenantBrand.refresh()
+    if (event.type === 'settings.updated') {
+      void tenantBrand.refresh()
+      // El estado de la cuenta (pausada, con pago pendiente) viaja en `me`: sin esto el aviso no cambia hasta recargar
+      if (session?.loggedIn.value) void session.loadMe().catch(() => {})
+    }
     if (event.type === 'demo.reset') {
       try {
         if (options.persistKey) sessionStorage.removeItem(`stream:${options.persistKey}`)
