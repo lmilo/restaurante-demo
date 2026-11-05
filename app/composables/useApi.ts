@@ -77,8 +77,10 @@ export function useApi() {
           // Dentro de /demo: el token del marco venció o se revocó; /demo pide uno nuevo y recarga el marco
         } else if (err.status === 401 && useRoute().path !== '/login') {
           // `session_revoked` (desactivado, otro rol o PIN nuevo) o sesión vencida: el servidor ya borró la cookie
+          const from = useRoute().fullPath
           await useUserSession().fetch().catch(() => {})
-          await navigateTo({ path: '/login', query: { next: useRoute().fullPath } })
+          // Otra petición o el middleware pudo llevarlo ya al login mientras se esperaba: no anidar `next`
+          if (useRoute().path !== '/login') await navigateTo({ path: '/login', query: { next: from } })
         } else if (toastOpt !== false) {
           toast.show({
             title: typeof toastOpt === 'string' ? toastOpt : err.message,

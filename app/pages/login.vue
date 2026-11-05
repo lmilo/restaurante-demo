@@ -117,7 +117,7 @@ function changeUser() {
 
 function safeNext(): string | null {
   const next = route.query.next
-  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && next !== '/login' ? next : null
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !/^\/login(?:[/?#]|$)/.test(next) ? next : null
 }
 
 async function submit() {

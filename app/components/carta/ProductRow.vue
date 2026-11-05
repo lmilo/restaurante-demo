@@ -16,6 +16,11 @@ defineEmits<{ open: [product: Product] }>()
 const sold = computed(() => !props.product.available)
 const label = computed(() => (sold.value ? `${props.product.name}, agotado por hoy` : undefined))
 const failed = ref(false)
+
+// El isotipo y la guirnalda de /brand/ son del kit de Comal Azul: solo los ve el bar que usa ese kit.
+// Cualquier otro bar, sin foto, ve un ícono neutro sobre su propio color (nunca la marca de otro cliente).
+const brand = useTenantBrand()
+const comalKit = computed(() => brand.logoUrl.value?.startsWith('/brand/') ?? false)
 </script>
 
 <template>
@@ -53,8 +58,9 @@ const failed = ref(false)
       />
       <span v-if="sold" class="stripe absolute inset-0" aria-hidden="true" />
     </div>
-    <div v-else class="carta-placeholder relative flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-control">
-      <img src="/brand/isotipo.svg" alt="" class="size-12 opacity-60 grayscale-[.3]" width="48" height="48" />
+    <div v-else :class="['carta-placeholder relative flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-control', comalKit && 'is-kit']">
+      <img v-if="comalKit" src="/brand/isotipo.svg" alt="" class="size-12 opacity-60 grayscale-[.3]" width="48" height="48" />
+      <Icon v-else name="lucide:utensils-crossed" class="size-9 text-ink-subtle" aria-hidden="true" />
       <span v-if="sold" class="stripe absolute inset-0" aria-hidden="true" />
     </div>
   </button>
@@ -63,8 +69,12 @@ const failed = ref(false)
 <style scoped>
 /* Sin foto: la guirnalda de la marca en tono suave, con el isotipo encima */
 .carta-placeholder {
+  background-color: color-mix(in oklch, var(--brand), white 93%);
+  background-image: radial-gradient(circle at 50% 50%, color-mix(in oklch, var(--bulb), transparent 55%) 0 2.5px, transparent 3px);
+  background-size: 16px 16px;
+}
+.carta-placeholder.is-kit {
   background-color: var(--selva-50);
   background-image: radial-gradient(circle at 50% 50%, color-mix(in oklch, var(--pola-500), transparent 55%) 0 2.5px, transparent 3px);
-  background-size: 16px 16px;
 }
 </style>

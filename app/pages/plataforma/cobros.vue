@@ -58,20 +58,20 @@ async function savePay() {
   if (ok) {
     payOpen.value = false
     pay.notice.value = `Pago de ${c.tenant.name} registrado.`
-    restorable.value = c.tenant.status === 'past_due' ? c.tenant : null
+    restorable.value = c.tenant.status === 'past_due' || c.tenant.status === 'suspended' ? c.tenant : null
     await refresh()
   }
 }
-/** Tras un pago, si el bar estaba en Debe, se ofrece devolverlo a Al día (no es automático) */
+/** Tras un pago, si el bar estaba en Debe o Pausado, se ofrece devolverlo a Al día (no es automático) */
 const restorable = ref<PlatformCharge['tenant'] | null>(null)
 
 // ── Cambiar estado (Marcar Debe / Volver a Al día) ───────────────
 const stOpen = ref(false)
-const stTarget = ref<{ slug: string; name: string; to: 'past_due' | 'active' } | null>(null)
+const stTarget = ref<{ slug: string; name: string; to: 'past_due' | 'active'; from?: string } | null>(null)
 const reason = ref('')
 const st = usePlatformAction()
-function askStatus(t: { slug: string; name: string }, to: 'past_due' | 'active') {
-  stTarget.value = { ...t, to }
+function askStatus(t: { slug: string; name: string; status?: string }, to: 'past_due' | 'active') {
+  stTarget.value = { slug: t.slug, name: t.name, to, from: t.status }
   reason.value = to === 'past_due' ? `Mensualidad de ${month.value} sin pago pasado el corte` : `Pagó la mensualidad de ${month.value}`
   st.error.value = null
   stOpen.value = true
@@ -164,7 +164,7 @@ async function saveStatus() {
                 <td class="is-actions">
                   <button type="button" class="pf-btn pf-btn--ghost pf-btn--sm" :aria-label="`${c.paid ? 'Editar pago' : 'Registrar pago'} de ${c.tenant.name}`" @click="askPay(c)">{{ c.paid ? 'Editar pago' : 'Registrar pago' }}</button>
                   <button v-if="c.suggestPastDue" type="button" class="pf-btn pf-btn--secondary pf-btn--sm" :aria-label="`Marcar Debe a ${c.tenant.name}`" @click="askStatus(c.tenant, 'past_due')">Marcar Debe</button>
-                  <button v-if="c.paid && c.tenant.status === 'past_due'" type="button" class="pf-btn pf-btn--secondary pf-btn--sm" :aria-label="`Volver a Al día a ${c.tenant.name}`" @click="askStatus(c.tenant, 'active')">Volver a Al día</button>
+                  <button v-if="c.paid && (c.tenant.status === 'past_due' || c.tenant.status === 'suspended')" type="button" class="pf-btn pf-btn--secondary pf-btn--sm" :aria-label="`Volver a Al día a ${c.tenant.name}`" @click="askStatus(c.tenant, 'active')">Volver a Al día</button>
                 </td>
               </tr>
             </tbody>
@@ -205,7 +205,7 @@ async function saveStatus() {
       </form>
     </PlataformaDialog>
 
-    <PlataformaDialog v-model:open="stOpen" :title="stTarget?.to === 'past_due' ? `¿Marcar Debe a ${stTarget?.name}?` : `¿Volver a Al día a ${stTarget?.name}?`" :description="stTarget?.to === 'past_due' ? 'El bar sigue operando; su administrador ve el aviso de pago pendiente.' : 'Se quita el aviso de pago pendiente.'">
+    <PlataformaDialog v-model:open="stOpen" :title="stTarget?.to === 'past_due' ? `¿Marcar Debe a ${stTarget?.name}?` : `¿Volver a Al día a ${stTarget?.name}?`" :description="stTarget?.to === 'past_due' ? 'El bar sigue operando; su administrador ve el aviso de pago pendiente.' : stTarget?.from === 'suspended' ? 'El bar vuelve a operar: puede abrir mesas y crear pedidos otra vez.' : 'Se quita el aviso de pago pendiente.'">
       <form class="pf-stack" novalidate @submit.prevent="reason.trim().length >= 3 && saveStatus()">
         <div class="pf-field">
           <label for="pf-sreason">Motivo (queda en el rastro)</label>
