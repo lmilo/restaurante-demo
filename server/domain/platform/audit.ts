@@ -11,6 +11,8 @@ export type PlatformAction =
   | 'platform.2fa_reset'
   | 'platform.user_disabled'
   | 'platform.user_enabled'
+  | 'tenant.created'
+  | 'tenant.activation_regenerated'
   | 'tenant.modules_changed'
   | 'tenant.status_changed'
   | 'account.updated'

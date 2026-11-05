@@ -94,6 +94,17 @@ export interface EnrollInput {
   previousTokenHash?: string | null
 }
 
+/** Crea el aparato con un token nuevo (en BD solo va su sha256). Lo usan el canje de código y el enlace de activación. */
+export async function createDevice(tx: Tx, input: { tenantId: string; name: string; createdBy: string | null; now?: Date }) {
+  const now = input.now ?? new Date()
+  const token = newDeviceToken()
+  const [device] = await tx
+    .insert(devices)
+    .values({ tenantId: input.tenantId, name: input.name, tokenHash: sha256(token), createdBy: input.createdBy, createdAt: now, lastSeenAt: now })
+    .returning({ id: devices.id, name: devices.name })
+  return { device: device!, token }
+}
+
 type EnrollResult = { ok: true; device: { id: string; name: string }; token: string } | { ok: false; error: DomainError }
 
 /**
@@ -126,13 +137,9 @@ export async function enrollDevice(input: EnrollInput, db?: Db): Promise<{ devic
           .set({ revokedAt: now, sessionId: null })
           .where(and(eq(devices.tokenHash, input.previousTokenHash), isNull(devices.revokedAt)))
       }
-      const token = newDeviceToken()
-      const [device] = await tx
-        .insert(devices)
-        .values({ tenantId: input.tenantId, name: input.name?.trim() || row!.name, tokenHash: sha256(token), createdBy: row!.createdBy, createdAt: now, lastSeenAt: now })
-        .returning({ id: devices.id, name: devices.name })
-      await tx.update(deviceEnrollCodes).set({ usedAt: now, deviceId: device!.id }).where(eq(deviceEnrollCodes.id, row!.id))
-      return { ok: true, device: device!, token }
+      const { device, token } = await createDevice(tx, { tenantId: input.tenantId, name: input.name?.trim() || row!.name, createdBy: row!.createdBy, now })
+      await tx.update(deviceEnrollCodes).set({ usedAt: now, deviceId: device.id }).where(eq(deviceEnrollCodes.id, row!.id))
+      return { ok: true, device, token }
     },
     { db }
   )

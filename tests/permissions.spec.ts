@@ -18,8 +18,9 @@ function files(dir: string): string[] {
 }
 
 // device.post: canje del código de un solo uso (frenado por IP), antes de que exista sesión
+// public/activation: canje del enlace de activación; sin sesión previa (la PONE al final), con Origin propio y freno por IP
 // public/orders: pedido del cliente desde el QR; sin sesión, pero con token de mesa, Origin propio y límite (ver el test de abajo)
-const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts', 'public/orders/[qrToken].post.ts']
+const PUBLIC_WRITES = ['auth/login.post.ts', 'auth/logout.post.ts', 'auth/device.post.ts', 'public/orders/[qrToken].post.ts', 'public/activation/[token].post.ts']
 
 describe('permisos por rol', () => {
   // server/api/platform tiene su propia autenticación (sesión de proveedor, sin roles de restaurante): se revisa abajo
@@ -69,6 +70,14 @@ describe('permisos por rol', () => {
     const domain = readFileSync(join(API, '..', 'domain', 'qrOrders.ts'), 'utf8')
     expect(domain).toMatch(/qrOrderLimiter\.hit/)
     expect(domain).toMatch(/withIdempotency/)
+  })
+
+  it('el canje del enlace de activación exige Origin del mismo host, freno por IP y no lee la sesión del personal', () => {
+    const handler = readFileSync(join(API, 'public/activation/[token].post.ts'), 'utf8')
+    expect(handler).toMatch(/originStatus\(event\) !== 'same'/)
+    expect(handler).toMatch(/limiter\.hit/)
+    expect(handler).toMatch(/consumeActivation/)
+    expect(handler).not.toMatch(/getUserSession|requireAuth|defineStaffHandler/)
   })
 
   it('S6: /api/health solo publica sseSubscribers con sesión', () => {

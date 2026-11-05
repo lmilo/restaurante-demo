@@ -163,25 +163,32 @@ export const PLACEHOLDER_FISCAL: FiscalConfig = {
   softwareMakerNit: '0'
 }
 
+export type NewTenantBase = Pick<CreateTenantInput, 'slug' | 'name' | 'stations' | 'cashier' | 'qrOrdering' | 'publicMenu' | 'tables'>
+
+/** Lo común de toda alta real (CLI viejo y alta asistida del panel): ajustes, fiscal de relleno, estaciones, piso y mesas con QR aleatorio */
+export function newTenantProvision(input: NewTenantBase, users: ProvisionInput['users']): ProvisionInput {
+  return {
+    slug: input.slug,
+    name: input.name,
+    nit: '000000000-0',
+    taxRegime: 'responsable_inc',
+    fiscalConfig: PLACEHOLDER_FISCAL,
+    settings: newTenantSettings(input),
+    location: { name: input.name, address: '' },
+    users,
+    stations: [...STATION_CHOICES[input.stations]],
+    floorName: 'Salón',
+    tables: gridTables(input.tables),
+    id: () => randomUUID(),
+    qrToken: () => randomBytes(16).toString('base64url')
+  }
+}
+
 /** Alta de un restaurante real: sin productos (la carta se carga desde Admin). El llamador verifica que el slug no exista. */
 export async function createTenant(input: CreateTenantInput) {
   const tenantId = input.tenantId ?? randomUUID()
   return withTenant(tenantId, async (ctx) => {
-    const r = await provisionTenant(ctx, {
-      slug: input.slug,
-      name: input.name,
-      nit: '000000000-0',
-      taxRegime: 'responsable_inc',
-      fiscalConfig: PLACEHOLDER_FISCAL,
-      settings: newTenantSettings(input),
-      location: { name: input.name, address: '' },
-      users: [{ key: 'admin', name: input.adminName, role: 'admin', pin: input.adminPin }],
-      stations: [...STATION_CHOICES[input.stations]],
-      floorName: 'Salón',
-      tables: gridTables(input.tables),
-      id: () => randomUUID(),
-      qrToken: () => randomBytes(16).toString('base64url')
-    })
+    const r = await provisionTenant(ctx, newTenantProvision(input, [{ key: 'admin', name: input.adminName, role: 'admin', pin: input.adminPin }]))
     await setCounters(ctx, { order_number: 0, fiscal_pos: 0 })
     return { tenantId, tables: r.tableRows.length }
   })
