@@ -18,7 +18,8 @@ export const DEMO_SETTINGS: TenantSettings = {
     logoUrl: '/brand/logo.svg',
     tagline: '¡Más que un bar!',
     colors: { primary: '#1E4A2A', secondary: '#1F6E8C', accent: '#F7CA50' },
-    fonts: 'comal'
+    fonts: 'comal',
+    kit: 'comal'
   },
   tipsEnabled: true,
   modules: { cashier: true, qrOrdering: false, publicMenu: false },

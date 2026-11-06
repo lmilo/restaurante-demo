@@ -34,6 +34,9 @@ const overdueByTable = computed(() => new Map(props.overdue.filter((o) => o.tabl
 const shown = computed(() => props.overdue.slice(0, 2))
 const hidden = computed(() => props.overdue.length - shown.value.length)
 const busyCount = computed(() => props.tables.filter((t) => t.state !== 'libre').length)
+const { paused, reason: pausedReason } = useAccountPaused()
+// Con la cuenta pausada solo se puede seguir lo ya abierto: una mesa libre no se abre
+const blocked = (t: TableView) => paused.value && t.state === 'libre' && !t.parentTableId
 const overdueByOrder = computed(() => new Map(props.overdue.map((o) => [o.orderId, o.minutes])))
 </script>
 
@@ -52,13 +55,15 @@ const overdueByOrder = computed(() => new Map(props.overdue.map((o) => [o.orderI
       <UiBanner v-if="hidden > 0" tone="warning" compact :title="`+${hidden} ${hidden === 1 ? 'mesa' : 'mesas'} sin recoger`" />
     </div>
 
+    <UiBanner v-if="paused" tone="danger" icon="pause" compact :title="pausedReason" />
+
     <div v-if="loading" class="grid grid-cols-3 gap-3">
       <UiSkeleton v-for="n in 9" :key="n" class="h-[88px]" />
     </div>
     <template v-else>
       <UiEmptyState v-if="!tables.length" icon="armchair" title="Aún no hay mesas." description="El administrador las crea en Admin › Mesas. Mientras tanto puedes tomar pedidos para llevar." />
       <!-- Las mesas ya son el contenido: el «todo tranquilo» va en una línea, no como bloque vacío encima -->
-      <p v-else-if="!busyCount && !takeaways.length && !tabs.length" class="flex items-center gap-2 text-[15px] text-ink-muted">
+      <p v-else-if="!paused && !busyCount && !takeaways.length && !tabs.length" class="flex items-center gap-2 text-[15px] text-ink-muted">
         <Icon name="lucide:armchair" class="size-4 shrink-0" aria-hidden="true" />Todo tranquilo por ahora. Toca una mesa para abrir un pedido.
       </p>
       <section aria-labelledby="barra-title" class="flex flex-col gap-2" data-demo="bar-tabs">
@@ -94,6 +99,7 @@ const overdueByOrder = computed(() => new Map(props.overdue.map((o) => [o.orderI
             class="w-full"
             :table="t"
             :overdue-minutes="overdueByTable.get(t.id) ?? null"
+            :disabled="blocked(t)"
             :queued="queuedByTable[t.id] ?? 0"
             :parent-label="t.parentTableId ? `Mesa ${labelById.get(t.parentTableId) ?? ''}` : null"
             @select="emit('table', t)"
@@ -122,8 +128,8 @@ const overdueByOrder = computed(() => new Map(props.overdue.map((o) => [o.orderI
 
     <div class="sticky bottom-0 -mx-4 bg-bg/95 px-4 pb-4 pt-2 backdrop-blur pb-safe">
       <div class="flex gap-2">
-        <UiButton class="min-w-0 flex-1" size="lg" icon="martini" variant="secondary" data-demo="new-tab" @click="emit('newTab')">En barra</UiButton>
-        <UiButton class="min-w-0 flex-1" size="lg" icon="shopping-bag" variant="secondary" data-demo="new-takeaway" @click="emit('newTakeaway')">Para llevar</UiButton>
+        <UiButton class="min-w-0 flex-1" size="lg" icon="martini" variant="secondary" data-demo="new-tab" :disabled="paused" @click="emit('newTab')">En barra</UiButton>
+        <UiButton class="min-w-0 flex-1" size="lg" icon="shopping-bag" variant="secondary" data-demo="new-takeaway" :disabled="paused" @click="emit('newTakeaway')">Para llevar</UiButton>
       </div>
     </div>
   </div>

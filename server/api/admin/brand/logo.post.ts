@@ -16,4 +16,4 @@ export default defineStaffHandler(['admin'], async (event, ctx) => {
   }
   const settings = await saveLogo(ctx, file.data)
   return { logoUrl: settings.settings.brand.logoUrl }
-})
+}, { whileSuspended: true })

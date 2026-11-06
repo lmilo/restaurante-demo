@@ -23,6 +23,7 @@ const guests = defineModel<number | null>('guests', { default: null })
 const emit = defineEmits<{ back: []; send: []; qty: [id: string, qty: number]; remove: [id: string] }>()
 
 const NOTE_CHIPS = ['Llegan para el partido', 'Cumpleaños', 'Todo junto']
+const { paused, reason: pausedReason } = useAccountPaused()
 const count = computed(() => props.lines.reduce((a, l) => a + l.qty, 0))
 const held = computed(() => props.lines.filter((l) => l.course === 2).reduce((a, l) => a + l.qty, 0))
 const allergies = computed(() => props.lines.filter((l) => l.allergyNote))
@@ -99,9 +100,10 @@ const comps = computed(() => props.lines.filter((l) => l.comp).reduce((a, l) => 
     </div>
 
     <div class="pb-safe border-t border-line bg-surface px-4 pt-3">
+      <UiBanner v-if="paused" tone="danger" icon="pause" compact class="mx-auto mb-3 max-w-[560px]" :title="pausedReason" />
       <div class="mx-auto flex max-w-[560px] gap-3 pb-4">
         <UiButton variant="secondary" size="lg" class="shrink-0 px-4" :disabled="sending" @click="emit('back')">Seguir pidiendo</UiButton>
-        <UiButton size="lg" class="min-w-0 flex-1" icon="send" data-demo="send-order" :loading="sending" loading-text="Enviando…" :disabled="!lines.length" @click="emit('send')">Enviar</UiButton>
+        <UiButton size="lg" class="min-w-0 flex-1" icon="send" data-demo="send-order" :loading="sending" loading-text="Enviando…" :disabled="!lines.length || paused" @click="emit('send')">Enviar</UiButton>
       </div>
     </div>
   </div>

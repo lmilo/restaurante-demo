@@ -256,7 +256,11 @@ Crea el bar, local, piso, mesas con QR, estaciones y la cuenta del proveedor, **
 
 ### Estados de cuenta
 
-`Al día` (`active`), `Debe` (`past_due`) y `Pausado` (`suspended`); los cambia solo el proveedor desde la pestaña «Estado» del bar y queda en la auditoría. `Debe` solo muestra un aviso al admin del bar. `Pausado` muestra un aviso a todos y bloquea las escrituras nuevas (pedidos nuevos y pedidos QR, con 423 `tenant_suspended`); sigue permitido cobrar, cerrar, anular y recoger lo que ya estaba abierto. La carta pública y la del QR dejan de estar disponibles.
+`Al día` (`active`), `Debe` (`past_due`) y `Pausado` (`suspended`); los cambia solo el proveedor desde la pestaña «Estado» del bar y queda en la auditoría. `Debe` solo muestra un aviso al admin del bar. `Pausado` muestra un aviso a todos y bloquea lo que vende (pedidos nuevos y pedidos QR, con 423 `tenant_suspended`, y el stream público de la mesa); sigue permitido cobrar, cerrar, anular y recoger lo que ya estaba abierto, y el admin sigue configurando (carta, usuarios, mesas, categorías, marca). La carta pública y la del QR dejan de estar disponibles. A la mesera el mapa le deshabilita abrir mesa con el motivo.
+
+**Carta por QR de mesa (decisión).** El QR impreso de una mesa abre siempre la carta en solo lectura, en todos los planes, aunque el bar no tenga `publicMenu` (la carta pública `/m/<slug>`); pedir sí depende de `qrOrdering`. Es la misma carta que ya está en la mesa.
+
+**Marca y kit de Comal Azul.** `settings.brand.kit = 'comal'` (isotipo y tipografía del repo) es una bandera explícita, la ponen la semilla y la migración `0016`; el admin del bar no puede escribirla (403 `brand_kit_platform_only`) y su logo solo puede ser el que sube él mismo desde Admin › Marca. Sin bar resuelto (`/activar/<token>`, `?tenant=` inexistente, equipo sin autorizar) las pantallas usan la marca neutra de Otra Ronda.
 
 ### Landing
 

@@ -34,6 +34,13 @@ export interface ValidDevice {
 export type TenantDecision = { kind: 'use'; slug: string } | { kind: 'enroll'; slug: string }
 
 /**
+ * ¿La petición resolvió un bar de verdad para pintar su marca? Con `?tenant=` sí (la marca es pública);
+ * sin él, solo si este navegador tiene un equipo vigente. El `enroll` sin `?tenant=` cae en el de por defecto
+ * solo para autorizar un equipo: ese bar no se «resolvió», así que nadie ve su marca.
+ */
+export const barResolved = (explicit: string | undefined, d: TenantDecision): boolean => !!explicit || d.kind === 'use'
+
+/**
  * - `?tenant=` explícito: ese tenant si el navegador tiene dispositivo válido ahí; si no, `enroll`
  *   (jamás cae en otro tenant).
  * - sin `?tenant=`: el último usado (`device_tenant`) si sigue válido, si no el único con dispositivo

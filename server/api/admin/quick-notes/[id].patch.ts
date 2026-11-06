@@ -11,4 +11,4 @@ const schema = z.object({
   active: z.boolean().optional()
 }).partial()
 
-export default defineStaffHandler(['admin'], async (event, ctx) => updateQuickNote(ctx, param(event, 'id'), await body(event, schema)))
+export default defineStaffHandler(['admin'], async (event, ctx) => updateQuickNote(ctx, param(event, 'id'), await body(event, schema)), { whileSuspended: true })

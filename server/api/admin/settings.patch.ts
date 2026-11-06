@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { updateSettings } from '../../domain/admin'
+import { getSettings, updateSettings } from '../../domain/admin'
+import { assertBrandPatchAllowed } from '../../domain/brandPolicy'
 import { DomainError } from '../../domain/errors'
 import { isValidTimeZone } from '../../domain/time'
 import { assetUrl, fontPairKey, hexColor } from '../../utils/schemas'
@@ -8,8 +9,8 @@ const schema = z.object({
   brand: z
     .object({
       name: z.string().trim().min(1).max(80).optional(),
-      // Además de URL/ruta del sitio, el logo subido (/api/public/brand/<slug>/logo?v=<sha8>)
-      logoUrl: z.union([assetUrl, z.string().regex(/^\/api\/public\/brand\/[a-z0-9-]+\/logo\?v=[0-9a-f]{8}$/)]).nullable().optional(),
+      // Solo el logo que subió el propio bar (se comprueba contra su slug en el handler) o null
+      logoUrl: z.string().max(500).nullable().optional(),
       tagline: z.string().trim().max(60).transform((v) => v || null).nullable().optional(),
       colors: z.object({ primary: hexColor, secondary: hexColor, accent: hexColor }).partial().optional(),
       fonts: fontPairKey.optional()
@@ -31,5 +32,10 @@ export default defineStaffHandler(['admin'], async (event, ctx) => {
   if (raw && typeof raw === 'object' && 'modules' in raw) {
     throw new DomainError(403, 'modules_platform_only', 'Los módulos del plan solo los cambia el proveedor.')
   }
-  return updateSettings(ctx, await body(event, schema))
-})
+  const input = await body(event, schema)
+  if (raw && typeof raw === 'object' && 'brand' in raw) {
+    const { slug, settings } = await getSettings(ctx)
+    assertBrandPatchAllowed(raw, { slug, currentLogoUrl: settings.brand.logoUrl })
+  }
+  return updateSettings(ctx, input)
+}, { whileSuspended: true })

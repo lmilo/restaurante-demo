@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { deviceNotEnrolled, resolveDeviceTenant, resolveTenantId } from '../domain/auth'
-import { decideAuthTenant, deviceCookieName, deviceTokenFor, LEGACY_DEVICE_COOKIE, tenantIdOfDeviceCookie, type ValidDevice } from '../domain/deviceTenant'
+import { barResolved, decideAuthTenant, deviceCookieName, deviceTokenFor, LEGACY_DEVICE_COOKIE, tenantIdOfDeviceCookie, type ValidDevice } from '../domain/deviceTenant'
 import { findActiveDevice, sha256 } from '../domain/devices'
 import { withTenant } from '../db/tenant'
 
@@ -61,6 +61,8 @@ export interface AuthTenant {
   slug: string
   /** Este navegador no tiene un dispositivo vigente para ese tenant: hay que autorizarlo ahí */
   needsEnroll: boolean
+  /** Hay un bar del que se puede mostrar la marca (ver `barResolved`) */
+  barResolved: boolean
 }
 
 /** Tenant al ENROLAR (device.post): el explícito, si no la pista `device_tenant`, si no el de por defecto */
@@ -79,7 +81,7 @@ export async function resolveAuthTenant(event: H3Event, explicit?: string): Prom
   const last = getCookie(event, DEVICE_TENANT_COOKIE)
   const d = decideAuthTenant({ explicit, last: last && SLUG.test(last) ? last : null, valid, defaultSlug: useRuntimeConfig().defaultTenantSlug })
   const tenantId = valid.find((v) => v.slug === d.slug)?.tenantId ?? (await resolveTenantId(d.slug))
-  return { tenantId, slug: d.slug, needsEnroll: d.kind === 'enroll' }
+  return { tenantId, slug: d.slug, needsEnroll: d.kind === 'enroll', barResolved: barResolved(explicit, d) }
 }
 
 /** Dispositivo vigente del tenant o 403 device_not_enrolled (sin revelar nada más) */

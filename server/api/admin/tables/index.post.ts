@@ -12,4 +12,4 @@ const schema = z.object({
   floorId: s.uuid.optional()
 })
 
-export default defineStaffHandler(['admin'], async (event, ctx) => createTable(ctx, await body(event, schema)))
+export default defineStaffHandler(['admin'], async (event, ctx) => createTable(ctx, await body(event, schema)), { whileSuspended: true })

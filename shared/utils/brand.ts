@@ -120,14 +120,16 @@ export function isFontPairKey(v: unknown): v is FontPairKey {
 }
 
 /**
- * Par tipográfico de un bar. Sin `fonts` guardado, el kit de Comal Azul del repo (logo en /brand/) conserva
- * su par de siempre; cualquier otro bar nace con la tipografía neutra. La regla del kit vive solo aquí (`usesComalKit`): ProductRow también la usa.
+ * Par tipográfico de un bar. Sin `fonts` guardado, el kit de Comal Azul del repo conserva su par de siempre;
+ * cualquier otro bar nace con la tipografía neutra. El kit es una bandera explícita (`brand.kit`) que solo
+ * ponen la semilla y una migración: no se infiere de ninguna URL que el admin pueda escribir.
+ * La regla vive solo aquí (`usesComalKit`): ProductRow también la usa.
  */
-export function usesComalKit(brand?: { logoUrl?: string | null } | null): boolean {
-  return brand?.logoUrl?.startsWith('/brand/') ?? false
+export function usesComalKit(brand?: { kit?: string | null } | null): boolean {
+  return brand?.kit === 'comal'
 }
 
-export function resolveFontPair(brand?: { fonts?: string | null; logoUrl?: string | null } | null): FontPairKey {
+export function resolveFontPair(brand?: { fonts?: string | null; kit?: string | null } | null): FontPairKey {
   if (isFontPairKey(brand?.fonts)) return brand.fonts
   return usesComalKit(brand) ? 'comal' : 'neutra'
 }

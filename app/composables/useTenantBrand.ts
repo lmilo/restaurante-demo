@@ -20,12 +20,14 @@ export function useTenantBrand() {
   const brand = useState<TenantBrand | null>('tenant-brand', () => null)
   const fetcher = useRequestFetch()
 
-  async function refresh() {
+  /** `tenant`: slug explícito (`/login?tenant=`). Sin bar resuelto el servidor responde 404 y la marca queda neutra */
+  async function refresh(tenant?: string) {
     try {
-      const r = await fetcher('/api/public/brand')
+      const r = await fetcher('/api/public/brand', { query: tenant ? { tenant } : undefined })
       brand.value = r.brand
-    } catch {
-      // Sin marca se usan los tokens por defecto (tinta y papel de Otra Ronda, neutros): la app sigue usable
+    } catch (e) {
+      // Sin bar resuelto (404) la marca queda neutra: tokens por defecto (tinta y papel de Otra Ronda). Otro fallo conserva la que ya había
+      if ((e as { statusCode?: number })?.statusCode === 404) brand.value = null
     }
   }
 
@@ -43,6 +45,9 @@ export function useTenantBrand() {
     /** Texto para <html style>: "--tenant-brand:#18181B;…" */
     style: computed(() => brandStyle(brand.value?.colors, brand.value ? resolveFontPair(brand.value) : null)),
     refresh,
-    setBrand
+    setBrand,
+    clear: () => {
+      brand.value = null
+    }
   }
 }

@@ -4,4 +4,4 @@ import { removeLogo } from '../../../domain/brandLogo'
 export default defineStaffHandler(['admin'], async (_event, ctx) => {
   const settings = await removeLogo(ctx)
   return { logoUrl: settings.settings.brand.logoUrl }
-})
+}, { whileSuspended: true })

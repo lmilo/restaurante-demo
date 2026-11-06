@@ -4,6 +4,7 @@ import type { TenantCtx } from '../db/tenant'
 import { DomainError, notFound } from './errors'
 import type { TenantStatus } from './platform/status'
 
+/** Pedidos nuevos y pedido QR: lo que vende un bar pausado */
 export const SUSPENDED_MESSAGE = 'Tu cuenta está pausada: por ahora no se pueden crear pedidos nuevos. Puedes cobrar y cerrar lo que ya estaba abierto.'
 
 /** Estado de la cuenta del bar (solo lo cambia el proveedor; la app lo lee) */

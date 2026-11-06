@@ -12,6 +12,8 @@ const props = defineProps<{
   /** Pedidos guardados sin conexión para esta mesa */
   queued?: number
   parentLabel?: string | null
+  /** Cuenta pausada: no se abre una mesa libre (el motivo lo da el aviso del mapa) */
+  disabled?: boolean
 }>()
 defineEmits<{ select: [] }>()
 
@@ -56,7 +58,9 @@ const view = computed(() => {
 <template>
   <button
     type="button"
+    :disabled="disabled"
     :class="[
+      disabled && 'cursor-not-allowed opacity-50',
       'relative flex min-h-[88px] min-w-[104px] flex-col items-start justify-between gap-1 rounded-card p-3 text-left',
       'transition-[transform,filter] duration-(--dur-fast) ease-out active:scale-[.98] hover:brightness-[.98]',
       'focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]',

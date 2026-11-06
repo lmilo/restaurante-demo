@@ -34,17 +34,22 @@ const WHILE_SUSPENDED = [
   'orders/[id]/void.post.ts'
 ]
 
+// Configurar el bar (carta, usuarios, mesas, categorías, marca) no vende nada: el admin sigue pudiendo con la cuenta pausada (PV-H15)
+const ADMIN_CONFIG = files(join(API, 'admin'))
+  .filter((f) => f.endsWith('.ts') && !f.endsWith('.get.ts'))
+  .map((f) => relative(API, f))
+
 describe('estado de la cuenta: lista blanca de escrituras', () => {
   it('exactamente estos handlers declaran whileSuspended: true; el resto nace bloqueado', () => {
     const found = files(API)
       .filter((f) => f.endsWith('.ts') && /whileSuspended:\s*true/.test(readFileSync(f, 'utf8')))
       .map((f) => relative(API, f))
       .sort()
-    expect(found).toEqual([...WHILE_SUSPENDED].sort())
+    expect(found).toEqual([...WHILE_SUSPENDED, ...ADMIN_CONFIG].sort())
   })
 
   it('whileSuspended solo se declara en escrituras, nunca en GET ni en la API de plataforma', () => {
-    for (const rel of WHILE_SUSPENDED) {
+    for (const rel of [...WHILE_SUSPENDED, ...ADMIN_CONFIG]) {
       expect(rel.endsWith('.get.ts'), rel).toBe(false)
       expect(rel.startsWith('platform/'), rel).toBe(false)
     }

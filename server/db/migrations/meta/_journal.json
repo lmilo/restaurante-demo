@@ -113,6 +113,13 @@
       "when": 1794068802685,
       "tag": "0015_cobros_dia_de_corte_congelado",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794155202685,
+      "tag": "0016_kit_comal_explicito",
+      "breakpoints": true
     }
   ]
 }

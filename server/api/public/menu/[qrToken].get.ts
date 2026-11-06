@@ -6,7 +6,12 @@ import { assertWritable } from '../../../domain/accountStatus'
 import { UNAVAILABLE_MENU_MESSAGE } from '../../../domain/publicMenu'
 import { getMenu, loadSettings, publicLegal } from '../../../domain/menu'
 
-/** Carta pública del QR: solo lectura, sin datos personales ni precios de costo */
+/**
+ * Carta pública del QR: solo lectura, sin datos personales ni precios de costo.
+ * Decisión de producto (SA-2): el QR impreso de la mesa abre la carta en todos los planes, aunque el bar no tenga
+ * el módulo `publicMenu` (la carta pública por slug, /m/<slug>) ni `qrOrdering`. Es la misma carta que ya está en
+ * la mesa, y apagarla dejaría al cliente con un QR impreso que no abre nada. Pedir sí depende de `qrOrdering`.
+ */
 export default defineEventHandler(async (event) => {
   const token = getRouterParam(event, 'qrToken') ?? ''
   const qr = /^[\w-]{10,64}$/.test(token) ? await resolveQr(token) : null

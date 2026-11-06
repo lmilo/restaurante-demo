@@ -30,4 +30,4 @@ export default defineStaffHandler(['admin'], async (event, ctx) => {
 
   const rows = parseMenuCsv(input)
   return dryRun ? planImport(ctx, rows, { updateExisting }) : applyImport(ctx, rows, { updateExisting })
-})
+}, { whileSuspended: true })

@@ -19,4 +19,4 @@ const schema = z.object({
   modifierGroupIds: z.array(s.uuid).max(20).optional()
 })
 
-export default defineStaffHandler(['admin'], async (event, ctx) => createProduct(ctx, await body(event, schema)))
+export default defineStaffHandler(['admin'], async (event, ctx) => createProduct(ctx, await body(event, schema)), { whileSuspended: true })

@@ -18,4 +18,4 @@ export default defineStaffHandler(['admin'], async (event, ctx, auth) => {
     if (current.user) await setUserSession(event, { user: current.user, loggedInAt: current.loggedInAt, secure: { ...current.secure, v: me!.v } })
   }
   return view
-})
+}, { whileSuspended: true })

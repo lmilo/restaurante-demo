@@ -26,11 +26,17 @@ const { data: access, status: staffStatus, refresh: refreshAccess } = await useA
     result = { enrolled: false, slug: typeof err.data.tenant === 'string' ? err.data.tenant : (tenantSlug ?? null), device: null, users: [] }
   }
   // El logo y el nombre de la pantalla son los del restaurante al que se va a entrar
-  try {
-    const b = await api('/api/public/brand', { query: { tenant: result.slug ?? undefined }, toast: false })
-    tenantBrand.setBrand(b.brand)
-  } catch {
-    // Sin marca se queda la que ya hubiera
+  // Sin `?tenant=` y sin equipo autorizado no hay bar resuelto: pantalla neutra de Otra Ronda, no la marca del bar por defecto
+  if (result.enrolled || tenantSlug) {
+    try {
+      const b = await api('/api/public/brand', { query: { tenant: result.slug ?? undefined }, toast: false })
+      tenantBrand.setBrand(b.brand)
+    } catch {
+      // Slug inexistente o sin marca: neutra
+      tenantBrand.clear()
+    }
+  } else {
+    tenantBrand.clear()
   }
   return result
 })

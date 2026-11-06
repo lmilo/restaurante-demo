@@ -13,7 +13,7 @@ type Target = 'active' | 'past_due' | 'suspended'
 const COPY: Record<Target, { title: string; button: string; blurb: string }> = {
   active: { title: 'Volver a Al día', button: 'Volver a Al día', blurb: 'El bar vuelve a operar normal y se quita el aviso de pago pendiente.' },
   past_due: { title: 'Marcar Debe', button: 'Marcar Debe', blurb: 'El bar sigue operando; su administrador ve el aviso «Tienes un pago pendiente con Otra Ronda».' },
-  suspended: { title: 'Pausar el bar', button: 'Pausar el bar', blurb: 'Se bloquea todo lo nuevo: crear órdenes, abrir mesas, el pedido QR y la carta pública. Solo se puede cobrar y cerrar lo que ya estaba abierto.' }
+  suspended: { title: 'Pausar el bar', button: 'Pausar el bar', blurb: 'Se bloquea lo que vende: crear órdenes, abrir mesas, el pedido QR y la carta pública. Solo se puede cobrar y cerrar lo que ya estaba abierto; el admin del bar sigue pudiendo configurar.' }
 }
 
 const open = ref(false)

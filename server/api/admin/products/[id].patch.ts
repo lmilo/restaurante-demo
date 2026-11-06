@@ -19,4 +19,4 @@ const schema = z.object({
   modifierGroupIds: z.array(s.uuid).max(20).optional()
 }).partial()
 
-export default defineStaffHandler(['admin'], async (event, ctx) => updateProduct(ctx, param(event, 'id'), await body(event, schema)))
+export default defineStaffHandler(['admin'], async (event, ctx) => updateProduct(ctx, param(event, 'id'), await body(event, schema)), { whileSuspended: true })

@@ -62,7 +62,6 @@ const fontCss = (key: FontPairKey) => {
 const pvFonts = computed(() => fontCss(form.fonts))
 
 const savedLogo = computed(() => saved.value?.logoUrl ?? null)
-const logoUploaded = computed(() => /^\/api\/public\/brand\/[a-z0-9-]+\/logo\?v=[0-9a-f]{8}$/.test(savedLogo.value ?? ''))
 
 // Subir o quitar el logo se guarda al instante; lo que el admin ya escribió en el resto del formulario no se pierde
 async function refreshAfterLogo(logoUrl: string | null) {
@@ -113,13 +112,11 @@ async function save() {
   clear()
   if (!form.name.trim()) errors.name = 'Escribe el nombre del restaurante.'
   for (const k of ['primary', 'secondary', 'accent'] as const) if (!validHex(form[k])) errors[k] = 'Usa el formato #RRGGBB, por ejemplo #18181B.'
-  if (form.logoUrl && form.logoUrl.trim() !== (savedLogo.value ?? '') && !/^(https?:\/\/\S+|\/(?!\/)[\w\-./]+)$/.test(form.logoUrl.trim())) errors.logoUrl = 'Usa una URL completa o una ruta como /brand/logo.svg.'
   if (Object.keys(errors).length || blocked.value) return
   saving.value = true
   try {
-    // El logo solo viaja si cambió: el subido ya quedó guardado por su propio endpoint
-    const logoChanged = form.logoUrl.trim() !== (savedLogo.value ?? '')
-    await settings.patch({ brand: { name: form.name.trim(), ...(logoChanged ? { logoUrl: form.logoUrl.trim() || null } : {}), tagline: form.tagline.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent }, fonts: form.fonts } })
+    // El logo no viaja: se sube y se quita con su propio endpoint
+    await settings.patch({ brand: { name: form.name.trim(), tagline: form.tagline.trim() || null, colors: { primary: form.primary, secondary: form.secondary, accent: form.accent }, fonts: form.fonts } })
     toast.success('Marca guardada. Ya se ve en la carta y en las pantallas del equipo.')
   } catch (e) {
     fromServer(toApiError(e))
@@ -154,7 +151,6 @@ async function save() {
             <p class="text-sm text-ink-muted">PNG, JPG o WebP, hasta 2 MB. Lo ajustamos a 512 px.</p>
             <p v-if="logoError" role="alert" class="text-sm font-semibold text-danger-fg">{{ logoError }}</p>
           </div>
-          <UiField label="O usa una dirección web" :hint="logoUploaded ? 'Ahora usas el logo que subiste; si escribes una dirección, la reemplaza al guardar.' : 'URL completa o ruta del sitio (/brand/logo.svg). Vacío usa solo el nombre.'" :error="errors.logoUrl"><UiInput v-model="form.logoUrl" maxlength="500" placeholder="/brand/logo.svg" /></UiField>
           <UiField label="Lema" hint="Frase corta bajo el logo en la carta pública. Vacío no muestra nada." :error="errors.tagline"><UiInput v-model="form.tagline" maxlength="60" autocomplete="off" /></UiField>
           <fieldset class="flex flex-col gap-2">
             <legend class="text-[15px] font-bold leading-tight text-ink">Tipografía</legend>

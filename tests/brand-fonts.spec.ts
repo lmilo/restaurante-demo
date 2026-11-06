@@ -30,17 +30,17 @@ describe('par tipográfico del bar', () => {
     expect(Object.keys(FONT_PAIRS).sort()).toEqual([...FONT_PAIR_KEYS].sort())
   })
 
-  it('resuelve: fonts guardado > kit /brand/ = comal > neutra', () => {
-    expect(resolveFontPair({ fonts: 'bistro', logoUrl: '/brand/logo.svg' })).toBe('bistro')
-    expect(resolveFontPair({ fonts: 'neutra', logoUrl: '/brand/logo.svg' })).toBe('neutra')
-    expect(resolveFontPair({ logoUrl: '/brand/logo.svg' })).toBe('comal')
-    expect(resolveFontPair({ fonts: null, logoUrl: '/brand/logo.svg' })).toBe('comal')
-    expect(resolveFontPair({ logoUrl: '/api/public/brand/otro/logo?v=abcdef01' })).toBe('neutra')
-    expect(resolveFontPair({ logoUrl: null })).toBe('neutra')
-    expect(resolveFontPair({ fonts: 'inventada', logoUrl: null })).toBe('neutra')
+  it('resuelve: fonts guardado > brand.kit comal > neutra', () => {
+    expect(resolveFontPair({ fonts: 'bistro', kit: 'comal' })).toBe('bistro')
+    expect(resolveFontPair({ fonts: 'neutra', kit: 'comal' })).toBe('neutra')
+    expect(resolveFontPair({ kit: 'comal' })).toBe('comal')
+    expect(resolveFontPair({ fonts: null, kit: 'comal' })).toBe('comal')
+    expect(resolveFontPair({ logoUrl: '/api/public/brand/otro/logo?v=abcdef01' } as never)).toBe('neutra')
+    expect(resolveFontPair({ fonts: 'inventada' })).toBe('neutra')
     expect(resolveFontPair(null)).toBe('neutra')
-    expect(usesComalKit({ logoUrl: '/brand/logo.svg' })).toBe(true)
-    expect(usesComalKit({ logoUrl: 'https://x.co/brand/logo.svg' })).toBe(false)
+    expect(usesComalKit({ kit: 'comal' })).toBe(true)
+    expect(usesComalKit({ kit: 'otro' })).toBe(false)
+    expect(usesComalKit({})).toBe(false)
   })
 
   it('genera solo variables --tenant-* para display y script', () => {

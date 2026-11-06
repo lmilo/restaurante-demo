@@ -12,4 +12,4 @@ const schema = z.object({
   floorId: s.uuid.optional()
 }).partial().extend({ active: z.boolean().optional() })
 
-export default defineStaffHandler(['admin'], async (event, ctx) => updateTable(ctx, param(event, 'id'), await body(event, schema)))
+export default defineStaffHandler(['admin'], async (event, ctx) => updateTable(ctx, param(event, 'id'), await body(event, schema)), { whileSuspended: true })
