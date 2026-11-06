@@ -99,7 +99,7 @@ async function activate(t: AdminTable) {
       <UiBanner v-if="tables.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar las mesas." description="Toca para reintentar." class="m-4" @click="tables.load" />
       <div v-else-if="tables.loading.value" class="p-4"><UiSkeleton :lines="6" /></div>
       <UiEmptyState v-else-if="!rows.length" icon="armchair" title="Aún no hay mesas." description="Crea la primera para generar su QR." />
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full min-w-[680px] text-left text-[15px]">
           <caption class="sr-only">Mesas del restaurante</caption>
           <thead><tr class="border-b border-line-strong text-sm text-ink-muted">

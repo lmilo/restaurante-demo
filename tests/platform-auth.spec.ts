@@ -192,14 +192,21 @@ describe('login con contraseña', () => {
     expect((await loginWithPassword(e.email, e.password)).next).toBe('verify')
   })
 
-  it('5 fallos son libres; el sexto bloquea con retryAfterMs, también para la contraseña correcta', async () => {
+  it('5 fallos son libres; del sexto la cuenta se bloquea pero la respuesta sigue siendo el mismo 401 (sin enumerar cuentas)', async () => {
     const u = await newUser()
     const t0 = new Date()
-    for (let i = 0; i < 5; i++) await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, t0), 'invalid_credentials')
-    const err = await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, t0), 'account_locked', 429)
-    expect(err.data?.retryAfterMs).toBe(MIN)
-    const locked = await expectDomain(loginWithPassword(u.email, u.password, {}, new Date(t0.getTime() + 10_000)), 'account_locked', 429)
-    expect(locked.data?.retryAfterMs).toBe(MIN - 10_000)
+    const unknown = await expectDomain(loginWithPassword('no-existe@example.test', 'mala-contraseña', {}, t0), 'invalid_credentials', 401)
+    for (let i = 0; i < 5; i++) await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, t0), 'invalid_credentials', 401)
+    // Sexto fallo: ya bloquea, pero igual que un correo inexistente: mismo código, mismo texto, misma forma
+    const err = await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, t0), 'invalid_credentials', 401)
+    expect(err.message).toBe(unknown.message)
+    expect(err.data).toEqual(unknown.data)
+    const [locked0] = await db().select().from(platformUsers).where(eq(platformUsers.id, u.id))
+    expect(locked0!.lockedUntil!.getTime()).toBe(t0.getTime() + MIN)
+    // Bloqueada, ni la contraseña correcta entra, y sigue siendo el mismo 401
+    const locked = await expectDomain(loginWithPassword(u.email, u.password, {}, new Date(t0.getTime() + 10_000)), 'invalid_credentials', 401)
+    expect(locked.message).toBe(unknown.message)
+    expect(locked.data).toEqual(unknown.data)
     // Pasado el bloqueo entra; sin 2FA, acertar limpia el contador
     expect((await loginWithPassword(u.email, u.password, {}, new Date(t0.getTime() + MIN + 1))).next).toBe('enroll')
     const [row] = await db().select().from(platformUsers).where(eq(platformUsers.id, u.id))
@@ -210,8 +217,9 @@ describe('login con contraseña', () => {
     const u = await newUser()
     const t0 = new Date()
     for (let i = 0; i < 6; i++) await loginWithPassword(u.email, 'mala-contraseña', {}, t0).catch(() => null)
-    const err = await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, new Date(t0.getTime() + MIN + 1)), 'account_locked')
-    expect(err.data?.retryAfterMs).toBe(2 * MIN)
+    await expectDomain(loginWithPassword(u.email, 'mala-contraseña', {}, new Date(t0.getTime() + MIN + 1)), 'invalid_credentials')
+    const [row] = await db().select().from(platformUsers).where(eq(platformUsers.id, u.id))
+    expect(row!.lockedUntil!.getTime()).toBe(t0.getTime() + MIN + 1 + 2 * MIN)
   })
 
   it('un usuario inactivo no entra y recibe el mismo error genérico', async () => {
@@ -362,14 +370,17 @@ describe('segundo factor', () => {
     // Enrolar consumió un step: repetir ese mismo código es un replay (el instante sale del step guardado, sin depender del reloj)
     const [row] = await db().select().from(platformUsers).where(eq(platformUsers.id, e.id))
     const now = new Date(row!.totpLastStep! * 30_000 + 1000)
-    await expectDomain(verifySecondFactor(ctx, { code: totpAt(e.secret, now.getTime()) }, now), 'invalid_code', 400)
+    await expectDomain(verifySecondFactor(ctx, { code: totpAt(e.secret, now.getTime()) }, now), 'code_already_used', 400)
+    // Un reuso no es adivinar: no suma al freno, y un código equivocado sigue siendo invalid_code
+    expect((await db().select().from(platformUsers).where(eq(platformUsers.id, e.id)))[0]!.failedLogins).toBe(0)
+    await expectDomain(verifySecondFactor(ctx, { code: '000000' }, now), 'invalid_code', 400)
     const later = new Date(now.getTime() + 30_000)
     const { token: mfaToken } = await verifySecondFactor(ctx, { code: totpAt(e.secret, later.getTime()) }, later)
     expect(await readSession(token)).toBeNull()
     expect((await readSession(mfaToken))!.session.mfaAt).not.toBeNull()
     // Y ese mismo código no abre otra sesión
     const second = await loggedIn(e)
-    await expectDomain(verifySecondFactor(second.ctx, { code: totpAt(e.secret, later.getTime()) }, later), 'invalid_code')
+    await expectDomain(verifySecondFactor(second.ctx, { code: totpAt(e.secret, later.getTime()) }, later), 'code_already_used')
   })
 
   it('un código de recuperación sirve una sola vez y queda en auditoría', async () => {
@@ -394,7 +405,7 @@ describe('segundo factor', () => {
     expect(err.data?.retryAfterMs).toBeGreaterThan(0)
     // Con la cuenta frenada ni el código bueno entra
     await expectDomain(verifySecondFactor(ctx, { recoveryCode: e.recoveryCodes[0]! }), 'account_locked')
-    await expectDomain(loginWithPassword(e.email, e.password), 'account_locked')
+    await expectDomain(loginWithPassword(e.email, e.password), 'invalid_credentials', 401)
   })
 
   it('acertar la contraseña no reinicia el contador de un usuario con 2FA (no se puede adivinar el TOTP por rondas)', async () => {

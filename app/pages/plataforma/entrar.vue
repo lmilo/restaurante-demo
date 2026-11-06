@@ -27,6 +27,7 @@ const error = ref<string | null>(null)
 const qr = ref<{ path: string; size: number } | null>(null)
 const secret = ref('')
 const recoveryCodes = ref<string[]>([])
+const saved = ref(false)
 
 const nextPath = computed(() => {
   const n = route.query.next
@@ -108,6 +109,7 @@ async function otherAccount() {
   code.value = ''
 }
 
+// maxlength=7 (no 6) a propósito: deja pegar «123 456»; digits() quita el espacio y recorta a 6
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6)
 const codesText = computed(() => recoveryCodes.value.join('\n'))
 </script>
@@ -169,7 +171,11 @@ const codesText = computed(() => recoveryCodes.value.join('\n'))
               <PlataformaSecret label="Códigos de recuperación" :value="codesText" copy-label="Copiar los códigos">
                 <ul class="pf-codes"><li v-for="c in recoveryCodes" :key="c">{{ c }}</li></ul>
               </PlataformaSecret>
-              <button type="button" class="pf-btn pf-btn--block" @click="finish">Ya los guardé, entrar al panel</button>
+              <label class="pf-check">
+                <input v-model="saved" type="checkbox">
+                <span>Confirmo que los guardé</span>
+              </label>
+              <button type="button" class="pf-btn pf-btn--block" :disabled="!saved || busy" @click="run(finish)">Entrar al panel</button>
             </div>
           </template>
 

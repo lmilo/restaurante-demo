@@ -73,6 +73,18 @@ export function verifyTotp(secret: string, code: string, nowMs = Date.now(), las
   return null
 }
 
+/** True si `code` es de un step ya consumido (<= lastStep) dentro de la ventana: un reuso, no un código equivocado */
+export function isReplayedTotp(secret: string, code: string, nowMs: number, lastStep: number | null): boolean {
+  if (lastStep === null || !/^\d{6}$/.test(code)) return false
+  const key = base32Decode(secret)
+  const given = Buffer.from(code)
+  const current = stepOf(nowMs)
+  for (let step = current - WINDOW; step <= Math.min(current + WINDOW, lastStep); step++) {
+    if (timingSafeEqual(Buffer.from(hotp(key, step)), given)) return true
+  }
+  return false
+}
+
 export function otpauthUri(email: string, secret: string): string {
   const issuer = encodeURIComponent('Otra Ronda')
   return `otpauth://totp/${issuer}:${encodeURIComponent(email)}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=${STEP_SECONDS}`

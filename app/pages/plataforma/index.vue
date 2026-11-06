@@ -2,7 +2,7 @@
 /** Bares: lista del proveedor con plan, mensualidad, estado y uso */
 import type { PlatformTenant, PlatformTenants } from '~~/shared/types/api'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 useProductSurface('Bares')
 
 const { api } = usePlatformApi()
@@ -53,8 +53,8 @@ const rows = computed(() => {
       </div>
     </div>
 
-    <div aria-live="polite">
-      <div v-if="status === 'pending' && !data" aria-busy="true" aria-label="Cargando bares">
+    <div>
+      <div v-if="status === 'pending' && !data" role="status" aria-busy="true"><span class="sr-only">Cargando bares…</span>
         <div v-for="i in 5" :key="i" class="pf-skel" />
       </div>
       <div v-else-if="error" class="pf-notice pf-notice--bad" role="alert">
@@ -81,10 +81,10 @@ const rows = computed(() => {
           <thead>
             <tr>
               <th scope="col">Bar</th>
+              <th scope="col">Estado</th>
               <th scope="col">Plan</th>
               <th scope="col" class="is-num">Mensual</th>
               <th scope="col" class="is-num">Corte</th>
-              <th scope="col">Estado</th>
               <th scope="col">Último uso</th>
               <th scope="col" class="is-num">Equipos</th>
               <th scope="col" class="is-num">Órdenes 7 d</th>
@@ -96,6 +96,7 @@ const rows = computed(() => {
                 <NuxtLink :to="`/plataforma/bares/${t.slug}`" class="pf-rowlink">{{ t.name }}</NuxtLink>
                 <span class="pf-mono pf-muted pf-sub">{{ t.slug }}</span>
               </td>
+              <td><PlataformaStatusChip :status="chipOf(t)" /></td>
               <td>
                 {{ t.planLabel }}
                 <span v-if="t.kind === 'fundador'" class="pf-muted pf-sub">fundador</span>
@@ -105,7 +106,6 @@ const rows = computed(() => {
                 <span v-if="t.freePeriod && t.billingStartsOn" class="pf-sub pf-free" :title="`Primer cobro: ${fechaCorta(t.billingStartsOn)}`">Gratis hasta {{ fechaCorta(t.billingStartsOn).replace(/\s\d{4}$/, '').replace(' ', '\u00a0') }}</span>
               </td>
               <td class="is-num">{{ t.cutDay }}</td>
-              <td><PlataformaStatusChip :status="chipOf(t)" /></td>
               <td class="is-nowrap">{{ haceCuanto(t.lastActivity, now) }}</td>
               <td class="is-num">{{ t.devicesActive }}</td>
               <td class="is-num">{{ t.orders7d }}</td>

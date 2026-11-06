@@ -102,7 +102,7 @@ async function confirmRevoke() {
       <UiBanner v-if="loadError" tone="danger" icon="circle-alert" title="No pudimos cargar los dispositivos." description="Toca para reintentar." class="m-4" @click="load" />
       <div v-else-if="loading" class="p-4"><UiSkeleton :lines="4" /></div>
       <UiEmptyState v-else-if="!rows.length" icon="monitor-smartphone" title="No hay dispositivos autorizados." description="Toca «Autorizar nuevo» y escanea el QR desde el aparato." />
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-[15px]">
           <caption class="sr-only">Dispositivos autorizados del restaurante</caption>
           <thead>

@@ -122,7 +122,7 @@ async function confirmDelete() {
       <UiBanner v-if="stations.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar las estaciones." description="Toca para reintentar." class="m-4" @click="stations.load" />
       <div v-else-if="stations.loading.value" class="p-4"><UiSkeleton :lines="3" /></div>
       <UiEmptyState v-else-if="!rows.length" icon="chef-hat" title="Aún no hay estaciones." description="Crea la primera para poder asignar productos." />
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full min-w-[560px] text-left text-[15px]">
           <caption class="sr-only">Estaciones del restaurante</caption>
           <thead>

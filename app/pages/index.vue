@@ -181,7 +181,7 @@ useHead({
           <h1 id="hero-title" class="or-display l-hero__title">El pedido llega solo.</h1>
           <p class="l-lead">Tu mesera lo manda desde la mesa o el cliente lo pide con el QR, y la barra lo ve al instante. Sin cambiar tu POS.</p>
           <div class="l-actions">
-            <a :href="demoLink" class="l-btn l-btn--primary" target="_blank" rel="noopener">Agenda una demo en tu bar</a>
+            <a :href="demoLink" class="l-btn l-btn--primary" target="_blank" rel="noopener">Agenda una demo en tu bar<span class="l-sr"> (se abre en otra pestaña)</span></a>
             <a href="#precios" class="l-btn l-btn--secondary">Ver precios</a>
           </div>
           <p class="l-small l-muted">Instalamos en tu local y nos quedamos un turno con tu equipo.</p>
@@ -319,7 +319,7 @@ useHead({
                   <li v-for="item in plan.items" :key="item"><Icon name="lucide:check" aria-hidden="true" /> <span>{{ item }}</span></li>
                 </ul>
                 <a :href="planLink(plan.name)" class="l-btn l-plancard__btn" :class="plan.recommended ? 'l-btn--primary' : 'l-btn--secondary'" target="_blank" rel="noopener">
-                  Agenda una demo<span class="l-sr"> del plan {{ plan.name }}</span>
+                  Agenda una demo<span class="l-sr"> del plan {{ plan.name }} (se abre en otra pestaña)</span>
                 </a>
               </article>
             </li>
@@ -350,7 +350,7 @@ useHead({
         <h2 id="contacto-title" class="or-display l-h2">Lo vemos en tu bar.</h2>
         <p class="l-lead l-lead--narrow">Escríbenos por WhatsApp y agendamos una demo en tu local, en hora de servicio, con tu equipo.</p>
         <div class="l-actions">
-          <a :href="demoLink" class="l-btn l-btn--primary" target="_blank" rel="noopener">Agenda una demo en tu bar</a>
+          <a :href="demoLink" class="l-btn l-btn--primary" target="_blank" rel="noopener">Agenda una demo en tu bar<span class="l-sr"> (se abre en otra pestaña)</span></a>
         </div>
 
         <dl class="l-contact__lines">

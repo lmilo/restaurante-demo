@@ -11,7 +11,7 @@ import { FRAME_ICON, FRAME_LABEL, FRAME_WHERE, type FrameId } from '~/composable
 import { CENTERS, FOCUS_ITEMS, FRAME_IDS, NATIVE, columnOf, useDemoStage } from '~/composables/demo/useDemoStage'
 import { useDemoScript } from '~/composables/demo/useDemoScript'
 
-definePageMeta({ layout: false, roles: PAGE_ROLES.demo })
+definePageMeta({ layout: false, roles: PAGE_ROLES.demo, demoOnly: true })
 useHead({ title: 'Demo en vivo', htmlAttrs: { 'data-surface': 'staff' } })
 
 const { api } = useApi()

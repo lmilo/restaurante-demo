@@ -322,6 +322,18 @@ describe('soporte', () => {
   })
 })
 
+describe('revocar dos veces', () => {
+  it('es idempotente: conserva el revokedAt y no deja un segundo rastro', async () => {
+    const t = await createTenant('sup-rev2')
+    const dev = await enrollTestDevice(t.id)
+    const first = await inTenant(t.id, (ctx) => supportRevokeDevice(ctx, dev.id, null))
+    const again = await inTenant(t.id, (ctx) => supportRevokeDevice(ctx, dev.id, null))
+    expect(again.revokedAt).toEqual(first.revokedAt)
+    const audits = await db().select().from(platformAuditLog).where(and(eq(platformAuditLog.tenantId, t.id), eq(platformAuditLog.action, 'support.device_revoked')))
+    expect(audits).toHaveLength(1)
+  })
+})
+
 describe('uso semanal', () => {
   const USAGE_NOW = new Date('2026-11-04T15:00:00Z') // miércoles 10:00 en Bogotá
 

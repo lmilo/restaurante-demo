@@ -37,6 +37,25 @@ const pin2 = ref('')
 const deviceName = ref('')
 const errors = reactive<{ ownerName?: string; pin?: string; pin2?: string; deviceName?: string; form?: string }>({})
 const busy = ref(false)
+// 429: la ventana la comparte toda la red; se dice cuánto esperar y el botón queda quieto hasta entonces
+const waitUntil = ref(0)
+const now = ref(Date.now())
+const waiting = computed(() => waitUntil.value > now.value)
+const waitMinutes = computed(() => Math.max(1, Math.ceil((waitUntil.value - now.value) / 60_000)))
+let waitTimer: ReturnType<typeof setInterval> | undefined
+function startWait(ms: number) {
+  waitUntil.value = Date.now() + ms
+  now.value = Date.now()
+  clearInterval(waitTimer)
+  waitTimer = setInterval(() => {
+    now.value = Date.now()
+    if (!waiting.value) {
+      clearInterval(waitTimer)
+      errors.form = undefined
+    }
+  }, 5000)
+}
+onBeforeUnmount(() => clearInterval(waitTimer))
 
 // Sugerencia mientras la persona no haya escrito el nombre del equipo a su manera
 const firstName = computed(() => ownerName.value.trim().split(/\s+/)[0] ?? '')
@@ -70,7 +89,11 @@ async function submit() {
   } catch (e) {
     const err = toApiError(e)
     if (err.status === 410) info.value = { state: 'gone' }
-    else if (err.status === 429) errors.form = 'Demasiados intentos desde esta red. Espera unos minutos y vuelve a intentar.'
+    else if (err.status === 429) {
+      const ms = Number(err.data?.retryAfterMs)
+      if (ms > 0) startWait(ms)
+      errors.form = ms > 0 ? `Demasiados intentos desde esta red. Vuelve a intentarlo en ${waitMinutes.value} ${waitMinutes.value === 1 ? 'minuto' : 'minutos'}.` : 'Demasiados intentos desde esta red. Espera unos minutos y vuelve a intentar.'
+    }
     else if (err.status === 0 || err.code === 'network') errors.form = 'No hay conexión. Revisa tu internet y vuelve a intentar.'
     else errors.form = err.message
     busy.value = false
@@ -141,7 +164,7 @@ async function submit() {
                 <p class="or-act__hint">Si lo dejas vacío usamos «{{ suggested }}».</p>
               </div>
               <p v-if="errors.form" class="or-act__error or-act__error--form" role="alert">{{ errors.form }}</p>
-              <button type="submit" class="or-act__btn" :disabled="busy">{{ busy ? 'Activando…' : 'Activar mi bar' }}</button>
+              <button type="submit" class="or-act__btn" :disabled="busy || waiting">{{ busy ? 'Activando…' : 'Activar mi bar' }}</button>
             </form>
           </template>
         </section>

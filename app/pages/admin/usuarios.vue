@@ -58,7 +58,7 @@ async function activate(u: AdminUser) {
       <UiBanner v-if="users.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar los usuarios." description="Toca para reintentar." class="m-4" @click="users.load" />
       <div v-else-if="users.loading.value" class="p-4"><UiSkeleton :lines="5" /></div>
       <UiEmptyState v-else-if="!rows.length" icon="users" title="Aún no hay usuarios." />
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full min-w-[560px] text-left text-[15px]">
           <caption class="sr-only">Usuarios del restaurante</caption>
           <thead><tr class="border-b border-line-strong text-sm text-ink-muted"><th scope="col" class="px-4 py-2.5 font-bold">Nombre</th><th scope="col" class="px-3 py-2.5 font-bold">Rol</th><th scope="col" class="px-3 py-2.5 font-bold">Estado</th><th scope="col" class="px-4 py-2.5"><span class="sr-only">Acciones</span></th></tr></thead>

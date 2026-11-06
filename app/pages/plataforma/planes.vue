@@ -3,7 +3,7 @@
 import type { PlatformPrices, PlatformTenants } from '~~/shared/types/api'
 import type { Plan, PriceItem } from '~~/shared/utils/pricing'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 useProductSurface('Planes')
 
 const { api } = usePlatformApi()
@@ -80,8 +80,8 @@ const labelOf = (item: string) => ITEMS.find((i) => i.item === item)?.label ?? i
 
     <p class="pf-ok" role="status" style="margin-bottom: 1rem">{{ act.notice.value }}</p>
 
-    <div aria-live="polite">
-      <div v-if="loading" aria-busy="true" aria-label="Cargando precios"><div v-for="i in 5" :key="i" class="pf-skel" /></div>
+    <div>
+      <div v-if="loading" role="status" aria-busy="true"><span class="sr-only">Cargando precios…</span><div v-for="i in 5" :key="i" class="pf-skel" /></div>
       <div v-else-if="failed" class="pf-notice pf-notice--bad" role="alert">
         <div class="pf-stack" style="gap: 0.5rem">
           <span>{{ platformErrorText(failed) }}</span>
@@ -139,7 +139,7 @@ const labelOf = (item: string) => ITEMS.find((i) => i.item === item)?.label ?? i
       </template>
     </div>
 
-    <PlataformaDialog v-model:open="open" :title="`Precio de ${labelOf(editing)}`" description="El nuevo precio rige desde la fecha que elijas. Los cobros ya generados no cambian.">
+    <PlataformaDialog v-model:open="open" :busy="act.busy.value" :title="`Precio de ${labelOf(editing)}`" description="El nuevo precio rige desde la fecha que elijas. Los cobros ya generados no cambian.">
       <form class="pf-stack" novalidate @submit.prevent="valid && save()">
         <div class="pf-field">
           <label for="pf-amount">Precio en pesos</label>

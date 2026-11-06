@@ -231,6 +231,14 @@
 .pf-btn--ghost:hover:not(:disabled) {
   background: var(--or-accent-soft);
 }
+.pf-btn--danger-ghost {
+  background: transparent;
+  color: var(--or-error);
+  border-color: currentColor;
+}
+.pf-btn--danger-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--or-error), transparent 90%);
+}
 .pf-btn--sm {
   min-height: 36px;
   padding: 0 0.75rem;
@@ -289,6 +297,23 @@
 .pf-hint {
   font-size: 0.875rem;
   color: var(--or-fg-muted);
+}
+.pf-check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.pf-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--or-accent);
+}
+.pf-btn--touch {
+  min-height: 44px;
 }
 .pf-err {
   font-size: 0.875rem;
@@ -472,6 +497,7 @@
 
 /* ── Tablas ──────────────────────────────────────────────────────── */
 .pf-tablewrap {
+  position: relative; /* contiene el th/caption sr-only absoluto: si no, infla el scroll de la página */
   overflow-x: auto;
   background: var(--or-blanco);
   border: 1px solid var(--or-rule);
@@ -691,6 +717,10 @@
 
 /* ── Diálogo propio (<dialog> nativo: foco atrapado y Esc) ───────── */
 .pf-dialog {
+  /* El reset de Tailwind pone margin:0 y anula el margin:auto que centra al <dialog> modal */
+  margin: auto;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   width: min(480px, calc(100vw - 2rem));
   padding: 1.5rem;
   border: 1px solid var(--or-rule);

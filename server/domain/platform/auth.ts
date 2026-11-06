@@ -8,7 +8,7 @@ import { DUMMY_HASH, verifyPassword } from './password'
 import { consumeRecoveryCode, generateRecoveryCodes } from './recovery'
 import { createSession, markMfaTx, type PlatformUser, type SessionCtx, type SessionMeta } from './sessions'
 import { open, seal } from './secretBox'
-import { generateSecret, otpauthUri, verifyTotp } from './totp'
+import { generateSecret, isReplayedTotp, otpauthUri, verifyTotp } from './totp'
 
 // ---------------------------------------------------------------- freno por cuenta
 //
@@ -23,6 +23,7 @@ const MAX_LOCK_MS = 60 * 60_000
 
 const invalidCredentials = () => new DomainError(401, 'invalid_credentials', 'Correo o contraseña incorrectos')
 const invalidCode = () => new DomainError(400, 'invalid_code', 'Código incorrecto. Revisa que la hora de tu teléfono sea automática e inténtalo de nuevo.')
+const codeAlreadyUsed = () => new DomainError(400, 'code_already_used', 'Ese código ya se usó. Espera el siguiente en tu app e inténtalo de nuevo.')
 const accountLocked = (retryAfterMs: number) =>
   new DomainError(429, 'account_locked', `Demasiados intentos fallidos. Vuelve a intentarlo en ${Math.ceil(retryAfterMs / 60_000)} min.`, { retryAfterMs })
 
@@ -47,7 +48,8 @@ async function recordFailure(tx: Tx, u: PlatformUser, now: Date): Promise<number
 
 const clearFailures = (tx: Tx, userId: string) => tx.update(platformUsers).set({ failedLogins: 0, lockedUntil: null }).where(eq(platformUsers.id, userId))
 
-type Outcome<T> = { ok: true; value: T } | { ok: false }
+/** `replay`: el código era válido pero ya se había usado; no es un intento de adivinar, así que no suma al freno */
+type Outcome<T> = { ok: true; value: T } | { ok: false; replay?: boolean }
 
 /**
  * Corre un intento de segundo factor bajo bloqueo de fila: si la cuenta está frenada ni lo intenta; si falla
@@ -62,6 +64,7 @@ async function withFactorBrake<T>(ctx: SessionCtx, now: Date, fn: (tx: Tx, user:
     if (left > 0) return { ok: false, error: accountLocked(left) }
     const r = await fn(tx, user)
     if (r.ok) return r
+    if (r.replay) return { ok: false, error: codeAlreadyUsed() }
     const lockMs = await recordFailure(tx, user, now)
     return { ok: false, error: lockMs ? accountLocked(lockMs) : invalidCode() }
   })
@@ -79,17 +82,19 @@ export interface LoginResult {
 export async function loginWithPassword(email: string, password: string, meta: SessionMeta = {}, now = new Date()): Promise<LoginResult> {
   const db = usePlatformDb()
   const [user] = await db.select().from(platformUsers).where(eq(platformUsers.email, email.trim().toLowerCase()))
+  // Un único 401 para cuenta inexistente, inactiva, bloqueada o contraseña mala: ni el código ni el texto ni el
+  // gasto de scrypt distinguen, así que un 429 no confirma que el correo es del panel (ASVS V2.2). El bloqueo
+  // se ve en el CLI y en el rastro; el 429 queda solo para el segundo factor, que ya exige haber pasado la contraseña.
   if (!user || !user.active) {
-    // Mismo gasto de scrypt y mismo error que una contraseña mala: no se distingue cuenta inexistente de inactiva
     await verifyPassword(password, DUMMY_HASH)
     throw invalidCredentials()
   }
-  const left = lockRemainingMs(user, now)
-  if (left > 0) throw accountLocked(left)
+  const passwordOk = await verifyPassword(password, user.passwordHash)
+  if (lockRemainingMs(user, now) > 0) throw invalidCredentials()
 
-  if (!(await verifyPassword(password, user.passwordHash))) {
-    const lockMs = await db.transaction(async (tx) => recordFailure(tx, await lockUserRow(tx, user.id), now))
-    throw lockMs ? accountLocked(lockMs) : invalidCredentials()
+  if (!passwordOk) {
+    await db.transaction(async (tx) => recordFailure(tx, await lockUserRow(tx, user.id), now))
+    throw invalidCredentials()
   }
 
   return db.transaction(async (tx) => {
@@ -152,7 +157,7 @@ export async function verifySecondFactor(ctx: SessionCtx, factor: SecondFactor, 
     if (factor.code !== undefined) {
       // lastStep: el mismo código (o uno anterior) no sirve dos veces
       const step = verifyTotp(open(user.totpSecretEnc), factor.code, now.getTime(), user.totpLastStep)
-      if (step === null) return { ok: false }
+      if (step === null) return { ok: false, replay: isReplayedTotp(open(user.totpSecretEnc), factor.code, now.getTime(), user.totpLastStep) }
       await tx.update(platformUsers).set({ totpLastStep: step, failedLogins: 0, lockedUntil: null }).where(eq(platformUsers.id, user.id))
     } else {
       const rest = consumeRecoveryCode(user.recoveryCodes, factor.recoveryCode)

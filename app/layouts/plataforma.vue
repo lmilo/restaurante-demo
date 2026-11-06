@@ -15,6 +15,12 @@ const NAV = [
 ]
 
 const menuOpen = ref(false)
+const menuBtn = ref<HTMLButtonElement | null>(null)
+function closeMenuOnEsc() {
+  if (!menuOpen.value) return
+  menuOpen.value = false
+  menuBtn.value?.focus()
+}
 watch(() => route.path, () => (menuOpen.value = false))
 
 const leaving = ref(false)
@@ -38,10 +44,10 @@ useHead({ meta: [{ name: 'robots', content: 'noindex' }] })
       <a href="#contenido" class="pf-skip">Saltar al contenido</a>
 
       <!-- Celular: barra superior con menú -->
-      <header class="pf-topbar">
+      <header class="pf-topbar" @keydown.esc="closeMenuOnEsc">
         <div class="pf-topbar__row">
           <NuxtLink to="/plataforma" aria-label="Otra Ronda, inicio del panel"><img src="/otra-ronda/logo.svg" alt="Otra Ronda"></NuxtLink>
-          <button type="button" class="pf-btn pf-btn--secondary pf-btn--sm" :aria-expanded="menuOpen" aria-controls="pf-menu-movil" @click="menuOpen = !menuOpen">
+          <button ref="menuBtn" type="button" class="pf-btn pf-btn--secondary pf-btn--sm" :aria-expanded="menuOpen" aria-controls="pf-menu-movil" @click="menuOpen = !menuOpen">
             <Icon :name="menuOpen ? 'lucide:x' : 'lucide:menu'" aria-hidden="true" />
             Menú
           </button>

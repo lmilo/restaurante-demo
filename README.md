@@ -268,7 +268,7 @@ Crea el bar, local, piso, mesas con QR, estaciones y la cuenta del proveedor, **
 
 ### Riesgos aceptados
 
-- **Enumeración de correos en el login del panel.** Un correo inexistente o inactivo responde 401 `invalid_credentials`, igual que una contraseña mala, pero una cuenta real con el freno activo responde 429 `account_locked`. Quien provoque fallos repetidos puede inferir qué correos tienen cuenta.
+- **Cuenta bloqueada del panel sin aviso en el login.** El login responde siempre el mismo 401 `invalid_credentials` (correo inexistente, inactivo, contraseña mala o cuenta frenada), para no enumerar cuentas. Un operador frenado no ve el motivo: espera el bloqueo (máx. 60 min) o corre `pnpm platform:user --reset-2fa`. El 429 `account_locked` solo sale en el segundo factor, que ya exige haber pasado la contraseña.
 - **El contador de fallos no decae con el tiempo.** `platform.users.failed_logins` no guarda cuándo fue el último fallo. Hay 5 fallos libres; del sexto en adelante bloquea 60 s, 2 min, 4 min… con tope de 60 min, y el contador sigue subiendo. Se reinicia solo con un segundo factor correcto (código TOTP o de recuperación), con la confirmación del enrolamiento, con la contraseña correcta **solo si la cuenta aún no tiene 2FA**, o con `pnpm platform:user --reset-2fa`. En una cuenta con 2FA, acertar la contraseña no lo reinicia a propósito (si lo hiciera, quien la conozca podría adivinar el TOTP en rondas de 5 intentos). No hay un comando de desbloqueo aparte.
 - **Logos huérfanos en R2.** Al reemplazar o quitar un logo, el archivo anterior puede quedar en el bucket sin referencia.
 - **Límite de pedidos QR en memoria por instancia.** Con varias instancias, limita en el proxy.

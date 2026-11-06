@@ -16,7 +16,14 @@ const COPY: Record<Target, { title: string; button: string; blurb: string }> = {
   suspended: { title: 'Pausar el bar', button: 'Pausar el bar', blurb: 'Se bloquea lo que vende: crear órdenes, abrir mesas, el pedido QR y la carta pública. Solo se puede cobrar y cerrar lo que ya estaba abierto; el admin del bar sigue pudiendo configurar.' }
 }
 
+const DONE: Record<Target, string> = {
+  active: 'Listo: el bar quedó Al día.',
+  past_due: 'Listo: el bar quedó en Debe.',
+  suspended: 'Listo: el bar quedó Pausado.'
+}
+
 const open = ref(false)
+const heading = ref<HTMLElement | null>(null)
 const target = ref<Target>('past_due')
 const reason = ref('')
 const confirmSlug = ref('')
@@ -42,8 +49,11 @@ async function submit() {
   })
   if (ok) {
     open.value = false
-    act.notice.value = `Listo: ${COPY[target.value].title.toLowerCase()}.`
+    act.notice.value = DONE[target.value]
     emit('saved')
+    // El botón que abrió el diálogo cambia con el estado nuevo y el foco caería en <body>: va al encabezado de la tarjeta
+    await nextTick()
+    heading.value?.focus()
   }
 }
 
@@ -63,7 +73,7 @@ const current = computed(() => props.detail.status as Target)
   <div>
     <section class="pf-card" aria-labelledby="pf-estado">
       <div class="pf-card__head">
-        <h2 id="pf-estado" class="pf-h2">Estado de cobro</h2>
+        <h2 id="pf-estado" ref="heading" class="pf-h2" tabindex="-1">Estado de cobro</h2>
         <PlataformaStatusChip :status="detail.status" />
       </div>
       <p v-if="detail.kind === 'demo'" class="pf-hint" style="margin-bottom: 1rem">Es una cuenta demo: no genera cobros. El estado igual se puede cambiar.</p>
@@ -94,7 +104,7 @@ const current = computed(() => props.detail.status as Target)
       </div>
     </section>
 
-    <PlataformaDialog v-model:open="open" :title="COPY[target].title" :description="COPY[target].blurb">
+    <PlataformaDialog v-model:open="open" :busy="act.busy.value" :title="COPY[target].title" :description="COPY[target].blurb">
       <form class="pf-stack" novalidate @submit.prevent="valid && submit()">
         <div class="pf-field">
           <label for="pf-reason">Motivo (queda en el rastro)</label>

@@ -2,7 +2,7 @@
 /** Equipos de todos los bares, con filtro por bar y «sin verse hace más de 14 días»; revocar con confirmación */
 import type { PlatformDevice, PlatformTenants } from '~~/shared/types/api'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 useProductSurface('Equipos')
 
 const { api } = usePlatformApi()
@@ -65,8 +65,8 @@ async function revoke() {
 
     <p class="pf-ok" role="status" style="margin-bottom: 1rem">{{ act.notice.value }}</p>
 
-    <div aria-live="polite">
-      <div v-if="status === 'pending' && !data" aria-busy="true" aria-label="Cargando equipos"><div v-for="i in 5" :key="i" class="pf-skel" /></div>
+    <div>
+      <div v-if="status === 'pending' && !data" role="status" aria-busy="true"><span class="sr-only">Cargando equipos…</span><div v-for="i in 5" :key="i" class="pf-skel" /></div>
       <div v-else-if="error" class="pf-notice pf-notice--bad" role="alert">
         <div class="pf-stack" style="gap: 0.5rem">
           <span>{{ platformErrorText(error) }}</span>
@@ -102,14 +102,14 @@ async function revoke() {
                 <span v-else-if="isStale(d)" class="pf-chip pf-chip--warn">Sin verse</span>
                 <span v-else class="pf-chip pf-chip--ok">Activo</span>
               </td>
-              <td class="is-actions"><button v-if="!d.revokedAt" type="button" class="pf-btn pf-btn--ghost pf-btn--sm" :aria-label="`Revocar ${d.name} de ${d.tenantName}`" @click="ask(d)">Revocar</button></td>
+              <td class="is-actions"><button v-if="!d.revokedAt" type="button" class="pf-btn pf-btn--danger-ghost pf-btn--touch" :aria-label="`Revocar ${d.name} de ${d.tenantName}`" @click="ask(d)">Revocar</button></td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <PlataformaDialog v-model:open="open" :title="`¿Revocar «${target?.name ?? ''}»?`" :description="`Sale de ${target?.tenantName ?? ''} al instante y no vuelve a entrar hasta que lo autorices de nuevo con un código.`">
+    <PlataformaDialog v-model:open="open" :busy="act.busy.value" :title="`¿Revocar «${target?.name ?? ''}»?`" :description="`Sale de ${target?.tenantName ?? ''} al instante y no vuelve a entrar hasta que lo autorices de nuevo con un código.`">
       <p class="pf-err" role="alert">{{ act.error.value }}</p>
       <template #footer="{ close }">
         <button type="button" class="pf-btn pf-btn--secondary" @click="close">Cancelar</button>

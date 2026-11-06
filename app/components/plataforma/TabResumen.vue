@@ -41,8 +41,8 @@ const dayLabel = (iso: string) => fechaCorta(iso.slice(0, 10))
 
 <template>
   <div>
-    <div aria-live="polite">
-      <div v-if="status === 'pending' && !data" aria-busy="true" aria-label="Cargando el uso">
+    <div>
+      <div v-if="status === 'pending' && !data" role="status" aria-busy="true"><span class="sr-only">Cargando el uso…</span>
         <div v-for="i in 3" :key="i" class="pf-skel" />
       </div>
       <div v-else-if="error" class="pf-notice pf-notice--bad" role="alert">

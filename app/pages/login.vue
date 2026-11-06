@@ -300,14 +300,13 @@ const lockLabel = computed(() => `${Math.floor(lockLeft.value / 60)}:${String(lo
                   ]"
                 />
               </div>
-              <p class="sr-only" aria-live="polite">{{ pin.length }} de {{ PIN_LENGTH }} dígitos</p>
-              <div class="flex min-h-12 items-center justify-center text-center" role="alert">
-                <p v-if="submitting" class="inline-flex items-center gap-2 font-bold text-ink-muted"><UiSpinner /> Entrando…</p>
-                <p v-else-if="locked" class="inline-flex max-w-[36ch] items-start gap-2 text-[15px] font-bold text-danger-fg">
+              <div class="flex min-h-12 items-center justify-center text-center">
+                <p v-if="submitting" role="status" class="inline-flex items-center gap-2 font-bold text-ink-muted"><UiSpinner /> Entrando…</p>
+                <p v-else-if="locked" role="alert" class="inline-flex max-w-[36ch] items-start gap-2 text-[15px] font-bold text-danger-fg">
                   <Icon name="lucide:lock" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                   <span>{{ lockMessage }}<span v-if="!lockInfo" class="tabular whitespace-nowrap"> ({{ lockLabel }})</span></span>
                 </p>
-                <p v-else-if="error" class="inline-flex items-start gap-2 text-[15px] font-bold text-danger-fg">
+                <p v-else-if="error" role="alert" class="inline-flex items-start gap-2 text-[15px] font-bold text-danger-fg">
                   <Icon name="lucide:circle-alert" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                   {{ error }}
                 </p>

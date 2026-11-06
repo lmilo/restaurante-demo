@@ -116,8 +116,8 @@ const ROLE: Record<string, string> = { admin: 'Administrador', mesera: 'Mesera',
     <!-- Equipos del bar -->
     <section class="pf-card" aria-labelledby="pf-devs">
       <div class="pf-card__head"><h2 id="pf-devs" class="pf-h2">Equipos del bar</h2></div>
-      <div aria-live="polite">
-        <div v-if="devStatus === 'pending' && !devices" aria-busy="true"><div v-for="i in 2" :key="i" class="pf-skel" /></div>
+      <div>
+        <div v-if="devStatus === 'pending' && !devices" role="status" aria-busy="true"><span class="sr-only">Cargando equipos…</span><div v-for="i in 2" :key="i" class="pf-skel" /></div>
         <div v-else-if="devError" class="pf-notice pf-notice--bad" role="alert">{{ platformErrorText(devError) }}</div>
         <p v-else-if="!devices?.length" class="pf-muted">Este bar aún no tiene equipos autorizados.</p>
         <div v-else class="pf-tablewrap">
@@ -130,7 +130,7 @@ const ROLE: Record<string, string> = { admin: 'Administrador', mesera: 'Mesera',
                 <td class="is-nowrap">{{ fechaCorta(d.createdAt.slice(0, 10)) }}</td>
                 <td class="is-nowrap">{{ haceCuanto(d.lastSeenAt, now) }}</td>
                 <td><span class="pf-chip" :class="d.revokedAt ? 'pf-chip--bad' : 'pf-chip--ok'">{{ d.revokedAt ? 'Revocado' : 'Activo' }}</span></td>
-                <td class="is-actions"><button v-if="!d.revokedAt" type="button" class="pf-btn pf-btn--ghost pf-btn--sm" @click="askRevoke(d)">Revocar</button></td>
+                <td class="is-actions"><button v-if="!d.revokedAt" type="button" class="pf-btn pf-btn--danger-ghost pf-btn--touch" :aria-label="`Revocar ${d.name}`" @click="askRevoke(d)">Revocar</button></td>
               </tr>
             </tbody>
           </table>
@@ -142,7 +142,7 @@ const ROLE: Record<string, string> = { admin: 'Administrador', mesera: 'Mesera',
     <!-- Administradores: PIN -->
     <section class="pf-card" aria-labelledby="pf-pin">
       <div class="pf-card__head"><h2 id="pf-pin" class="pf-h2">Administrador del bar</h2></div>
-      <div aria-live="polite">
+      <div>
         <div v-if="usersStatus === 'pending' && !users" aria-busy="true"><div class="pf-skel" /></div>
         <div v-else-if="usersError" class="pf-notice pf-notice--bad" role="alert">{{ platformErrorText(usersError) }}</div>
         <p v-else-if="!admins.length" class="pf-muted">Este bar aún no tiene administrador: su dueño no ha abierto el enlace de activación.</p>
@@ -185,7 +185,7 @@ const ROLE: Record<string, string> = { admin: 'Administrador', mesera: 'Mesera',
     </section>
 
     <!-- Revocar equipo -->
-    <PlataformaDialog v-model:open="revokeOpen" :title="`¿Revocar «${revoking?.name ?? ''}»?`" description="El equipo sale al instante y no puede volver a entrar hasta que lo autorices de nuevo con un código.">
+    <PlataformaDialog v-model:open="revokeOpen" :busy="rev.busy.value" :title="`¿Revocar «${revoking?.name ?? ''}»?`" description="El equipo sale al instante y no puede volver a entrar hasta que lo autorices de nuevo con un código.">
       <p class="pf-err" role="alert">{{ rev.error.value }}</p>
       <template #footer="{ close }">
         <button type="button" class="pf-btn pf-btn--secondary" @click="close">Cancelar</button>
@@ -194,7 +194,7 @@ const ROLE: Record<string, string> = { admin: 'Administrador', mesera: 'Mesera',
     </PlataformaDialog>
 
     <!-- Restablecer PIN -->
-    <PlataformaDialog v-model:open="pinOpen" :title="pin ? 'PIN temporal' : `¿Restablecer el PIN de ${pinTarget?.name ?? ''}?`" :description="pin ? undefined : 'Se crea un PIN nuevo de 4 dígitos y se cierran sus sesiones abiertas. Se muestra una sola vez.'">
+    <PlataformaDialog v-model:open="pinOpen" :busy="pinAct.busy.value" :title="pin ? 'PIN temporal' : `¿Restablecer el PIN de ${pinTarget?.name ?? ''}?`" :description="pin ? undefined : 'Se crea un PIN nuevo de 4 dígitos y se cierran sus sesiones abiertas. Se muestra una sola vez.'">
       <template v-if="pin">
         <div class="pf-notice pf-notice--warn" role="status">Pásaselo por un canal privado. No se vuelve a mostrar y pídele que lo cambie al entrar.</div>
         <PlataformaSecret label="PIN temporal" :value="pin" />

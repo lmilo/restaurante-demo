@@ -72,6 +72,12 @@ describe('módulos por tenant', () => {
     expect(moduleDeniedChannels(['cashier', 'waiter'], { cashier: true })).toEqual([])
   })
 
+  it('surfacesFor muestra Demo solo si el tenant es el de demo', () => {
+    expect(surfacesFor('admin', undefined, true).map((s) => s.to)).toContain('/demo')
+    expect(surfacesFor('admin', undefined, false).map((s) => s.to)).not.toContain('/demo')
+    expect(surfacesFor('admin').map((s) => s.to)).not.toContain('/demo')
+  })
+
   it('surfacesFor oculta Caja con el módulo apagado', () => {
     expect(surfacesFor('admin', { cashier: false }).map((s) => s.to)).not.toContain('/caja')
     expect(surfacesFor('admin', { cashier: true }).map((s) => s.to)).toContain('/caja')

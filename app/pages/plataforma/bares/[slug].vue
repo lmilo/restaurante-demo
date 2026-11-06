@@ -2,7 +2,7 @@
 /** Detalle de un bar: Resumen · Plan y cobro · Estado · Soporte */
 import type { PlatformTenantDetail } from '~~/shared/types/api'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 
 const route = useRoute()
 const slug = computed(() => String(route.params.slug))
@@ -42,7 +42,7 @@ function onKey(e: KeyboardEvent) {
   <div>
     <NuxtLink to="/plataforma" class="pf-back"><Icon name="lucide:arrow-left" aria-hidden="true" />Bares</NuxtLink>
 
-    <div v-if="status === 'pending' && !data" aria-busy="true" aria-label="Cargando el bar">
+    <div v-if="status === 'pending' && !data" role="status" aria-busy="true"><span class="sr-only">Cargando el bar…</span>
       <div v-for="i in 4" :key="i" class="pf-skel" />
     </div>
     <div v-else-if="error || !data" class="pf-notice pf-notice--bad" role="alert">

@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { asc, eq, gt } from 'drizzle-orm'
-import { loginThrottle, users } from '../../db/schema'
+import { devices, loginThrottle, users } from '../../db/schema'
 import type { TenantCtx } from '../../db/tenant'
 import { updateUser } from '../admin'
 import { unlockUser } from '../auth'
@@ -19,7 +19,10 @@ export async function supportEnrollCode(ctx: TenantCtx, input: { name: string; a
 export const supportListDevices = (ctx: TenantCtx) => listDevices(ctx.tx)
 
 export async function supportRevokeDevice(ctx: TenantCtx, deviceId: string, actorId: string | null) {
+  const [before] = await ctx.tx.select({ revokedAt: devices.revokedAt }).from(devices).where(eq(devices.id, deviceId))
   const row = await revokeDevice(ctx.tx, deviceId)
+  // Revocar de nuevo es idempotente (conserva el revokedAt original) y no deja un segundo rastro por la misma revocación
+  if (before?.revokedAt) return row
   await audit(ctx.tx, { actorId, tenantId: ctx.tenantId, action: 'support.device_revoked', detail: { deviceId, deviceName: row.name } })
   return row
 }

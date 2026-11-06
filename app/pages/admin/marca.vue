@@ -191,7 +191,7 @@ async function save() {
       </UiCard>
 
       <UiCard title="Vista previa" subtitle="Así se ve con los colores de arriba, antes de guardar.">
-        <div class="flex flex-col gap-5" aria-live="polite">
+        <div class="flex flex-col gap-5">
           <div>
             <p class="mb-2 text-sm font-bold text-ink-muted">Tarjeta de la carta</p>
             <div class="rounded-card border p-4" style="background: #FFFBF4; border-color: #E5D4B6; color: #1C1F20">

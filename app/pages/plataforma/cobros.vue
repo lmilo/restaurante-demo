@@ -6,12 +6,15 @@
  */
 import type { PlatformCharge, PlatformCharges } from '~~/shared/types/api'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 useProductSurface('Cobros')
 
 const { api } = usePlatformApi()
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
-const month = ref(today().slice(0, 7))
+const currentMonth = today().slice(0, 7)
+const picked = ref(currentMonth)
+// Vaciar el selector (el ✕ del input month) no es un mes: se sigue mostrando el actual y se avisa
+const month = computed(() => picked.value || currentMonth)
 const { data, status, error, refresh } = await useAsyncData('pf-charges', () => api<PlatformCharges>('/api/platform/charges', { query: { month: month.value } }), { watch: [month] })
 
 const rows = computed(() => [...(data.value?.charges ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.tenant.name.localeCompare(b.tenant.name, 'es')))
@@ -117,7 +120,8 @@ async function saveStatus() {
       </div>
       <div class="pf-field">
         <label for="pf-month">Mes</label>
-        <input id="pf-month" v-model="month" class="pf-input pf-input--mono" type="month" required>
+        <input id="pf-month" v-model="picked" class="pf-input pf-input--mono" type="month" aria-describedby="pf-month-h">
+        <p id="pf-month-h" class="pf-hint" role="status">{{ picked ? '' : `Elige un mes. Mientras tanto se muestra ${month}.` }}</p>
       </div>
     </div>
 
@@ -129,8 +133,8 @@ async function saveStatus() {
       </div>
     </div>
 
-    <div aria-live="polite">
-      <div v-if="status === 'pending' && !data" aria-busy="true" aria-label="Cargando cobros"><div v-for="i in 5" :key="i" class="pf-skel" /></div>
+    <div>
+      <div v-if="status === 'pending' && !data" role="status" aria-busy="true"><span class="sr-only">Cargando cobros…</span><div v-for="i in 5" :key="i" class="pf-skel" /></div>
       <div v-else-if="error" class="pf-notice pf-notice--bad" role="alert">
         <div class="pf-stack" style="gap: 0.5rem">
           <span>{{ platformErrorText(error) }}</span>
@@ -240,7 +244,7 @@ async function saveStatus() {
       </template>
     </div>
 
-    <PlataformaDialog v-model:open="payOpen" :title="`Pago de ${target?.tenant.name ?? ''}`" :description="target ? `Mensualidad esperada: ${pesos(target.amountExpected)}.` : undefined">
+    <PlataformaDialog v-model:open="payOpen" :busy="pay.busy.value" :title="`Pago de ${target?.tenant.name ?? ''}`" :description="target ? `Mensualidad esperada: ${pesos(target.amountExpected)}.` : undefined">
       <form class="pf-stack" novalidate @submit.prevent="payValid && savePay()">
         <div class="pf-grid">
           <div class="pf-field">
@@ -273,7 +277,7 @@ async function saveStatus() {
       </form>
     </PlataformaDialog>
 
-    <PlataformaDialog v-model:open="stOpen" :title="stTarget?.to === 'past_due' ? `¿Marcar Debe a ${stTarget?.name}?` : `¿Volver a Al día a ${stTarget?.name}?`" :description="stTarget?.to === 'past_due' ? 'El bar sigue operando; su administrador ve el aviso de pago pendiente.' : stTarget?.from === 'suspended' ? 'El bar vuelve a operar: puede abrir mesas y crear pedidos otra vez.' : 'Se quita el aviso de pago pendiente.'">
+    <PlataformaDialog v-model:open="stOpen" :busy="st.busy.value" :title="stTarget?.to === 'past_due' ? `¿Marcar Debe a ${stTarget?.name}?` : `¿Volver a Al día a ${stTarget?.name}?`" :description="stTarget?.to === 'past_due' ? 'El bar sigue operando; su administrador ve el aviso de pago pendiente.' : stTarget?.from === 'suspended' ? 'El bar vuelve a operar: puede abrir mesas y crear pedidos otra vez.' : 'Se quita el aviso de pago pendiente.'">
       <form class="pf-stack" novalidate @submit.prevent="reason.trim().length >= 3 && saveStatus()">
         <div class="pf-field">
           <label for="pf-sreason">Motivo (queda en el rastro)</label>

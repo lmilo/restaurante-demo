@@ -149,7 +149,7 @@ function onToggle(p: AdminProduct, on: boolean) {
         </div>
         <div v-if="loading" class="p-4"><UiSkeleton :lines="6" /></div>
         <UiEmptyState v-else-if="!rows.length" icon="book-open" :title="prods.items.value.length ? 'Ningún producto coincide.' : 'Tu carta está vacía.'" :description="prods.items.value.length ? 'Cambia el filtro o la búsqueda.' : 'Crea el primer plato para que aparezca en la carta.'" />
-        <div v-else class="overflow-x-auto">
+        <div v-else class="relative overflow-x-auto">
           <table class="w-full min-w-[640px] text-left text-[15px]">
             <caption class="sr-only">Platos de la carta</caption>
             <thead>

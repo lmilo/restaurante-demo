@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
     const hit = limiter.hit(clientIp(event))
     if (!hit.ok) {
       setHeader(event, 'Retry-After', Math.ceil(hit.retryAfterMs / 1000))
-      throw new DomainError(429, 'too_many_attempts', 'Demasiados intentos. Espera unos minutos.')
+      throw new DomainError(429, 'too_many_attempts', 'Demasiados intentos. Espera unos minutos.', { retryAfterMs: hit.retryAfterMs })
     }
     const input = await body(event, activationInput)
     const r = await consumeActivation(token, input)

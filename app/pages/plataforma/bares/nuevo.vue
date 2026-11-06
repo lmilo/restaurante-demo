@@ -5,7 +5,7 @@
  */
 import type { PlatformCreated, PlatformPrices, PlatformTenant } from '~~/shared/types/api'
 
-definePageMeta({ layout: 'plataforma', middleware: 'platform' })
+definePageMeta({ layout: 'plataforma' })
 useProductSurface('Dar de alta un bar')
 
 const { api } = usePlatformApi()
@@ -263,7 +263,7 @@ function another() {
               </div>
             </div>
 
-            <div class="pf-kpis" style="margin-bottom: 0" aria-live="polite">
+            <div class="pf-kpis" style="margin-bottom: 0">
               <div class="pf-kpi"><span class="or-label pf-muted">Precio de lista</span><div class="pf-kpi__v">{{ pesos(list) }}</div></div>
               <div class="pf-kpi"><span class="or-label pf-muted">{{ f.kind === 'demo' ? 'Mensualidad (demo)' : parsePesos(f.override) != null ? 'Precio pactado' : 'Mensualidad' }}</span><div class="pf-kpi__v">{{ pesos(monthly) }}</div></div>
               <div class="pf-kpi"><span class="or-label pf-muted">Cada cobro</span><div class="pf-kpi__v">{{ pesos(perCharge) }}</div></div>

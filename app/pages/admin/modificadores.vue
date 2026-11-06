@@ -86,7 +86,7 @@ const sortedGroups = computed(() => [...groups.items.value].sort((a, b) => a.sor
         <div class="mt-4 flex justify-end"><UiButton icon="plus" @click="editNote(null)">Nueva nota</UiButton></div>
         <UiBanner v-if="notes.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar las notas." description="Toca para reintentar." class="mt-4" @click="notes.load" />
         <UiEmptyState v-else-if="!notes.loading.value && !notes.items.value.length" icon="message-square-text" title="Aún no hay notas rápidas." description="Crea «Sin cebolla» o «Bien cocido» para tomarlas con un toque." />
-        <UiCard v-else padding="none" class="mt-4 overflow-x-auto">
+        <UiCard v-else padding="none" class="relative mt-4 overflow-x-auto">
           <table class="w-full min-w-[560px] text-left text-[15px]">
             <caption class="sr-only">Notas rápidas</caption>
             <thead><tr class="border-b border-line-strong text-sm text-ink-muted"><th scope="col" class="px-4 py-2.5 font-bold">Nota</th><th scope="col" class="px-3 py-2.5 font-bold">Aparece en</th><th scope="col" class="px-3 py-2.5 font-bold">Estado</th><th scope="col" class="px-4 py-2.5"><span class="sr-only">Acciones</span></th></tr></thead>

@@ -12,6 +12,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo({ path: '/login', query: to.fullPath !== '/' ? { next: to.fullPath } : undefined })
   }
   if (!roles.includes(user.value.role)) return navigateTo(homeFor(user.value.role))
+  if (to.meta.demoOnly) {
+    const session = useSession()
+    const me = session.me.value ?? (await session.loadMe().catch(() => null))
+    if (!me?.isDemo) return navigateTo(homeFor(user.value.role))
+  }
   // `meta.module`: la página depende de un módulo del tenant; apagado, vuelve a la pantalla del rol
   const module = to.meta.module as ModuleKey | undefined
   if (module) {
