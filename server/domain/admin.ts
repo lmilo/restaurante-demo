@@ -9,6 +9,7 @@ import {
   modifierGroups,
   modifiers,
   orderItems,
+  orders,
   productModifierGroups,
   products,
   quickNotes,
@@ -484,6 +485,11 @@ export async function updateTable(ctx: TenantCtx, id: string, input: Partial<Tab
   if (input.label) {
     const [dup] = await ctx.tx.select().from(diningTables).where(and(sameLabel(input.label), ne(diningTables.id, id)))
     if (dup) throw conflict('label_taken', 'Ya existe una mesa con ese nombre')
+  }
+  if (input.active === false) {
+    // Sin esta guarda la mesa sale del salón y su cuenta abierta queda huérfana, imposible de cobrar desde el mapa
+    const [open] = await ctx.tx.select({ label: diningTables.label }).from(orders).innerJoin(diningTables, eq(diningTables.id, orders.tableId)).where(and(eq(orders.tableId, id), eq(orders.status, 'open'))).limit(1)
+    if (open) throw conflict('table_has_open_order', `La mesa ${open.label} tiene una cuenta abierta. Ciérrala o muévela antes de desactivarla.`)
   }
   const [row] = await ctx.tx.update(diningTables).set(pickChanges(input)).where(eq(diningTables.id, id)).returning()
   if (!row) throw notFound('Mesa')

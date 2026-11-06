@@ -83,12 +83,6 @@ class NothingSent extends Error {
 export async function submitQrOrder(input: { token: string; ip: string; order: QrOrderInput }): Promise<QrOrderResult> {
   const qr = await resolveQr(input.token)
   if (!qr) throw notFound('Mesa')
-  const limit = qrOrderLimiter.hit(`${input.ip}:${qr.tableId}`)
-  if (!limit.ok) {
-    throw new DomainError(429, 'too_many_orders', 'Ya enviaste varios pedidos seguidos. Espera unos minutos o pídeselo a tu mesera.', {
-      retryAfterSeconds: Math.ceil(limit.retryAfterMs / 1000)
-    })
-  }
   try {
     return await withTenant(
       qr.tenantId,
@@ -96,9 +90,16 @@ export async function submitQrOrder(input: { token: string; ip: string; order: Q
         await assertModule(ctx, 'qrOrdering')
         await assertWritable(ctx, { message: 'Este bar no está recibiendo pedidos por QR en este momento.' })
         await ensureQrActor(ctx)
-        const { result } = await withIdempotency(ctx, `qr:${input.order.idempotencyKey}`, `qr-order:${qr.tableId}`, input.order.items, () =>
-          placeOrder(ctx, qr.tableId, input.order.items)
-        )
+        const { result } = await withIdempotency(ctx, `qr:${input.order.idempotencyKey}`, `qr-order:${qr.tableId}`, input.order.items, () => {
+          // Dentro de la idempotencia: reintentar un pedido ya recibido (mala señal) no gasta cupo del límite
+          const limit = qrOrderLimiter.hit(`${input.ip}:${qr.tableId}`)
+          if (!limit.ok) {
+            throw new DomainError(429, 'too_many_orders', 'Ya enviaste varios pedidos seguidos. Espera unos minutos o pídeselo a tu mesera.', {
+              retryAfterSeconds: Math.ceil(limit.retryAfterMs / 1000)
+            })
+          }
+          return placeOrder(ctx, qr.tableId, input.order.items)
+        })
         return result
       },
       { actorId: qrActorId(qr.tenantId) }

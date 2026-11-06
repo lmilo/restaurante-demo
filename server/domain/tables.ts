@@ -5,7 +5,7 @@ import type { TenantCtx } from '../db/tenant'
 import { CH } from './channels'
 import { badRequest, conflict, notFound } from './errors'
 import { loadSettings } from './menu'
-import { computeTotals, createOrder, getOrderView, lockOrder } from './orders'
+import { computeTotals, createOrder, getOrderView, lockOrder, reopenBillIfRequested } from './orders'
 
 /**
  * Estado derivado de la mesa, de mayor a menor prioridad:
@@ -214,6 +214,8 @@ export async function mergeTables(ctx: TenantCtx, targetTableId: string, tableId
     }
     await ctx.tx.update(diningTables).set({ parentTableId: targetTableId }).where(eq(diningTables.id, sourceId))
   }
+  // La cuenta que el cliente ya vio cambió de valor: se reabre igual que al agregar platos
+  if (targetOrder && movedItems.length) await reopenBillIfRequested(ctx, targetOrder, 'merged')
   ctx.emit({
     type: 'table.merged',
     orderId: targetOrder?.id ?? null,

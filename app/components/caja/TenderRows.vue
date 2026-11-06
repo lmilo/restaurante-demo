@@ -7,11 +7,26 @@ import { selectOnFocus } from '~/composables/caja/payment'
 import type { PaymentMethod } from '~~/shared/types'
 import { METHOD_ICON, METHOD_LABEL, REFERENCE_MIN, type TenderRow } from '~/composables/caja/payment'
 
-const props = defineProps<{ due: number; tip: number; gap: number; change: number; breb: { key: string | null; qrUrl: string | null } }>()
+const props = defineProps<{ orderId: string; due: number; tip: number; gap: number; change: number; breb: { key: string | null; qrUrl: string | null } }>()
 const rows = defineModel<TenderRow[]>({ required: true })
 
 const methods = Object.keys(METHOD_LABEL) as PaymentMethod[]
 const touched = ref<Record<string, boolean>>({})
+const { api } = useApi()
+/** Referencia ya usada en otra cuenta del turno: avisa y deja seguir (el voucher del datáfono puede repetirse) */
+const reused = ref<Record<string, string>>({})
+async function checkRef(r: TenderRow) {
+  touched.value[r.uid] = true
+  const ref = r.reference.trim()
+  if (r.method === 'efectivo' || ref.length < REFERENCE_MIN) return delete reused.value[r.uid]
+  try {
+    const res = await api(`/api/cashier/orders/${props.orderId}/reference-check`, { query: { method: r.method, reference: ref }, toast: false })
+    if (res.used) reused.value[r.uid] = `Ya usada en ${res.channel === 'mesa' || res.channel === 'qr' ? `la mesa ${res.label}` : res.channel === 'barra' ? `la cuenta de ${res.label}` : `la cuenta #L-${res.orderNumber}`}. Puedes seguir si es correcto.`
+    else delete reused.value[r.uid]
+  } catch {
+    // el aviso es opcional: el cobro no depende de esta consulta
+  }
+}
 const list = ref<HTMLElement | null>(null)
 
 function add(method: PaymentMethod) {
@@ -81,7 +96,8 @@ const hasBreb = computed(() => rows.value.some((r) => r.method === 'breb'))
             <UiNumberInput :model-value="r.amount" money :step="1000" :min="0" class="w-full" @update:model-value="patch(r.uid, { amount: $event })" @focus="selectOnFocus" />
           </UiField>
           <UiField v-if="r.method !== 'efectivo'" :label="r.method === 'datafono' ? 'Voucher o referencia' : 'Referencia'" :error="refError(r)" required>
-            <UiInput :model-value="r.reference" maxlength="40" @update:model-value="patch(r.uid, { reference: String($event) })" @blur="touched[r.uid] = true" />
+            <UiInput :model-value="r.reference" maxlength="40" @update:model-value="patch(r.uid, { reference: String($event) }); delete reused[r.uid]" @blur="checkRef(r)" />
+            <p v-if="reused[r.uid]" class="mt-1 flex items-start gap-1.5 text-sm font-bold text-warning-fg" role="status"><Icon name="lucide:triangle-alert" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{{ reused[r.uid] }}</p>
           </UiField>
           <UiField v-else label="Recibido" :hint="i === 0 && tip > 0 ? `Incluye la propina: debe cubrir ${formatMoney(need(r, i))}` : undefined">
             <UiNumberInput :model-value="r.received" money :step="1000" :min="0" class="w-full" @update:model-value="patch(r.uid, { received: $event })" @focus="selectOnFocus" />

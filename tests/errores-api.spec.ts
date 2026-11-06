@@ -41,6 +41,14 @@ describe('toHttpError: errores de la base', () => {
     expect((api.toHttpError(wrapped('23505', 'users_tenant_name_active_uq')) as { message: string }).message).toBe('Ya existe un usuario activo con ese nombre')
   })
 
+  it('QA2-CAJA-04: la apertura de turno simultánea perdedora responde session_already_open', () => {
+    expect(api.toHttpError(wrapped('23505', 'cash_sessions_one_open_uq'))).toMatchObject({
+      statusCode: 409,
+      statusMessage: 'session_already_open',
+      data: { code: 'session_already_open' }
+    })
+  })
+
   it('23503 → 400 referencia inexistente; 23514 y 22003 → 400', () => {
     expect(api.toHttpError(wrapped('23503'))).toMatchObject({ statusCode: 400, data: { code: 'invalid_reference' } })
     expect(api.toHttpError(wrapped('23514'))).toMatchObject({ statusCode: 400, data: { code: 'validation_error' } })

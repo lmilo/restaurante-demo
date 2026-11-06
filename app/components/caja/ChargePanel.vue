@@ -19,7 +19,7 @@ const idem = useIdempotencyKey()
 
 const order = computed(() => cashier.order.value)
 const bill = computed(() => cashier.bill.value)
-type TipInfo = { enabled: boolean; suggestedRateBps?: number; legend?: string; suggestedAmount?: number; maxTotal?: number; alreadyTipped?: number }
+type TipInfo = { enabled: boolean; suggestedRateBps?: number; legend?: string; suggestedAmount?: number; maxTotal?: number; alreadyTipped?: number; capExceeded?: boolean }
 const tipInfo = computed(() => (bill.value?.tips ?? { enabled: false }) as TipInfo)
 const tipsOn = computed(() => !!tipInfo.value.enabled)
 const label = computed(() => (order.value ? accountLabel(order.value.channel, order.value.channel === 'barra' ? order.value.tabName : order.value.tableLabel) : ''))
@@ -144,7 +144,21 @@ function setMode(m: string) {
   tenders.value = []
 }
 
+// Efectivo recibido muy por encima de lo que se cobra: casi siempre un cero de más; se confirma antes de enviar
+const CASH_WARN_FACTOR = 10
+const confirmCash = ref<{ received: number; owed: number } | null>(null)
+const bigCash = computed(() => {
+  const owed = toPay.value
+  const row = tenders.value.find((r) => r.method === 'efectivo' && r.received !== null && r.received > owed * CASH_WARN_FACTOR)
+  return row ? { received: row.received!, owed } : null
+})
+function onCharge() {
+  if (blocker.value || !order.value) return
+  if (bigCash.value) confirmCash.value = bigCash.value
+  else void charge()
+}
 async function charge() {
+  confirmCash.value = null
   if (blocker.value || !order.value) return
   busy.value = true
   const o = order.value
@@ -220,7 +234,8 @@ function itemsOfSeat(s: number | null) {
       <p class="text-right"><span class="caps text-ink-muted">Saldo</span><br /><UiMoney :value="balance" class="text-2xl font-black" /></p>
     </header>
 
-    <UiBanner v-if="cashier.isReopened(order)" tone="info" icon="rotate-ccw" title="La mesera agregó productos y la cuenta se reabrió" description="Revisa el total nuevo antes de cobrar." compact />
+    <UiBanner v-if="cashier.isReopened(order)" tone="info" icon="rotate-ccw" :title="cashier.wasMerged(order.id) ? 'Se unieron mesas y la cuenta se reabrió' : 'La mesera agregó productos y la cuenta se reabrió'" description="Revisa el total nuevo antes de cobrar." compact />
+    <UiBanner v-if="tipInfo.capExceeded && tipsOn" tone="warning" icon="info" title="La propina ya cobrada supera el tope nuevo por la cortesía" description="El saldo se cobra sin propina." compact />
     <UiBanner v-if="!cashier.session.value" tone="danger" icon="lock" title="Sin turno abierto" description="Abre el turno para registrar cobros." compact />
     <UiBanner v-if="order.items.some((i) => i.status === 'draft')" tone="warning" icon="pencil" title="Hay productos sin enviar" description="La mesera debe enviarlos antes de cobrar." compact />
 
@@ -316,7 +331,7 @@ function itemsOfSeat(s: number | null) {
         </UiCard>
 
         <UiCard padding="sm" data-demo="tenders">
-          <CajaTenderRows v-model="tenders" :due="due" :tip="tip ?? 0" :gap="gap" :change="check.change" :breb="breb" />
+          <CajaTenderRows v-model="tenders" :order-id="order.id" :due="due" :tip="tip ?? 0" :gap="gap" :change="check.change" :breb="breb" />
         </UiCard>
       </div>
     </div>
@@ -326,11 +341,18 @@ function itemsOfSeat(s: number | null) {
       <UiButton v-if="closable" size="lg" block data-demo="close-zero" :loading="busy" loading-text="Cerrando" :disabled="!cashier.session.value" icon="check-check" @click="closeZero">
         Cerrar sin cobro · todo está pagado o en cortesía
       </UiButton>
-      <UiButton v-else size="lg" block data-demo="charge" :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="charge">
+      <UiButton v-else size="lg" block data-demo="charge" :loading="busy" loading-text="Cobrando" :disabled="!!blocker || !cashier.session.value" icon="hand-coins" @click="onCharge">
         {{ !cashier.session.value ? 'Abre el turno para cobrar' : (blocker ?? `Cobrar ${formatMoney(toPay)}`) }}
       </UiButton>
       <p v-if="tip && !blocker" class="mt-1.5 text-center text-sm text-ink-muted">Incluye <UiMoney :value="tip" /> de propina voluntaria</p>
     </div>
+    <UiDialog :open="!!confirmCash" title="¿El efectivo recibido es correcto?" description="Revisa el monto: es mucho más de lo que se cobra." @update:open="(v: boolean) => { if (!v) confirmCash = null }">
+      <p v-if="confirmCash" class="text-[15px]">Recibido <UiMoney :value="confirmCash.received" class="font-extrabold" /> para cobrar <UiMoney :value="confirmCash.owed" class="font-extrabold" />. Devolverías <UiMoney :value="confirmCash.received - confirmCash.owed" class="font-extrabold" /> de cambio.</p>
+      <template #footer="{ close }">
+        <UiButton variant="secondary" @click="close">Corregir</UiButton>
+        <UiButton @click="charge">Sí, es correcto</UiButton>
+      </template>
+    </UiDialog>
     <SharedCompSheet :item="compItem" :order-id="order.id" @update:item="compItem = $event" @done="onComped" />
   </div>
 </template>

@@ -125,6 +125,9 @@ export async function getOrderView(ctx: TenantCtx, orderId: string) {
     compByIds.length ? (await ctx.tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, compByIds))).map((u) => [u.id, u.name]) : []
   )
 
+  const [opener] = await ctx.tx.select({ name: users.name }).from(users).where(eq(users.id, o.openedBy))
+  const openedByName = opener?.name
+
   return {
     id: o.id,
     number: o.number,
@@ -137,6 +140,7 @@ export async function getOrderView(ctx: TenantCtx, orderId: string) {
     note: o.note,
     version: o.version,
     openedBy: o.openedBy,
+    openedByName: openedByName ?? null,
     openedAt: o.openedAt.toISOString(),
     billRequestedAt: o.billRequestedAt?.toISOString() ?? null,
     closedAt: o.closedAt?.toISOString() ?? null,
@@ -206,13 +210,19 @@ export async function createOrder(
 ) {
   if (input.id) {
     const [existing] = await ctx.tx.select().from(orders).where(eq(orders.id, input.id))
-    if (existing) return getOrderView(ctx, existing.id)
+    if (existing) {
+      // Un reintento legítimo repite la misma mesa y canal; si difieren es una colisión de id y no se debe responder otra orden como si fuera la pedida
+      if (existing.channel !== input.channel || (existing.tableId ?? null) !== (input.tableId ?? null)) {
+        throw conflict('order_id_mismatch', 'Ese id de orden ya existe con otra mesa o canal')
+      }
+      return getOrderView(ctx, existing.id)
+    }
   }
   // El canal `qr` es una orden de mesa abierta por el cliente: lleva mesa igual que `mesa`
   const atTable = input.channel === 'mesa' || input.channel === 'qr'
   if (atTable && !input.tableId) throw badRequest('table_required', 'Una orden de mesa necesita tableId')
   if (!atTable && input.tableId) throw badRequest('table_not_allowed', 'Solo las órdenes de mesa llevan tableId')
-  const tabName = input.tabName?.trim() || null
+  const tabName = input.tabName?.trim().normalize('NFC') || null
   if (input.channel === 'barra' && !tabName) throw badRequest('tab_name_required', 'Una cuenta en barra necesita el nombre del cliente')
   if (input.channel !== 'barra' && tabName) throw badRequest('tab_name_not_allowed', 'Solo las cuentas en barra llevan nombre')
   if (tabName) {
@@ -275,7 +285,9 @@ export function validateModifiers(
   for (const g of groups) {
     const n = unique.filter((id) => allowed.get(id) === g.id).length
     if (n < g.minSelect || n > g.maxSelect) {
-      throw badRequest('modifier_group_selection', `${productName}: "${g.name}" pide entre ${g.minSelect} y ${g.maxSelect}`, {
+      const need =
+        g.minSelect === g.maxSelect ? `elige ${g.minSelect}` : n < g.minSelect ? `elige al menos ${g.minSelect}` : `elige máximo ${g.maxSelect}`
+      throw badRequest('modifier_group_selection', `${productName}: ${need} de "${g.name}"`, {
         groupId: g.id,
         min: g.minSelect,
         max: g.maxSelect,
@@ -382,7 +394,7 @@ export async function addItems(ctx: TenantCtx, orderId: string, items: NewItemIn
   }
   await bumpVersion(ctx, orderId)
   if (created.length) {
-    ctx.emit({ type: 'order.items_added', orderId, channels: [CH.waiter], payload: { orderId, itemIds: created } })
+    ctx.emit({ type: 'order.items_added', orderId, channels: [CH.waiter], payload: { orderId, itemIds: created, ...otherOwner(ctx, order) } })
   }
   const billReopened = created.length ? await reopenBillIfRequested(ctx, order, 'items_added') : false
   return { itemIds: created, skipped: [...skip], billReopened, order: await getOrderView(ctx, orderId) }
@@ -396,6 +408,14 @@ export function quickNoteApplies(
   return n.scope === 'global' || (n.scope === 'category' && n.categoryId === p.categoryId) || (n.scope === 'product' && n.productId === p.id)
 }
 
+/**
+ * Las órdenes no tienen dueño exclusivo (en un bar pequeño las meseras se cubren), pero quien toca una orden
+ * abierta por otra persona queda en el rastro: order_events ya guarda el actor y este fragmento marca el evento.
+ */
+function otherOwner(ctx: TenantCtx, order: Pick<OrderRow, 'openedBy'>) {
+  return order.openedBy !== ctx.actorId ? { byOther: true, openedBy: order.openedBy } : {}
+}
+
 async function bumpVersion(ctx: TenantCtx, orderId: string) {
   await ctx.tx.update(orders).set({ version: sql`${orders.version} + 1` }).where(eq(orders.id, orderId))
 }
@@ -404,7 +424,7 @@ async function bumpVersion(ctx: TenantCtx, orderId: string) {
  * La pre-cuenta que el cliente ya vio deja de ser válida si cambia lo facturable:
  * se limpia billRequestedAt y se avisa a mesera y caja para que la pidan de nuevo.
  */
-async function reopenBillIfRequested(ctx: TenantCtx, order: OrderRow, trigger: 'items_added' | 'sent' | 'uncomp') {
+export async function reopenBillIfRequested(ctx: TenantCtx, order: OrderRow, trigger: 'items_added' | 'sent' | 'uncomp' | 'merged') {
   if (!order.billRequestedAt) return false
   await ctx.tx.update(orders).set({ billRequestedAt: null }).where(eq(orders.id, order.id))
   ctx.emit({
@@ -653,7 +673,7 @@ export async function voidItem(ctx: TenantCtx, orderId: string, itemId: string, 
     type: 'item.voided',
     orderId,
     channels: [CH.waiter, CH.cashier, ...(wasInKitchen ? [CH.kitchen(item.stationId)] : []), CH.dashboard],
-    payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status, approvedBy: opts.approvedBy ?? null }
+    payload: { orderId, itemIds: [itemId], stationIds: [item.stationId], previousStatus: item.status, approvedBy: opts.approvedBy ?? null, ...otherOwner(ctx, order) }
   })
   return getOrderView(ctx, orderId)
 }
@@ -672,6 +692,10 @@ function checkComp(input: CompInput) {
  * - Lo ya pagado por ítem no se regala (el pago quedaría huérfano).
  * - Con abonos, el total no puede quedar por debajo de lo pagado (igual que al anular).
  */
+// Decisión (H-5): la cortesía NO pide PIN aunque el plato ya esté servido, a diferencia de anular (voidItem).
+// Anular lo servido es el fraude clásico (cobrar efectivo y borrar el plato); la cortesía deja el plato en la
+// cuenta a $0 con motivo, quién y valor de carta, y el panel de cortesías la muestra al admin. Se prefiere que la
+// mesera pueda atender un reclamo en el momento sin llamar a caja. Si algún bar necesita control, sería un ajuste.
 export async function compItem(ctx: TenantCtx, orderId: string, itemId: string, input: CompInput) {
   const order = await lockOrder(ctx, orderId)
   assertOpen(order)
@@ -699,7 +723,7 @@ export async function compItem(ctx: TenantCtx, orderId: string, itemId: string, 
     type: 'item.comped',
     orderId,
     channels: [CH.waiter, CH.cashier, CH.dashboard],
-    payload: { orderId, itemIds: [itemId], reason: comp.reason }
+    payload: { orderId, itemIds: [itemId], reason: comp.reason, ...otherOwner(ctx, order) }
   })
   return getOrderView(ctx, orderId)
 }
@@ -721,7 +745,7 @@ export async function uncompItem(ctx: TenantCtx, orderId: string, itemId: string
   await bumpVersion(ctx, orderId)
   // Sube lo que se cobra: la pre-cuenta que el cliente vio ya no vale
   const billReopened = BILLABLE.includes(item.status) ? await reopenBillIfRequested(ctx, order, 'uncomp') : false
-  ctx.emit({ type: 'item.uncomped', orderId, channels: [CH.waiter, CH.cashier, CH.dashboard], payload: { orderId, itemIds: [itemId] } })
+  ctx.emit({ type: 'item.uncomped', orderId, channels: [CH.waiter, CH.cashier, CH.dashboard], payload: { orderId, itemIds: [itemId], ...otherOwner(ctx, order) } })
   return { billReopened, order: await getOrderView(ctx, orderId) }
 }
 

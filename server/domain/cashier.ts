@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { PaymentMethod } from '../../shared/types'
 import { PAYMENT_METHODS } from '../../shared/types'
 import { cashMovements, cashSessions, diningTables, orders, paymentAllocations, payments } from '../db/schema'
@@ -167,10 +167,51 @@ export async function getBill(ctx: TenantCtx, orderId: string) {
           suggestedAmount: suggestedTip(order.totals.subtotal),
           maxTotal: suggestedTip(order.totals.subtotal),
           alreadyTipped: order.totals.tips,
+          // Una cortesía posterior a un abono con propina puede dejar el tope por debajo de lo ya cobrado
+          capExceeded: order.totals.tips > suggestedTip(order.totals.subtotal),
           legend: 'La propina es voluntaria. Puedes aceptarla, modificarla o rechazarla. Si tienes inconvenientes, comunícate con la Superintendencia de Industria y Comercio.'
         }
       : { enabled: false }
   }
+}
+
+/** Efectivo recibido a partir del cual la UI pide confirmar: más de 10 veces lo que se cobra */
+export const CASH_RECEIVED_WARN_FACTOR = 10
+
+export type ChargeWarning =
+  | { code: 'reference_reused'; method: PaymentMethod; channel: string; label: string | null; orderNumber: number }
+  | { code: 'cash_received_high'; received: number; due: number }
+
+/**
+ * ¿Esta referencia ya se usó en otra cuenta del turno? Solo avisa: el voucher del datáfono puede repetirse
+ * entre terminales y no hay certeza de error, así que el cobro nunca se rechaza por esto.
+ */
+export async function referenceUsedInSession(ctx: TenantCtx, sessionId: string, method: PaymentMethod, reference: string, exceptOrderId: string) {
+  const ref = reference.trim()
+  if (ref.length < 4) return null
+  const [row] = await ctx.tx
+    .select({ number: orders.number, channel: orders.channel, tableLabel: diningTables.label, tabName: orders.tabName })
+    .from(payments)
+    .innerJoin(orders, eq(orders.id, payments.orderId))
+    .leftJoin(diningTables, eq(diningTables.id, orders.tableId))
+    .where(
+      and(
+        eq(payments.cashSessionId, sessionId),
+        eq(payments.method, method),
+        sql`lower(${payments.reference}) = lower(${ref})`,
+        isNull(payments.voidedAt),
+        ne(payments.orderId, exceptOrderId)
+      )
+    )
+    .limit(1)
+  return row ? { orderNumber: row.number, channel: row.channel, label: row.tableLabel ?? row.tabName } : null
+}
+
+export async function checkReference(ctx: TenantCtx, method: PaymentMethod, reference: string, orderId: string) {
+  const s = await findOpenSession(ctx)
+  if (!s || method === 'efectivo') return { used: false as const }
+  const used = await referenceUsedInSession(ctx, s.id, method, reference, orderId)
+  return used ? { used: true as const, ...used } : { used: false as const }
 }
 
 export interface TenderInput {
@@ -256,7 +297,10 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
   if (tipSum > 0 && !tipsActive(settings)) throw badRequest('tips_disabled', 'Este restaurante no tiene propina activa')
   if (input.tenders.some((t) => t.tip !== undefined && (!Number.isInteger(t.tip) || t.tip < 0))) throw badRequest('invalid_tip', 'Propina inválida')
   const tipCap = suggestedTip(totals.subtotal)
-  if (totals.tips + tipSum > tipCap) throw badRequest('tip_over_cap', 'La propina no puede superar el 10 % del consumo', { max: tipCap - totals.tips })
+  // Sin propina nueva el cobro no se bloquea: la ya cobrada se respeta aunque una cortesía posterior baje el tope
+  if (tipSum > 0 && totals.tips + tipSum > tipCap) {
+    throw badRequest('tip_over_cap', 'La propina no puede superar el 10 % del consumo', { max: Math.max(0, tipCap - totals.tips) })
+  }
 
   // Si este cobro cierra la orden, el documento POS debe poder emitirse antes de registrar el pago
   if (sum >= totals.balance) await assertFiscalReady(ctx)
@@ -264,6 +308,12 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
   const chargeId = uuidv7()
   const splitKind = split.kind === 'equal' ? `equal:${split.parts}` : split.kind
   const created: (typeof payments.$inferSelect)[] = []
+  const warnings: ChargeWarning[] = []
+  for (const t of input.tenders) {
+    if (t.method === 'efectivo') continue
+    const used = await referenceUsedInSession(ctx, session.id, t.method, t.reference!, orderId)
+    if (used) warnings.push({ code: 'reference_reused', method: t.method, ...used })
+  }
   let totalChange = 0
   for (const t of input.tenders) {
     const tip = t.tip ?? 0
@@ -273,6 +323,8 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
       received = t.received ?? t.amount + tip
       if (received < t.amount + tip) throw badRequest('insufficient_cash', 'El efectivo recibido no alcanza', { needed: t.amount + tip })
       change = received - t.amount - tip
+      // Aviso sin bloqueo: un billete de más es un error de digitación probable, pero puede ser real
+      if (received > (due + tipSum) * CASH_RECEIVED_WARN_FACTOR) warnings.push({ code: 'cash_received_high', received, due })
     }
     totalChange += change
     const [p] = await ctx.tx
@@ -333,6 +385,7 @@ export async function chargeOrder(ctx: TenantCtx, orderId: string, input: { spli
     change: totalChange,
     payments: created.map((p) => ({ id: p.id, method: p.method, amount: p.amount, tipAmount: p.tipAmount, receivedAmount: p.receivedAmount, changeAmount: p.changeAmount, reference: p.reference })),
     closed: after.balance <= 0,
+    warnings,
     fiscalDocument: fiscalDocument ? { id: fiscalDocument.id, number: fiscalDocument.number, cude: fiscalDocument.cude } : null,
     bill: await getBill(ctx, orderId)
   }

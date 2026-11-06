@@ -60,6 +60,7 @@ pnpm dev                 # http://localhost:3210
 - **Cuenta en barra**: en la mesera, «En barra» › nombre («Juan en la barra») › pide un cubetazo. Sale en la sección Barra del mapa, en la TV con su nombre y en caja como «Barra · Juan en la barra».
 - **Otra ronda**: en una mesa con todo recogido, «Otra ronda» repite las bebidas del último envío; ajusta y envía.
 - **Cortesía después de pedir**: el icono de regalo en cualquier línea (mesera o caja) y «Cerrar sin cobro» cuando toda la cuenta es cortesía.
+- **Cortesía sin PIN (decisión, no omisión)**: la mesera puede dar cortesía aunque el plato ya esté servido, a diferencia de anular, que pide PIN de caja o admin. Anular lo servido es el fraude clásico de POS; la cortesía deja la línea en $ 0 con quién, motivo y valor de carta, y el dashboard la suma. Se decide en `compItem` (`server/domain/orders.ts`).
 - **Promos reales del local** (brief §3): lunes de malteada (+ soda gratis), martes de margarita (+ Laguna azul), miércoles de cubetazo (+ 2 cervezas o empanaditas). Hoy se registran como cortesía con motivo «Promo del día»; reglas automáticas por día y hora quedan para una fase siguiente.
 
 > Los precios que ves son **de ejemplo**: dilo al empezar. La carta QR lo dice en el pie.

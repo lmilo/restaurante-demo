@@ -274,6 +274,9 @@ const title = computed(() => accountLabel(props.target.channel, props.target.lab
         :title="`${overdue.label} lleva ${overdue.minutes} min sin recoger`"
         :description="`${overdue.items.length} ${overdue.items.length === 1 ? 'producto sigue' : 'productos siguen'} en preparación`"
       />
+      <p v-if="order && order.channel !== 'qr' && order.openedByName" class="flex items-center gap-2 text-sm font-bold text-ink-muted" data-testid="opened-by">
+        <Icon name="lucide:user-round" class="size-4 shrink-0" aria-hidden="true" />Tomada por {{ order.openedByName }}
+      </p>
       <p v-if="order?.note" class="flex items-center gap-2 rounded-control bg-info-bg px-3 py-2 text-[15px] font-bold text-info-fg">
         <Icon name="lucide:message-square-text" class="size-4 shrink-0" aria-hidden="true" />{{ order.note }}
       </p>

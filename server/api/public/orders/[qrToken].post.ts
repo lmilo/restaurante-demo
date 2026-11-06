@@ -15,6 +15,7 @@ export default defineEventHandler(async (event) => {
     const order = await body(event, qrOrderInput)
     return await submitQrOrder({ token, ip: clientIp(event), order })
   } catch (err) {
+    if (err instanceof DomainError && err.statusCode === 429) setHeader(event, 'Retry-After', Number(err.data?.retryAfterSeconds ?? 60))
     throw toHttpError(err)
   }
 })

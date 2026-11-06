@@ -25,14 +25,19 @@ export function createCashier() {
   /** Cuentas que la mesera reabrió al agregar platos (order.bill_reopened); se limpia al pedir la cuenta otra vez */
   const reopened = ref<Set<string>>(new Set())
   const isReopened = (o: { id: string; billRequestedAt: string | null }) => reopened.value.has(o.id) && !o.billRequestedAt
+  /** Por qué se reabrió: unir mesas no es «agregar platos», el aviso debe decirlo bien */
+  const reopenedByMerge = ref<Set<string>>(new Set())
+  const wasMerged = (id: string) => reopenedByMerge.value.has(id)
 
   /** order.bill_reopened: avisa con el nombre de la cuenta (antes de que el refresco cambie la lista) */
-  function noteReopened(orderId: string | null) {
+  function noteReopened(orderId: string | null, trigger?: unknown) {
     if (!orderId) return
     reopened.value = new Set([...reopened.value, orderId])
+    const merged = trigger === 'merged'
+    reopenedByMerge.value = new Set(merged ? [...reopenedByMerge.value, orderId] : [...reopenedByMerge.value].filter((x) => x !== orderId))
     const o = orders.value.find((x) => x.id === orderId)
     const who = o ? accountLabel(o.channel, o.channel === 'barra' ? o.tabName : o.tableLabel, o.number) : 'Una cuenta'
-    toast.warning(`${who} se reabrió: la mesera agregó productos.`, { description: 'Revisa el total; la mesera volverá a pedir la cuenta.' })
+    toast.warning(`${who} se reabrió: ${merged ? 'se unieron mesas y el total cambió.' : 'la mesera agregó productos.'}`, { description: 'Revisa el total; la mesera volverá a pedir la cuenta.' })
   }
 
   async function fetchSession() {
@@ -164,7 +169,7 @@ export function createCashier() {
   return {
     session, sessionLoaded, orders, ordersStatus, sortedOrders, selectedId, order, bill, detailStatus,
     documents, documentsStatus, shiftDocuments, lastClosed,
-    reopened, isReopened, noteReopened, clearSelection, loadSession, loadOrders, loadDetail, loadDocuments, refreshAll, select, openShift, addMovement, closeShift, fetchDocument
+    reopened, isReopened, wasMerged, noteReopened, clearSelection, loadSession, loadOrders, loadDetail, loadDocuments, refreshAll, select, openShift, addMovement, closeShift, fetchDocument
   }
 }
 

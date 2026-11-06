@@ -29,7 +29,7 @@ const stream = useStream(['cashier', 'menu', 'waiter'], {
   persistKey: 'caja',
   onReady: () => cashier.refreshAll(),
   onEvent: (e) => {
-    if (e.type === 'order.bill_reopened') cashier.noteReopened(e.orderId)
+    if (e.type === 'order.bill_reopened') cashier.noteReopened(e.orderId, e.payload.trigger)
     if (/^(order|payment|cash|table|item)\./.test(e.type)) refreshSoon()
   }
 })

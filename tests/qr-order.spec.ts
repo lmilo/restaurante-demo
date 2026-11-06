@@ -135,6 +135,17 @@ describe('pedido desde el QR de mesa', () => {
     await expect(order(t, '8', [{ productId: t.product('CAL-TIN'), qty: 1 }])).resolves.toBeTruthy()
   })
 
+  it('H-4: reintentar un pedido con la misma clave no gasta cupo del límite', async () => {
+    await enable(t)
+    const ip = `ip-${randomUUID()}`
+    const key = randomUUID()
+    const line = [{ productId: t.product('CAL-TIN'), qty: 1 }]
+    await order(t, '8', line, ip, key)
+    for (let i = 0; i < QR_RATE.max * 2; i++) await order(t, '8', line, ip, key)
+    // Quedan QR_RATE.max - 1 cupos: un pedido nuevo todavía pasa
+    await expect(order(t, '8', line, ip)).resolves.toBeTruthy()
+  })
+
   it('el limitador libera la ventana con el tiempo', () => {
     const l = createRateLimiter(2, 1000)
     expect(l.hit('k', 0).ok && l.hit('k', 10).ok).toBe(true)

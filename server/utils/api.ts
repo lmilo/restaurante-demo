@@ -67,6 +67,15 @@ const DUPLICATE_MESSAGES: Record<string, { message: string; field: string }> = {
 function pgToHttpError(pg: PgError) {
   switch (pg.code) {
     case '23505':
+      // Dos aperturas de turno simultáneas: la perdedora debe recibir el mismo código que la comprobación normal
+      if (pg.constraint === 'cash_sessions_one_open_uq') {
+        return createError({
+          statusCode: 409,
+          statusMessage: 'session_already_open',
+          message: 'Ya hay un turno de caja abierto',
+          data: { code: 'session_already_open' }
+        })
+      }
       return createError({
         statusCode: 409,
         statusMessage: 'duplicate',
