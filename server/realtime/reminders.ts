@@ -4,6 +4,9 @@ import { idempotencyKeys } from '../db/schema'
 import { withTenant, type TenantCtx } from '../db/tenant'
 import { purgeLoginThrottle } from '../domain/auth'
 import { remindOverduePickups } from '../domain/kitchen'
+import { logger } from '../utils/logger'
+
+const log = logger.child({ scope: 'reminders' })
 
 const INTERVAL_MS = 60_000
 const PURGE_EVERY_MS = 60 * 60_000
@@ -21,12 +24,12 @@ export async function runReminders() {
   const purge = Date.now() - (g.__rdLastPurge ?? 0) > PURGE_EVERY_MS
   if (purge) g.__rdLastPurge = Date.now()
   for (const t of tenants) {
-    await withTenant(t.id, (ctx) => remindOverduePickups(ctx)).catch((err) => console.error('[reminders]', t.id, err))
-    if (purge) await withTenant(t.id, purgeStale).catch((err) => console.error('[purge]', t.id, err))
+    await withTenant(t.id, (ctx) => remindOverduePickups(ctx)).catch((err) => log.error('falló el recordatorio', { tenantId: t.id, err }))
+    if (purge) await withTenant(t.id, purgeStale).catch((err) => log.error('falló la purga', { tenantId: t.id, err }))
   }
 }
 
 export function startReminders() {
   if (g.__rdReminders) return
-  g.__rdReminders = setInterval(() => void runReminders().catch((err) => console.error('[reminders]', err)), INTERVAL_MS)
+  g.__rdReminders = setInterval(() => void runReminders().catch((err) => log.error('falló la ronda de recordatorios', { err })), INTERVAL_MS)
 }

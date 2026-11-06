@@ -169,7 +169,9 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     if (!staff.value.size) {
       try {
         staff.value = new Map((await fetchStaff()).users.map((u: StaffMember) => [u.id, u.name]))
-      } catch {}
+      } catch {
+        // useApi ya mostró el aviso; sin nombres el tablero solo omite «por <quién>» al agotar un producto
+      }
     }
     await Promise.all([refreshTickets(), refreshMenu(), refreshCounts()])
   }
@@ -225,7 +227,9 @@ export function useKitchenBoard(wanted: MaybeRefOrGetter<string | null | undefin
     try {
       stations.value = await fetchStations()
       await refreshCounts()
-    } catch {}
+    } catch {
+      // useApi ya mostró el aviso; el stream reintenta y `onReady` vuelve a pedir todo
+    }
     if (station.value) stream.connect()
   })
 

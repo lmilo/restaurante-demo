@@ -53,7 +53,9 @@ async function toggleFullscreen(force?: boolean) {
   try {
     if (want && !document.fullscreenElement) await document.documentElement.requestFullscreen()
     else if (!want && document.fullscreenElement) await document.exitFullscreen()
-  } catch {}
+  } catch {
+    // El navegador negó la pantalla completa (sin gesto del usuario): la demo sigue en ventana
+  }
 }
 function focusFullscreen(id: FrameId) {
   focusFrame(id)

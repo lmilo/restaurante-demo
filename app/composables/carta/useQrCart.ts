@@ -48,7 +48,9 @@ export function useQrCart(token: string) {
     try {
       if (lines.value.length) sessionStorage.setItem(storageKey, JSON.stringify(lines.value))
       else sessionStorage.removeItem(storageKey)
-    } catch {}
+    } catch {
+      // Sin sessionStorage el carrito vive solo en memoria
+    }
   }
   function hydrate() {
     try {
@@ -59,7 +61,9 @@ export function useQrCart(token: string) {
           (l): l is QrCartLine => !!l && typeof l.productId === 'string' && typeof l.qty === 'number' && typeof l.unitPrice === 'number' && Array.isArray(l.modifierIds)
         )
       }
-    } catch {}
+    } catch {
+      // Sin sessionStorage o con JSON viejo: se empieza con el carrito vacío
+    }
   }
   onMounted(hydrate)
   watch(

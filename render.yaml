@@ -1,0 +1,64 @@
+# Infraestructura declarada, mismo patrón que ../gestion-glosas/render.yaml: Render lee este archivo al
+# conectar el repositorio. Aquí NO va la base de datos (vive en Neon) ni las migraciones (solo las aplica
+# el workflow «Migrar producción»). Solo nombres de variables: los valores se cargan en el panel de Render.
+services:
+  - type: web
+    name: otra-ronda
+    runtime: node
+    plan: free # duerme tras ~15 min sin tráfico; la primera petición tarda ~50 s
+    region: oregon # misma región que Neon (AWS us-west-2) para no pagar latencia entre app y base
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: node .output/server/index.mjs
+    healthCheckPath: /api/health # 503 si cae la base o el listener de eventos
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Sin NODE_ENV=production la validación de arranque no corre; Render ya lo define en builds node,
+      # se deja explícito para que no dependa de un valor implícito
+      - key: NODE_ENV
+        value: production
+
+      # Rol restringido de la app (restaurante_app), cadena pooled de Neon con ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      # Rol restaurante_platform (panel del proveedor), también pooled
+      - key: DATABASE_URL_PLATFORM
+        sync: false
+      # Conexión DIRECTA (no pooled) de restaurante_app: LISTEN/NOTIFY no funciona detrás de pgBouncer
+      - key: DATABASE_URL_LISTEN
+        sync: false
+      # 32 o más caracteres. Cambiarla cierra todas las sesiones abiertas
+      - key: NUXT_SESSION_PASSWORD
+        generateValue: true
+      # 32 bytes en base64 (openssl rand -base64 32). Si cambia, los 2FA ya enrolados dejan de abrir
+      - key: NUXT_PLATFORM_SECRET_KEY
+        sync: false
+      # Un proxy (el de Render) delante de la app: el freno por IP toma la IP real del cliente
+      - key: NUXT_TRUSTED_PROXY_HOPS
+        value: "1"
+      # /demo apagado salvo en el servicio de la demo comercial
+      - key: NUXT_DEMO_MODE
+        value: "false"
+      - key: DEFAULT_TENANT_SLUG
+        sync: false
+
+      # Logos en Cloudflare R2: el disco de Render es efímero
+      - key: NUXT_S3_ENDPOINT
+        sync: false
+      - key: NUXT_S3_BUCKET
+        sync: false
+      - key: NUXT_S3_REGION
+        value: auto
+      - key: NUXT_S3_ACCESS_KEY_ID
+        sync: false
+      - key: NUXT_S3_SECRET_ACCESS_KEY
+        sync: false
+
+      # Landing
+      - key: NUXT_PUBLIC_SITE_URL
+        sync: false
+      - key: NUXT_PUBLIC_CONTACT_WHATSAPP
+        sync: false
+      - key: NUXT_PUBLIC_CONTACT_EMAIL
+        sync: false

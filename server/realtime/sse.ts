@@ -4,6 +4,7 @@ import type { DomainEvent } from '../../shared/types'
 import { withTenant } from '../db/tenant'
 import { DomainError } from '../domain/errors'
 import { eventsAfter, toPublicEvent } from '../domain/events'
+import { logger } from '../utils/logger'
 import { subscribe } from './hub'
 
 const HEARTBEAT_MS = 20_000
@@ -115,7 +116,7 @@ export async function streamEvents(event: H3Event, tenantId: string, channels: s
       for (const e of buffer.splice(0)) push(e)
       await stream.push({ event: 'ready', data: JSON.stringify({ lastSeq: lastSent, channels }) })
     } catch (err) {
-      console.error('[sse] error en replay', err)
+      logger.error('error en replay', { scope: 'sse', tenantId, err })
       release()
       await stream.close()
     }

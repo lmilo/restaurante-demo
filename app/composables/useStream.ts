@@ -75,7 +75,9 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
     try {
       const saved = Number(sessionStorage.getItem(`stream:${options.persistKey}`))
       if (saved > 0) lastSeq.value = saved
-    } catch {}
+    } catch {
+      // sessionStorage no disponible (ventana privada o datos bloqueados): se sigue sin recordar; el stream retoma desde el estado actual
+    }
   }
 
   function saveSeq(seq: number) {
@@ -83,7 +85,9 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
     if (!options.persistKey) return
     try {
       sessionStorage.setItem(`stream:${options.persistKey}`, String(seq))
-    } catch {}
+    } catch {
+      // sessionStorage no disponible (ventana privada o datos bloqueados): se sigue sin recordar
+    }
   }
 
   function buildUrl() {
@@ -109,7 +113,9 @@ export function useStream(channels: MaybeRefOrGetter<StreamChannel[]>, options: 
     if (event.type === 'demo.reset') {
       try {
         if (options.persistKey) sessionStorage.removeItem(`stream:${options.persistKey}`)
-      } catch {}
+      } catch {
+        // sessionStorage no disponible (ventana privada o datos bloqueados): se sigue sin recordar
+      }
       if (options.onReset) options.onReset()
       // En un marco de /demo el token viejo queda revocado: /demo recarga el marco con uno nuevo
       else if (!demoFrame.value) reloadNuxtApp({ force: true })

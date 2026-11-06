@@ -74,7 +74,9 @@ function readStore(key: string) {
 function writeStore(key: string, value: string) {
   try {
     sessionStorage.setItem(key, value)
-  } catch {}
+  } catch {
+    // Sin sessionStorage el marco pierde su token al recargar y /demo pide uno nuevo
+  }
 }
 
 const isShown = (el: HTMLElement) => el.offsetParent !== null || getComputedStyle(el).position === 'fixed'

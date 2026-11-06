@@ -57,6 +57,7 @@ export function isValidTimeZone(tz: string): boolean {
     new Intl.DateTimeFormat('en-US', { timeZone: tz })
     return true
   } catch {
+    // Intl lanza RangeError con zonas desconocidas: es justo la respuesta «no»
     return false
   }
 }

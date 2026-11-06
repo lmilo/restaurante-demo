@@ -4,6 +4,7 @@ function hostOf(url: string): string | null {
   try {
     return new URL(url).host.toLowerCase()
   } catch {
+    // URL mal formada (Origin/Referer inválido): se trata como «sin host» y la comprobación falla cerrada
     return null
   }
 }

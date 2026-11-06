@@ -22,7 +22,9 @@ function readCache<T>(key: string): T | null {
 function writeCache(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
-  } catch {}
+  } catch {
+    // localStorage no disponible (ventana privada o datos bloqueados): se sigue sin caché
+  }
 }
 
 export function useMesera(onReadyExtra?: () => void) {
@@ -133,7 +135,9 @@ export function useMesera(onReadyExtra?: () => void) {
       })
       try {
         navigator.vibrate?.(200)
-      } catch {}
+      } catch {
+        // Sin vibración (escritorio o permiso denegado): el aviso visual ya salió
+      }
     }
     if (/^(order|table|item|tables|payment)\./.test(e.type)) {
       lastOrderEvent.value = { orderId: e.orderId, type: e.type, n: lastOrderEvent.value.n + 1 }
@@ -156,7 +160,9 @@ export function useMesera(onReadyExtra?: () => void) {
     // Una sola vibración corta al cruzar el umbral (LAYOUT.md §Recordatorio)
     try {
       navigator.vibrate?.(200)
-    } catch {}
+    } catch {
+      // Sin vibración: el aviso visual ya salió
+    }
   })
 
   // Respaldo por si el stream tarda: la primera carga no espera al `ready`

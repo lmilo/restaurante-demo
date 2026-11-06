@@ -75,6 +75,7 @@ export function verifyFrameToken(token: string, secret: string, now = Date.now()
     if (typeof p.exp !== 'number' || p.exp < now || typeof p.v !== 'number' || typeof p.e !== 'number') return null
     return { id: p.u, tenantId: p.t, name: p.n, role: p.r, sessionVersion: p.v, demoEpoch: p.e }
   } catch {
+    // La firma ya era válida pero el payload no es JSON: token rechazado, nunca un 500
     return null
   }
 }

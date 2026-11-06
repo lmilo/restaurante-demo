@@ -181,7 +181,7 @@ tests/         RLS, porciones concurrentes, idempotencia, caja, recogida y notas
 
 Ver [`.env.example`](.env.example). `DATABASE_URL_LISTEN` es opcional: en producción con pooler (Neon), apúntala a la conexión directa porque LISTEN no funciona detrás de pgBouncer en modo transacción.
 
-Producción (Render + Neon, mismo patrón de `gestion-glosas`):
+Producción (Render + Neon, mismo patrón de `gestion-glosas`; paso a paso en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) y `render.yaml`). El arranque en producción aborta nombrando las variables que falten (`server/plugins/00-env-check.ts`):
 
 - `NUXT_DEMO_MODE`: se lee en **runtime**; déjala en `false` salvo en el servicio de la demo comercial. Un build hecho con `DEMO_MODE=true` ya no la activa.
 - `NUXT_TRUSTED_PROXY_HOPS=1` en Render (un proxy delante): el freno de login toma la IP real del final de `X-Forwarded-For`. Con `0` se usa la IP del socket.
@@ -267,6 +267,8 @@ Crea el bar, local, piso, mesas con QR, estaciones y la cuenta del proveedor, **
 `/` muestra la landing de Otra Ronda a quien no tiene sesión ni cookie de equipo; un navegador autorizado como equipo de un bar va a `/login`, y con sesión abierta va a su pantalla de rol. Las imágenes de `public/landing/` (incluida la OG de 1200×630) se regeneran con `node scripts/landing-images.mjs`, a partir de las capturas con datos ficticios de `_producto/landing-src/`.
 
 ### Riesgos aceptados
+
+Los de seguridad del panel (enrolamiento del 2FA solo con contraseña, CSP con `'unsafe-inline'`) y los PIN triviales están en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) §7. Despliegue, roles, R2 y simulacro de restore, en ese mismo documento.
 
 - **Cuenta bloqueada del panel sin aviso en el login.** El login responde siempre el mismo 401 `invalid_credentials` (correo inexistente, inactivo, contraseña mala o cuenta frenada), para no enumerar cuentas. Un operador frenado no ve el motivo: espera el bloqueo (máx. 60 min) o corre `pnpm platform:user --reset-2fa`. El 429 `account_locked` solo sale en el segundo factor, que ya exige haber pasado la contraseña.
 - **El contador de fallos no decae con el tiempo.** `platform.users.failed_logins` no guarda cuándo fue el último fallo. Hay 5 fallos libres; del sexto en adelante bloquea 60 s, 2 min, 4 min… con tope de 60 min, y el contador sigue subiendo. Se reinicia solo con un segundo factor correcto (código TOTP o de recuperación), con la confirmación del enrolamiento, con la contraseña correcta **solo si la cuenta aún no tiene 2FA**, o con `pnpm platform:user --reset-2fa`. En una cuenta con 2FA, acertar la contraseña no lo reinicia a propósito (si lo hiciera, quien la conozca podría adivinar el TOTP en rondas de 5 intentos). No hay un comando de desbloqueo aparte.

@@ -22,7 +22,9 @@ export function useRememberedStation() {
     slug.value = next
     try {
       localStorage.setItem(KDS_STATION_KEY, next)
-    } catch {}
+    } catch {
+      // Sin localStorage la TV no recuerda la estación elegida
+    }
   }
   return { slug, load, remember }
 }

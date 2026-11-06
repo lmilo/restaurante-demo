@@ -26,6 +26,7 @@ export function publish(tenantId: string, event: DomainEvent) {
       try {
         s.send(event)
       } catch {
+        // Conexión SSE ya cerrada: se da de baja; el cliente reconecta y retoma con `after`
         subscribers.delete(s)
       }
     }

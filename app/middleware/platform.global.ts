@@ -16,8 +16,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
       me.value = r
       return
     }
-  } catch {
-    // 401: sin sesión o vencida
+  } catch (err) {
+    // 401: sin sesión o vencida. Cualquier otro fallo también cierra (fail-closed), pero se deja rastro
+    // para no confundir una caída del servidor con «sin sesión»
+    const status = (err as { statusCode?: number; status?: number }).statusCode ?? (err as { status?: number }).status
+    if (status !== 401) console.warn('[plataforma] no se pudo verificar la sesión', { status: status ?? 'sin respuesta' })
   }
   me.value = null
   return navigateTo(PLATFORM_LOGIN)

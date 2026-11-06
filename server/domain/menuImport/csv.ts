@@ -81,6 +81,7 @@ export function decodeCsv(bytes: Uint8Array): string {
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
+    // No es UTF-8 válido: Excel en Windows guarda en windows-1252
     text = new TextDecoder('windows-1252').decode(bytes)
   }
   return text.replace(/^﻿/, '')

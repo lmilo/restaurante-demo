@@ -13,12 +13,16 @@ function load() {
   loaded = true
   try {
     resolved.value = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-  } catch {}
+  } catch {
+    // Sin localStorage o con JSON viejo: la lista de resueltos arranca vacía
+  }
 }
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(resolved.value.slice(-200)))
-  } catch {}
+  } catch {
+    // Sin localStorage: lo resuelto dura hasta recargar
+  }
 }
 
 export function useResolved() {

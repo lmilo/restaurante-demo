@@ -41,13 +41,17 @@ function hydrate() {
       carts.value = parsed.carts ?? {}
       orderNotes.value = parsed.notes ?? {}
     }
-  } catch {}
+  } catch {
+    // Sin sessionStorage o con JSON viejo: se empieza sin carritos
+  }
 }
 
 function save() {
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ carts: carts.value, notes: orderNotes.value }))
-  } catch {}
+  } catch {
+    // Sin sessionStorage el carrito vive solo en memoria
+  }
 }
 
 export function lineUnitPrice(l: CartLine) {

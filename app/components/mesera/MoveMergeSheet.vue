@@ -32,7 +32,9 @@ async function move(to: { id: string; label: string }) {
     moveOpen.value = false
     toast.success(`Pedido movido a la mesa ${to.label}`)
     emit('done')
-  } catch {} finally {
+  } catch {
+    // useApi ya mostró el motivo en un aviso; el diálogo sigue abierto para reintentar
+  } finally {
     busy.value = false
   }
 }
@@ -43,7 +45,9 @@ async function merge() {
     mergeOpen.value = false
     toast.success(`Mesas unidas a la ${props.tableLabel}`)
     void mesera.loadTables()
-  } catch {} finally {
+  } catch {
+    // useApi ya mostró el motivo en un aviso; el diálogo sigue abierto para reintentar
+  } finally {
     busy.value = false
   }
 }
