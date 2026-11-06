@@ -725,6 +725,16 @@ export async function uncompItem(ctx: TenantCtx, orderId: string, itemId: string
   return { billReopened, order: await getOrderView(ctx, orderId) }
 }
 
+/** Estado interno del ítem dicho en español, como predicado («ese plato … está enviado a cocina») */
+const ITEM_STATE_ES: Record<string, string> = {
+  draft: 'aún no se envía',
+  sent: 'está enviado a cocina',
+  picked_up: 'ya fue recogido',
+  void: 'está anulado',
+  rejected_sold_out: 'se agotó'
+}
+const itemStateEs = (status: string) => ITEM_STATE_ES[status] ?? 'está en otro estado'
+
 /**
  * La mesera recoge en el pase (cocina no toca nada): sent → picked_up.
  * Sin `itemIds` recoge todo lo enviado y no retenido de la orden.
@@ -738,7 +748,7 @@ export async function pickupItems(ctx: TenantCtx, orderId: string, itemIds?: str
     const rows = await ctx.tx.select().from(orderItems).where(and(eq(orderItems.orderId, orderId), inArray(orderItems.id, itemIds)))
     if (rows.length !== new Set(itemIds).size) throw notFound('Ítem')
     for (const r of rows) {
-      if (r.status !== 'sent') throw conflict('invalid_transition', `No se puede recoger un ítem en estado ${r.status}`, { itemId: r.id, from: r.status })
+      if (r.status !== 'sent') throw conflict('invalid_transition', `Ese plato no se puede recoger: ${itemStateEs(r.status)}`, { itemId: r.id, from: r.status })
       if (r.held) throw conflict('item_held', 'El ítem es de un curso retenido; dispáralo primero', { itemId: r.id })
     }
   }
@@ -762,7 +772,7 @@ export async function unpickupItems(ctx: TenantCtx, orderId: string, itemIds: st
   const rows = await ctx.tx.select().from(orderItems).where(and(eq(orderItems.orderId, orderId), inArray(orderItems.id, itemIds)))
   if (rows.length !== new Set(itemIds).size) throw notFound('Ítem')
   for (const r of rows) {
-    if (r.status !== 'picked_up') throw conflict('invalid_transition', `No se puede deshacer un ítem en estado ${r.status}`, { itemId: r.id, from: r.status })
+    if (r.status !== 'picked_up') throw conflict('invalid_transition', `No se puede deshacer: ese plato ${itemStateEs(r.status)}`, { itemId: r.id, from: r.status })
   }
   const restored = await ctx.tx
     .update(orderItems)

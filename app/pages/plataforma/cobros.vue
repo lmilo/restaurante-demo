@@ -45,7 +45,8 @@ function askPay(c: PlatformCharge) {
   pay.error.value = null
   payOpen.value = true
 }
-const payValid = computed(() => parsePesos(f.amount) !== null && /^\d{4}-\d{2}-\d{2}$/.test(f.paidAt))
+const amountErr = computed(() => pesosError(f.amount, { required: true }))
+const payValid = computed(() => !amountErr.value && /^\d{4}-\d{2}-\d{2}$/.test(f.paidAt))
 async function savePay() {
   const c = target.value
   if (!c) return
@@ -194,7 +195,8 @@ async function saveStatus() {
         <div class="pf-grid">
           <div class="pf-field">
             <label for="pf-pamount">Monto pagado</label>
-            <input id="pf-pamount" v-model="f.amount" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off">
+            <input id="pf-pamount" v-model="f.amount" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" :aria-invalid="!!amountErr" :aria-describedby="amountErr ? 'pf-pamount-e' : undefined">
+            <p v-if="amountErr" id="pf-pamount-e" class="pf-err" role="alert">{{ amountErr }}</p>
           </div>
           <div class="pf-field">
             <label for="pf-pdate">Fecha del pago</label>

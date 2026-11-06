@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chargeAmount, listMonthly, monthlyFor, planOf, type Prices } from '../shared/utils/pricing'
-import { activationMessage, barSlug, fechaCorta, haceCuanto, parsePesos, pesos, rebaseUrl, SLUG_PATTERN, whatsappDigits, whatsappUrl } from '../shared/utils/platformUi'
+import { parsePesos } from '../shared/utils/money'
+import { activationMessage, barSlug, fechaCorta, haceCuanto, pesos, rebaseUrl, SLUG_PATTERN, whatsappDigits, whatsappUrl } from '../shared/utils/platformUi'
 
 const prices: Prices = { base: 99_000, qrOrdering: 29_000, cashier: 39_000, all: 149_000, installation: 800_000 }
 

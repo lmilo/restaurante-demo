@@ -79,6 +79,12 @@ function pgToHttpError(pg: PgError) {
       return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Algún valor no cumple las reglas del sistema', data: { code: 'validation_error' } })
     case '22003':
       return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Un número está fuera del rango permitido', data: { code: 'validation_error' } })
+    case '22021': // NUL en un text
+    case '22P05': // NUL en un jsonb: respaldo del filtro de la entrada (server/middleware/nul-guard.ts)
+      return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'El texto contiene caracteres no permitidos', data: { code: 'validation_error' } })
+    case '22007': // fecha con formato inválido
+    case '22008': // fecha fuera de rango (año 0, mes 13…): el esquema zod ya la filtra, esto es respaldo
+      return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Una fecha no es válida', data: { code: 'validation_error' } })
     case '22P02':
       return createError({ statusCode: 400, statusMessage: 'validation_error', message: 'Un valor tiene un formato inválido', data: { code: 'validation_error' } })
     default:

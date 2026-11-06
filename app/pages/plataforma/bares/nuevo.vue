@@ -85,13 +85,15 @@ const monthly = computed(() =>
 const perCharge = computed(() => chargeAmount({ billingCycle: f.cycle }, monthly.value))
 const feePlaceholder = computed(() => (prices.value ? String(prices.value.current.installation) : ''))
 
+const overrideErr = computed(() => pesosError(f.override))
+const feeErr = computed(() => pesosError(f.fee))
 const freeInvalid = computed(() => !Number.isInteger(f.freeMonths) || f.freeMonths < 0 || f.freeMonths > 12)
 // Fundador 3 meses, el resto 2; si ya lo cambiaste a mano, no se pisa
 const freeTouched = ref(false)
 watch(() => f.kind, (k) => { if (!freeTouched.value) f.freeMonths = defaultFreeMonths(k) })
 const cutInvalid = computed(() => !Number.isInteger(f.cutDay) || f.cutDay < 1 || f.cutDay > 28)
 const tablesInvalid = computed(() => !Number.isInteger(f.tables) || f.tables < 1 || f.tables > 200)
-const valid = computed(() => f.name.trim().length > 0 && SLUG_PATTERN.test(f.slug) && slugState.value.kind !== 'taken' && !cutInvalid.value && !freeInvalid.value && !tablesInvalid.value)
+const valid = computed(() => f.name.trim().length > 0 && SLUG_PATTERN.test(f.slug) && slugState.value.kind !== 'taken' && !cutInvalid.value && !freeInvalid.value && !tablesInvalid.value && !overrideErr.value && !feeErr.value)
 
 // ── Crear ───────────────────────────────────────────────────────
 const act = usePlatformAction()
@@ -236,11 +238,13 @@ function another() {
             <div class="pf-grid">
               <div class="pf-field">
                 <label for="pf-override">Precio pactado al mes (opcional)</label>
-                <input id="pf-override" v-model="f.override" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" placeholder="Vacío = precio de lista">
+                <input id="pf-override" v-model="f.override" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" placeholder="Vacío = precio de lista" :aria-invalid="!!overrideErr" :aria-describedby="overrideErr ? 'pf-override-e' : undefined">
+                <p v-if="overrideErr" id="pf-override-e" class="pf-err" role="alert">{{ overrideErr }}</p>
               </div>
               <div class="pf-field">
                 <label for="pf-fee">Instalación (monto)</label>
-                <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" :placeholder="feePlaceholder">
+                <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" :placeholder="feePlaceholder" :aria-invalid="!!feeErr" :aria-describedby="feeErr ? 'pf-fee-e' : undefined">
+                <p v-if="feeErr" id="pf-fee-e" class="pf-err" role="alert">{{ feeErr }}</p>
               </div>
               <div class="pf-field">
                 <label for="pf-cut">Día de corte (1 a 28)</label>

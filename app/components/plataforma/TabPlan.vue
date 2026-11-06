@@ -64,6 +64,8 @@ const effective = computed(() =>
 )
 const charge = computed(() => chargeAmount({ billingCycle: f.cycle }, effective.value))
 
+const overrideErr = computed(() => pesosError(f.override))
+const feeErr = computed(() => pesosError(f.fee))
 const cutInvalid = computed(() => !Number.isInteger(Number(f.cutDay)) || Number(f.cutDay) < 1 || Number(f.cutDay) > 28)
 
 const freeInvalid = computed(() => !Number.isInteger(Number(f.freeMonths)) || Number(f.freeMonths) < 0 || Number(f.freeMonths) > 12)
@@ -96,7 +98,7 @@ const patch = computed(() => {
 })
 const accAction = usePlatformAction()
 const saveAccount = () =>
-  accAction.run(async () => {
+  !overrideErr.value && !feeErr.value && accAction.run(async () => {
     await api(`/api/platform/tenants/${props.detail.slug}/account`, { method: 'PATCH', body: patch.value })
     emit('saved')
   }, 'Plan y cobro guardados.')
@@ -152,8 +154,9 @@ const KINDS: { v: Kind; label: string }[] = [
         <div class="pf-grid">
           <div class="pf-field">
             <label for="pf-override">Precio pactado al mes (opcional)</label>
-            <input id="pf-override" v-model="f.override" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 150000" autocomplete="off" aria-describedby="pf-override-h">
-            <p id="pf-override-h" class="pf-hint">Si lo llenas, reemplaza el precio de lista. Vacío = lista.</p>
+            <input id="pf-override" v-model="f.override" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 150000" autocomplete="off" :aria-invalid="!!overrideErr" :aria-describedby="overrideErr ? 'pf-override-e' : 'pf-override-h'">
+            <p v-if="overrideErr" id="pf-override-e" class="pf-err" role="alert">{{ overrideErr }}</p>
+            <p v-else id="pf-override-h" class="pf-hint">Si lo llenas, reemplaza el precio de lista. Vacío = lista.</p>
           </div>
           <div class="pf-field">
             <label for="pf-cut">Día de corte (1 a 28)</label>
@@ -181,7 +184,8 @@ const KINDS: { v: Kind; label: string }[] = [
         <div class="pf-grid">
           <div class="pf-field">
             <label for="pf-fee">Instalación (monto)</label>
-            <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 1000000" autocomplete="off">
+            <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 1000000" autocomplete="off" :aria-invalid="!!feeErr" :aria-describedby="feeErr ? 'pf-fee-e' : undefined">
+            <p v-if="feeErr" id="pf-fee-e" class="pf-err" role="alert">{{ feeErr }}</p>
           </div>
           <div class="pf-field">
             <label for="pf-feedate">Instalación pagada el</label>
@@ -205,7 +209,7 @@ const KINDS: { v: Kind; label: string }[] = [
         </div>
 
         <div class="pf-actions">
-          <button type="submit" class="pf-btn" :disabled="accAction.busy.value || cutInvalid || freeInvalid || !Object.keys(patch).length">{{ accAction.busy.value ? 'Guardando…' : 'Guardar cuenta' }}</button>
+          <button type="submit" class="pf-btn" :disabled="accAction.busy.value || cutInvalid || freeInvalid || !!overrideErr || !!feeErr || !Object.keys(patch).length">{{ accAction.busy.value ? 'Guardando…' : 'Guardar cuenta' }}</button>
           <span v-if="!Object.keys(patch).length" class="pf-hint">Sin cambios por guardar.</span>
         </div>
         <p class="pf-ok" role="status">{{ accAction.notice.value }}</p>

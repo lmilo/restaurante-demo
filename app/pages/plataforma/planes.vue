@@ -53,6 +53,7 @@ function edit(item: PriceItem) {
   open.value = true
 }
 const amountN = computed(() => parsePesos(amount.value))
+const amountErr = computed(() => pesosError(amount.value, { required: true }))
 const valid = computed(() => amountN.value !== null && /^\d{4}-\d{2}-\d{2}$/.test(from.value) && from.value >= today())
 async function save() {
   const ok = await act.run(async () => {
@@ -142,8 +143,9 @@ const labelOf = (item: string) => ITEMS.find((i) => i.item === item)?.label ?? i
       <form class="pf-stack" novalidate @submit.prevent="valid && save()">
         <div class="pf-field">
           <label for="pf-amount">Precio en pesos</label>
-          <input id="pf-amount" v-model="amount" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off">
-          <p class="pf-hint">Se verá como {{ pesos(amountN) }}.</p>
+          <input id="pf-amount" v-model="amount" class="pf-input pf-input--mono" inputmode="numeric" autocomplete="off" :aria-invalid="!!amountErr" :aria-describedby="amountErr ? 'pf-amount-e' : 'pf-amount-h'">
+          <p v-if="amountErr" id="pf-amount-e" class="pf-err" role="alert">{{ amountErr }}</p>
+          <p v-else id="pf-amount-h" class="pf-hint">Se verá como {{ pesos(amountN) }}.</p>
         </div>
         <div class="pf-field">
           <label for="pf-from">Vigente desde</label>

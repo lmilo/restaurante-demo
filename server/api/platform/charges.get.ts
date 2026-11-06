@@ -3,9 +3,10 @@ import { usePlatformDb } from '../../db/client'
 import { ensureCharges, listCharges, listFreeBars } from '../../domain/platform/charges'
 import { priceDateKey } from '../../domain/platform/pricing'
 import { query } from '../../utils/api'
+import { isoMonth } from '../../utils/schemas'
 import { definePlatformHandler } from '../../utils/platformApi'
 
-const schema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Usa el formato AAAA-MM').optional() })
+const schema = z.object({ month: isoMonth().optional() })
 
 export default definePlatformHandler(async (event) => {
   const now = new Date()

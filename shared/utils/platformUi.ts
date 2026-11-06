@@ -22,12 +22,6 @@ export function pesos(value: number | null | undefined): string {
   return `${value < 0 ? '-' : ''}$${pesosFmt.format(Math.abs(Math.round(value)))}`
 }
 
-/** «$150.000» o «150000» escrito por una persona → 150000 (null si no hay cifra) */
-export function parsePesos(text: string): number | null {
-  const digits = text.replace(/[^\d]/g, '')
-  return digits ? Number(digits) : null
-}
-
 /** «Hace 3 h», «Hace 2 días»; sin fecha → «Nunca» */
 export function haceCuanto(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return 'Nunca'

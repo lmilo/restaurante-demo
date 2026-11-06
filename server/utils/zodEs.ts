@@ -72,4 +72,13 @@ export function spanishIssue(iss: Issue): string | undefined {
   }
 }
 
-z.config({ customError: (iss) => spanishIssue(iss as Issue) })
+/**
+ * Registra el traductor en la zod del servidor. Un `import './zodEs'` solo por su efecto NO basta: Nitro
+ * trata los módulos de usuario como libres de efectos y el bundle de producción descartaba la llamada
+ * (los mensajes salían en inglés). Por eso la llama server/plugins/zod-es.ts, que sí se conserva siempre.
+ */
+export function installZodEs() {
+  z.config({ customError: (iss) => spanishIssue(iss as Issue) })
+}
+
+installZodEs()
