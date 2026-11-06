@@ -71,8 +71,20 @@ const cutInvalid = computed(() => !Number.isInteger(Number(f.cutDay)) || Number(
 const freeInvalid = computed(() => !Number.isInteger(Number(f.freeMonths)) || Number(f.freeMonths) < 0 || Number(f.freeMonths) > 12)
 /** Sin fecha = el bar aún no activa su enlace: el cobro arranca solo en ese momento */
 const notActivated = computed(() => !initial.billingStartsOn)
+const freeChanged = computed(() => !freeInvalid.value && Number(f.freeMonths) !== initial.freeMonths)
+// Al cambiar los meses gratis de un bar activado, «cobra desde» se recalcula desde su activación y se ve ANTES de guardar.
+// Si después lo editas a mano, manda tu fecha (la API también respeta la explícita).
+watch(
+  () => f.freeMonths,
+  () => {
+    if (notActivated.value || f.kind === 'demo' || freeInvalid.value) return
+    if (!freeChanged.value) f.billingStartsOn = initial.billingStartsOn
+    else if (props.detail.activatedOn) f.billingStartsOn = billingStart(props.detail.activatedOn, Number(f.freeMonths), Number(f.cutDay) || initial.cutDay)
+  }
+)
 const billingHint = computed(() => {
   if (f.kind === 'demo') return 'Una cuenta demo no cobra nunca.'
+  if (!notActivated.value && freeChanged.value && f.billingStartsOn) return `Empezará a cobrar el ${fechaCorta(f.billingStartsOn)}, contando los meses gratis desde la activación. Puedes ajustar la fecha a mano.`
   if (notActivated.value) return `Desde la activación + ${Number(f.freeMonths) || 0} ${Number(f.freeMonths) === 1 ? 'mes' : 'meses'}. La fecha se fija cuando el dueño abre su enlace.`
   return isFreePeriod(initial.billingStartsOn, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }))
     ? `Gratis hasta el ${fechaCorta(initial.billingStartsOn)}. El primer cobro es ese día.`
@@ -162,6 +174,7 @@ const KINDS: { v: Kind; label: string }[] = [
             <label for="pf-cut">Día de corte (1 a 28)</label>
             <input id="pf-cut" v-model.number="f.cutDay" class="pf-input pf-input--mono" type="number" min="1" max="28" inputmode="numeric" :aria-invalid="cutInvalid ? true : undefined" aria-describedby="pf-cut-e">
             <p id="pf-cut-e" class="pf-err">{{ cutInvalid ? 'Escribe un día entre 1 y 28.' : '' }}</p>
+            <p v-if="!cutInvalid && Number(f.cutDay) !== initial.cutDay" class="pf-hint">El corte nuevo aplica a los cobros que se generen desde ahora; los ya generados conservan su fecha.</p>
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Cobros del mes (manual, sin pasarela). Al abrir un mes la API genera los cobros que falten.
+ * Cobros del mes (manual, sin pasarela). Abrir un mes no escribe nada: lo que falta se muestra como «Por generar»
+ * (calculado con los precios de hoy) y el botón «Generar» lo crea y congela, solo para el mes actual o el anterior.
  * El panel sugiere «Marcar Debe» si el corte pasó sin pago, pero nunca cambia el estado solo.
  */
 import type { PlatformCharge, PlatformCharges } from '~~/shared/types/api'
@@ -20,6 +21,19 @@ const totals = computed(() => ({
   pending: rows.value.filter((c) => !c.paid).length
 }))
 const freeBars = computed(() => data.value?.freeBars ?? [])
+const planned = computed(() => [...(data.value?.planned ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.tenant.name.localeCompare(b.tenant.name, 'es')))
+const plannedTotal = computed(() => planned.value.reduce((s, c) => s + c.amountExpected, 0))
+const canGenerate = computed(() => data.value?.canGenerate ?? false)
+const generable = computed(() => data.value?.generableMonths ?? [])
+
+// ── Generar cobros del mes ───────────────────────────────────────
+const gen = usePlatformAction()
+const generate = () =>
+  gen.run(async () => {
+    const r = await api<{ month: string; created: number }>('/api/platform/charges/generate', { method: 'POST', body: { month: month.value } })
+    gen.notice.value = r.created === 1 ? `Se generó 1 cobro de ${r.month}.` : `Se generaron ${r.created} cobros de ${r.month}.`
+    await refresh()
+  })
 const METHODS = [
   { v: 'breb', label: 'Bre-B' },
   { v: 'transferencia', label: 'Transferencia' },
@@ -108,6 +122,7 @@ async function saveStatus() {
     </div>
 
     <div aria-live="polite">
+      <div v-if="gen.notice.value" class="pf-notice pf-notice--ok" role="status" style="margin-bottom: 1rem"><span>{{ gen.notice.value }}</span></div>
       <div v-if="pay.notice.value" class="pf-notice pf-notice--ok" role="status" style="margin-bottom: 1rem">
         <span>{{ pay.notice.value }}</span>
         <button v-if="restorable" type="button" class="pf-link" @click="askStatus(restorable, 'active')">Volver a Al día</button>
@@ -122,7 +137,7 @@ async function saveStatus() {
           <button type="button" class="pf-btn pf-btn--secondary pf-btn--sm" style="align-self: start" @click="refresh()">Reintentar</button>
         </div>
       </div>
-      <div v-else-if="!rows.length && !freeBars.length" class="pf-empty">
+      <div v-else-if="!rows.length && !freeBars.length && !planned.length" class="pf-empty">
         <Icon name="lucide:receipt" size="32" aria-hidden="true" />
         <strong>No hay cobros en este mes</strong>
         <span>Los bares demo y los pausados no generan cobro, y los bares nuevos cobran desde el primer corte tras sus meses gratis.</span>
@@ -137,11 +152,46 @@ async function saveStatus() {
             </li>
           </ul>
         </section>
-        <div v-if="!rows.length" class="pf-empty">
+        <section v-if="planned.length" class="pf-card" aria-labelledby="pf-plan-h" style="margin-bottom: 1rem">
+          <div class="pf-card__head">
+            <h2 id="pf-plan-h" class="pf-h2">Por generar</h2>
+            <span class="pf-hint">Calculado con los precios de hoy; aún no está guardado.</span>
+          </div>
+          <div class="pf-tablewrap">
+            <table class="pf-table">
+              <caption class="sr-only">Cobros por generar de {{ month }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Bar</th>
+                  <th scope="col" class="is-num">Corte</th>
+                  <th scope="col" class="is-num">Esperado</th>
+                  <th scope="col">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="c in planned" :key="c.tenant.id">
+                  <td><NuxtLink :to="`/plataforma/bares/${c.tenant.slug}`" class="pf-rowlink">{{ c.tenant.name }}</NuxtLink></td>
+                  <td class="is-num">{{ c.dueDate.slice(8) }}</td>
+                  <td class="is-num">{{ pesos(c.amountExpected) }}</td>
+                  <td><span class="pf-chip">Por generar</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pf-actions" style="margin-top: 1rem">
+            <button type="button" class="pf-btn" :disabled="!canGenerate || gen.busy.value" aria-describedby="pf-gen-h" @click="generate">{{ gen.busy.value ? 'Generando…' : `Generar cobros de ${month}` }}</button>
+            <span id="pf-gen-h" class="pf-hint">
+              <template v-if="canGenerate">Al generar, el monto de {{ pesos(plannedTotal) }} queda fijo aunque cambies el plan después.</template>
+              <template v-else>Solo puedes generar el mes actual ({{ generable[1] }}) o el anterior ({{ generable[0] }}).</template>
+            </span>
+          </div>
+          <p class="pf-err" role="alert">{{ gen.error.value }}</p>
+        </section>
+        <div v-if="!rows.length && !planned.length" class="pf-empty">
           <strong>Ningún cobro en este mes</strong>
           <span>Los bares de arriba empiezan a cobrar en la fecha indicada.</span>
         </div>
-        <template v-else>
+        <template v-else-if="rows.length">
         <div class="pf-kpis">
           <div class="pf-kpi"><span class="or-label pf-muted">Por cobrar</span><div class="pf-kpi__v">{{ pesos(totals.expected) }}</div></div>
           <div class="pf-kpi"><span class="or-label pf-muted">Cobrado</span><div class="pf-kpi__v">{{ pesos(totals.paid) }}</div></div>

@@ -804,6 +804,8 @@ export const platformCharges = platform.table(
     tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
     periodStart: date('period_start').notNull(),
     periodEnd: date('period_end').notNull(),
+    /** Vencimiento congelado al generar el cobro (cambiar el día de corte no lo mueve) */
+    dueDate: date('due_date'),
     amountExpected: integer('amount_expected').notNull(),
     amountPaid: integer('amount_paid'),
     paidAt: date('paid_at'),

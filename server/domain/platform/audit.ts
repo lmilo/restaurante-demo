@@ -17,6 +17,7 @@ export type PlatformAction =
   | 'tenant.status_changed'
   | 'account.updated'
   | 'charge.updated'
+  | 'charges.generated'
   | 'price.added'
   | 'support.enroll_code'
   | 'support.device_revoked'

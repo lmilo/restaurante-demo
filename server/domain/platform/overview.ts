@@ -3,7 +3,7 @@ import type { TenantModules } from '../../../shared/types'
 import type { Db } from '../../db/client'
 import { platformAuditLog, platformCharges } from '../../db/schema'
 import { notFound } from '../errors'
-import { getAccount } from './accounts'
+import { activationDate, getAccount } from './accounts'
 import { currentPrices, defaultFreeMonths, isFreePeriod, listMonthly, monthlyFor, planOf, PLAN_LABEL, priceDateKey, type AccountKind, type Prices } from './pricing'
 
 export interface OverviewRow {
@@ -78,8 +78,9 @@ export async function tenantDetail(db: Db, slug: string, now = new Date()) {
   const row = rows.find((r) => r.slug === slug)
   if (!row) throw notFound('Restaurante')
   const monthStart = `${priceDateKey(now).slice(0, 7)}-01`
-  const [account, audit, charge] = await Promise.all([
+  const [account, activatedOn, audit, charge] = await Promise.all([
     getAccount(db, row.id),
+    activationDate(db, row.id),
     db.select().from(platformAuditLog).where(eq(platformAuditLog.tenantId, row.id)).orderBy(desc(platformAuditLog.at)).limit(20),
     db
       .select()
@@ -90,6 +91,8 @@ export async function tenantDetail(db: Db, slug: string, now = new Date()) {
   return {
     ...present(row, prices, now),
     account,
+    // La UI recalcula «cobra desde» con esta fecha antes de guardar un cambio de meses gratis
+    activatedOn,
     prices,
     audit: audit.map((a) => ({ id: a.id, at: a.at.toISOString(), actorId: a.actorId, action: a.action, detail: a.detail })),
     currentCharge: charge[0] ?? null

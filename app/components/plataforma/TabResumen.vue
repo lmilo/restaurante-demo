@@ -30,6 +30,7 @@ const ACTIONS: Record<string, string> = {
   'tenant.modules_changed': 'Cambio de módulos',
   'account.updated': 'Plan y cobro editado',
   'charge.updated': 'Cobro registrado',
+  'charges.generated': 'Cobros generados',
   'support.enroll_code': 'Código de equipo',
   'support.device_revoked': 'Equipo revocado',
   'support.pin_reset': 'PIN restablecido',

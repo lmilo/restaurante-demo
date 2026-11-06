@@ -3,7 +3,7 @@
  * Dar de alta un bar (alta asistida). Crea el bar SIN usuarios, su cuenta y un enlace de activación de 48 h
  * para que el dueño cree su PIN. El enlace se muestra una sola vez.
  */
-import type { PlatformCreated, PlatformPrices } from '~~/shared/types/api'
+import type { PlatformCreated, PlatformPrices, PlatformTenant } from '~~/shared/types/api'
 
 definePageMeta({ layout: 'plataforma', middleware: 'platform' })
 useProductSurface('Dar de alta un bar')
@@ -11,6 +11,10 @@ useProductSurface('Dar de alta un bar')
 const { api } = usePlatformApi()
 const platformMe = usePlatformMe()
 const { data: prices } = await useAsyncData('pf-prices', () => api<PlatformPrices>('/api/platform/prices'))
+
+// Aviso (no bloqueo) de que ya hay un fundador: el listado trae tipo y nombre, nunca filas de negocio
+const { data: tenants } = await useAsyncData('pf-tenants-founder', () => api<PlatformTenant[]>('/api/platform/tenants'))
+const founder = computed(() => tenants.value?.find((t) => t.kind === 'fundador') ?? null)
 
 const f = reactive({
   name: '',
@@ -225,6 +229,7 @@ function another() {
                   <label><input v-model="f.kind" type="radio" name="kind" value="fundador">Fundador</label>
                   <label><input v-model="f.kind" type="radio" name="kind" value="demo">Demo</label>
                 </div>
+                <p v-if="f.kind === 'fundador' && founder" class="pf-notice pf-notice--warn" role="status">Ya hay un fundador: {{ founder.name }}</p>
               </fieldset>
               <fieldset class="pf-seg">
                 <legend>Ciclo de pago</legend>
