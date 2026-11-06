@@ -99,6 +99,13 @@
       "when": 1793896002685,
       "tag": "0013_facturacion_meses_gratis",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793982402685,
+      "tag": "0014_rastro_solo_insercion_y_activaciones_minimas",
+      "breakpoints": true
     }
   ]
 }

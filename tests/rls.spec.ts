@@ -39,8 +39,8 @@ const tenantCol = (table: string) => (table === 'tenants' ? 'id' : 'tenant_id')
 
 /** Tablas donde la app no tiene DELETE (0012): borrar es del proveedor o no se hace */
 const noAppDelete = (table: string) => table === 'tenant_activations'
-/** Columna que el UPDATE de prueba "toca" sin cambiarla: en tenants la app ya no puede escribir id (0012) */
-const touchCol = (table: string) => (table === 'tenants' ? 'name' : tenantCol(table))
+/** Columna que el UPDATE de prueba "toca" sin cambiarla: en tenants la app ya no puede escribir id (0012) y en tenant_activations solo used_at (0014) */
+const touchCol = (table: string) => (table === 'tenants' ? 'name' : table === 'tenant_activations' ? 'used_at' : tenantCol(table))
 
 describe('aislamiento multi-tenant (RLS)', () => {
   let A: TestTenant

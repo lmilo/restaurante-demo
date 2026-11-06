@@ -141,6 +141,7 @@ export interface PaymentInput {
 /** Anota el pago. No toca el estado del bar: pasarlo a «Debe» o «Al día» es una decisión aparte (setStatus) */
 export async function recordPayment(db: Db, chargeId: string, input: PaymentInput, actorId: string | null) {
   return db.transaction(async (tx) => {
+    const [before] = await tx.select().from(platformCharges).where(eq(platformCharges.id, chargeId)).for('update')
     const [row] = await tx
       .update(platformCharges)
       .set({
@@ -158,7 +159,19 @@ export async function recordPayment(db: Db, chargeId: string, input: PaymentInpu
       actorId,
       tenantId: row.tenantId,
       action: 'charge.updated',
-      detail: { chargeId, periodStart: row.periodStart, amountPaid: input.amountPaid, method: input.method }
+      detail: {
+        chargeId,
+        periodStart: row.periodStart,
+        amountPaid: input.amountPaid,
+        method: input.method,
+        // Valor anterior y nuevo: editar un pago no debe borrar el rastro de lo que había
+        changes: Object.fromEntries(
+          (['amountPaid', 'paidAt', 'method', 'reference'] as const)
+            .map((k) => [k, { from: before?.[k] ?? null, to: row[k] ?? null }] as const)
+            // JSON para comparar fechas por valor y no por referencia
+            .filter(([, v]) => JSON.stringify(v.from) !== JSON.stringify(v.to))
+        )
+      }
     })
     return row
   })

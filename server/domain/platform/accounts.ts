@@ -21,6 +21,8 @@ export interface AccountPatch {
   notes?: string | null
 }
 
+const AUDITED_FIELDS = ['kind', 'priceOverride', 'billingCycle', 'secondSite', 'installationFee', 'installationPaidAt', 'cutDay', 'freeMonths', 'billingStartsOn'] as const
+
 export async function getAccount(db: Db | Tx, tenantId: string): Promise<AccountRow | null> {
   const [row] = await db.select().from(platformAccounts).where(eq(platformAccounts.tenantId, tenantId))
   return row ?? null
@@ -31,13 +33,17 @@ export async function upsertAccount(db: Db, tenantId: string, patch: AccountPatc
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as AccountPatch
   if (Object.keys(defined).length === 0) throw badRequest('empty_patch', 'No hay cambios para guardar')
   return db.transaction(async (tx) => {
+    const before = await getAccount(tx, tenantId)
     const [row] = await tx
       .insert(platformAccounts)
       .values({ tenantId, ...defined })
       .onConflictDoUpdate({ target: platformAccounts.tenantId, set: { ...defined, updatedAt: new Date() } })
       .returning()
-    // Solo los nombres de los campos: contacto y notas son datos personales y no van al rastro
-    await audit(tx, { actorId, tenantId, action: 'account.updated', detail: { fields: Object.keys(defined) } })
+    // Contacto y notas son datos personales: solo van sus nombres. Los campos de cobro llevan valor anterior y nuevo
+    const changes = Object.fromEntries(
+      AUDITED_FIELDS.filter((k) => k in defined).map((k) => [k, { from: before?.[k] ?? null, to: row![k] ?? null }])
+    )
+    await audit(tx, { actorId, tenantId, action: 'account.updated', detail: { fields: Object.keys(defined), changes } })
     return row!
   })
 }
