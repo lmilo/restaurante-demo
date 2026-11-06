@@ -1,8 +1,8 @@
 name: Migrar producción
 
 # Único camino para aplicar migraciones (esquema, RLS, GRANTs, roles) en producción.
-# Se lanza a mano desde Actions › «Migrar producción» y espera la aprobación del environment
-# `production` (revisores obligatorios en Settings › Environments). Nunca se migra a mano desde un portátil.
+# Se lanza a mano desde Actions › «Migrar producción» con el SHA completo. El environment `production` solo
+# acepta `main` (sin revisores obligatorios: el plan gratis no los da en repos privados). Nunca se migra a mano desde un portátil.
 on:
   workflow_dispatch:
     inputs:

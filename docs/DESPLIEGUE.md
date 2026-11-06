@@ -81,7 +81,7 @@ Sin las cuatro, el servicio ni arranca en producción: el disco de Render es ef�
 
 ## 6. Migraciones: solo con «Migrar producción»
 
-Esquema, RLS, GRANTs y migraciones de producción se aplican **únicamente** con el workflow [«Migrar producción»](../.github/workflows/migrate.yml): Actions › Migrar producción › *Run workflow* con el commit (debe haber pasado CI). Espera la aprobación del environment `production` (revisores obligatorios) y usa el secreto `DATABASE_URL_OWNER`. Nunca `pnpm db:migrate` contra Neon desde un portátil.
+Esquema, RLS, GRANTs y migraciones de producción se aplican **únicamente** con el workflow [«Migrar producción»](../.github/workflows/migrate.yml): Actions › Migrar producción › *Run workflow* con el SHA **completo** del commit (debe haber pasado CI; `actions/checkout` no resuelve un SHA corto). El environment `production` solo acepta la rama `main` y guarda el secreto `DATABASE_URL_OWNER`. Los revisores obligatorios no están disponibles en el plan gratis para repos privados: la revisión es lanzar el workflow a conciencia; si el repo pasa a un plan que los incluya, actívalos. Nunca `pnpm db:migrate` contra Neon desde un portátil.
 
 Después de cada corrida, **lee el log del paso «Aplicar migraciones»**: las líneas `NOTICE:` informan lo que hicieron las migraciones. La `0016_kit_comal_explicito.sql` imprime `brand.kit = comal puesto en: <slugs>`; verifica que sean solo los bares esperados (Comal Azul) y no un bar de cliente.
 
