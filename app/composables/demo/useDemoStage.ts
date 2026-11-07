@@ -5,11 +5,11 @@
  * moverlos en el DOM recargaría los iframes.
  */
 import type { ApiResponse } from '~~/shared/types/api'
-import { FRAME_LABEL, type CenterId, type FrameId } from '~/composables/demo/script'
+import { FRAME_IDS, FRAME_LABEL, layoutFor, type CenterId, type FrameId } from '~/composables/demo/script'
 
 export type FramesResponse = ApiResponse<'/api/demo/frames', 'post'>
 /** Lo que necesita el escenario: lo traen /api/demo/frames y también /api/demo/reset */
-export type DemoFrames = Pick<FramesResponse, 'frames' | 'table'>
+export type DemoFrames = Pick<FramesResponse, 'frames' | 'table' | 'modules'>
 
 interface Native { w: number; h: number; bezel: number; radius: number; kind: 'phone' | 'tv' | 'desk' }
 const PHONE: Native = { w: 390, h: 844, bezel: 12, radius: 54, kind: 'phone' }
@@ -22,20 +22,7 @@ export const NATIVE: Record<FrameId, Native> = {
   dashboard: DESK,
   admin: DESK
 }
-export const FRAME_IDS: FrameId[] = ['mesera', 'cocina', 'caja', 'dashboard', 'admin', 'cliente']
-export const CENTERS: { id: CenterId; key: string }[] = [
-  { id: 'cocina', key: '2' },
-  { id: 'caja', key: '4' },
-  { id: 'dashboard', key: '5' },
-  { id: 'admin', key: '6' }
-]
-export const FOCUS_ITEMS: { id: FrameId; key: string }[] = [
-  { id: 'mesera', key: '1' },
-  { id: 'cocina', key: '2' },
-  { id: 'cliente', key: '3' },
-  { id: 'caja', key: '4' },
-  { id: 'dashboard', key: '5' }
-]
+export { FRAME_IDS }
 const LABEL_H = 30
 
 export type Column = 'left' | 'center' | 'right'
@@ -59,7 +46,7 @@ export function useDemoStage(stage: Ref<HTMLElement | null>) {
     setupError.value = null
     try {
       const r = await framesReq()
-      setup.value = { frames: r.frames, table: r.table }
+      setup.value = { frames: r.frames, table: r.table, modules: r.modules }
     } catch (e) {
       setupError.value = (e as Error).message || 'No se pudo preparar el modo presentación.'
     }
@@ -92,6 +79,9 @@ export function useDemoStage(stage: Ref<HTMLElement | null>) {
   /** Admin se monta la primera vez que se abre: no hace falta en el guion */
   const mounted = reactive<Record<FrameId, boolean>>({ mesera: true, cocina: true, cliente: true, caja: true, dashboard: true, admin: false })
   const size = reactive({ w: 0, h: 0 })
+  // Hasta que lleguen los módulos se asume el plan sin caja (el de Comal Azul)
+  const modules = computed(() => setup.value?.modules ?? { cashier: false, qrOrdering: true, publicMenu: true })
+  const layout = computed(() => layoutFor(modules.value.cashier))
 
   const boxes = computed(() => {
     const W = size.w
@@ -102,7 +92,7 @@ export function useDemoStage(stage: Ref<HTMLElement | null>) {
     const frac = (col: Column) => (focus.value ? (focus.value === col ? 0.7 : 0.15) : col === 'center' ? 0.62 : 0.19)
     const usable = W - 2 * gap
     const colX = { left: 0, center: usable * frac('left') + gap, right: usable * (frac('left') + frac('center')) + 2 * gap }
-    for (const id of FRAME_IDS) {
+    for (const id of layout.value.frameIds) {
       const col = columnOf(id)
       const n = NATIVE[id]
       const nw = n.w + 2 * n.bezel
@@ -145,5 +135,5 @@ export function useDemoStage(stage: Ref<HTMLElement | null>) {
   })
   onBeforeUnmount(() => ro?.disconnect())
 
-  return { setup, setupError, loadFrames, srcFor, frameName, center, focus, mounted, boxes, visible, showCenter, focusFrame }
+  return { setup, setupError, modules, layout, loadFrames, srcFor, frameName, center, focus, mounted, boxes, visible, showCenter, focusFrame }
 }

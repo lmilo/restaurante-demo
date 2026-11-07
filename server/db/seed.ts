@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { and, ne, sql } from 'drizzle-orm'
-import { COMP_REASON_LABEL, type CompReason, type PaymentMethod, type TaxCode } from '../../shared/types'
+import { and, eq, ne, sql } from 'drizzle-orm'
+import { COMP_REASON_LABEL, type CompReason, type PaymentMethod, type TaxCode, type TenantModules } from '../../shared/types'
 import { lineAmounts } from '../domain/money'
+import { ensureQrActor } from '../domain/qrOrders'
 import { localDateKey, startOfLocalDay } from '../domain/time'
 import { buildSimulatedPos } from '../fiscal/simulated'
 import type { Db } from './client'
@@ -41,7 +42,7 @@ import {
   DEMO_TENANT,
   DEMO_TAB_NAMES,
   DEMO_TENANT_SLUG,
-  DEMO_USERS,
+  demoUsers,
   photoFor
 } from './seed-data'
 import { dayProfile, hourWeight } from './seed-calendar'
@@ -114,11 +115,12 @@ async function insertChunks<T>(rows: T[], insert: (chunk: T[]) => Promise<unknow
 }
 
 /** Siembra un tenant completo dentro de la transacción del ctx. */
-export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: boolean; now?: Date }) {
+export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: boolean; now?: Date; modules?: TenantModules }) {
   const { tx, tenantId } = ctx
   const id = (name: string) => stableId(`${opts.slug}:${name}`)
   const now = opts.now ?? new Date()
   const tz = DEMO_SETTINGS.timezone
+  const modules = opts.modules ?? FIXTURE_MODULES
 
   const { locationId, userIds, stationIds, tableRows } = await provisionTenant(ctx, {
     slug: opts.slug,
@@ -126,9 +128,9 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
     nit: DEMO_TENANT.nit,
     taxRegime: DEMO_TENANT.taxRegime,
     fiscalConfig: DEMO_FISCAL,
-    settings: DEMO_SETTINGS,
+    settings: { ...DEMO_SETTINGS, modules },
     location: DEMO_LOCATION,
-    users: DEMO_USERS,
+    users: demoUsers(modules.cashier),
     stations: DEMO_STATIONS,
     floorName: DEMO_FLOOR,
     tables: DEMO_TABLES,
@@ -195,13 +197,19 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
   let orderCount = 0
   let fiscalCount = 0
   if (opts.history) {
-    const r = await seedHistory(ctx, { now, tz, id, locationId, userIds, tableRows, stationIds, productIds, groupOptions })
+    const r = await seedHistory(ctx, { now, tz, modules, id, locationId, userIds, tableRows, stationIds, productIds, groupOptions })
     orderCount = r.orders
     fiscalCount = r.fiscal
   }
   await setCounters(ctx, { order_number: orderCount, fiscal_pos: fiscalCount })
   return { tenantId, orders: orderCount, fiscalDocuments: fiscalCount }
 }
+
+/**
+ * Plan con el que `seedTenant` siembra cuando nadie dice otro: el de los tenants de prueba (con caja,
+ * sin QR). Comal Azul se siembra con el plan que tiene (`seedDemo`).
+ */
+const FIXTURE_MODULES: TenantModules = { cashier: true, qrOrdering: false, publicMenu: false }
 
 // ---------------------------------------------------------------- historial
 
@@ -215,6 +223,7 @@ const FREE_TODAY = new Set(['3', '4'])
 interface HistoryRefs {
   now: Date
   tz: string
+  modules: TenantModules
   id: (name: string) => string
   locationId: string
   userIds: Record<string, string>
@@ -257,6 +266,10 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
     )
   const staff = refs.userIds
   const nowMs = refs.now.getTime()
+  // Sin caja nadie cobra: no hay turnos, pagos ni documentos POS, y la mesera cierra la cuenta a mano
+  const cashierOn = refs.modules.cashier
+  // Con pedido por QR, parte de las mesas pide desde el celular: la orden la abre el usuario sistema
+  const qrActor = refs.modules.qrOrdering ? await ensureQrActor(ctx) : null
 
   const orderRows: (typeof orders.$inferInsert)[] = []
   const itemRows: (typeof orderItems.$inferInsert)[] = []
@@ -283,7 +296,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
     // Entre semana floja atiende una mesera (se turnan por día); el martes Julián descansa y cobra Andrea
     const both = day.staffing === 'both'
     const soloWaiter = Number(key.slice(8)) % 2 ? staff.mesera1! : staff.mesera2!
-    const cashier = day.weekday === 2 && !day.holiday && !isToday ? staff.admin! : staff.cajero!
+    const cashier = day.weekday === 2 && !day.holiday && !isToday ? staff.admin! : staff.cajero
     const waiterFor = (tableLabel: string | null, k: number) =>
       !both ? soloWaiter : tableLabel ? (Number(tableLabel) <= 12 ? staff.mesera1! : staff.mesera2!) : k % 2 ? staff.mesera1! : staff.mesera2!
 
@@ -316,7 +329,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
       if (isToday && at(firstSend).getTime() > nowMs) continue
       const inMatch = matchMin !== null && openMin >= matchMin - 90 && openMin <= matchMin + 60
       const roll = rand()
-      let channel: 'mesa' | 'barra' | 'llevar' = roll < (inMatch ? 0.72 : 0.8) ? 'mesa' : roll < 0.95 ? 'barra' : 'llevar'
+      let channel: 'mesa' | 'barra' | 'llevar' | 'qr' = roll < (inMatch ? 0.72 : 0.8) ? 'mesa' : roll < 0.95 ? 'barra' : 'llevar'
       let stay = channel === 'llevar' ? between(10, 20) : channel === 'barra' ? between(25, 100) : between(50, 140)
       // El que llega al partido se queda hasta el pitazo final
       if (inMatch && channel !== 'llevar') stay = Math.max(stay, matchMin! + 115 - openMin + between(0, 20))
@@ -333,11 +346,14 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         if (free.length) table = free[between(0, free.length - 1)]!
         else channel = 'barra'
       }
+      // El cliente de una mesa pide por QR en 1 de cada 4 casos; el partido pesa más en la mesera
+      if (table && qrActor && chance(inMatch ? 0.15 : 0.25)) channel = 'qr'
       if (table) busyUntil.set(table.label, closeMin)
-      const isTable = channel === 'mesa'
+      const isTable = channel === 'mesa' || channel === 'qr'
+      const byQr = channel === 'qr'
 
       const guests = isTable ? between(2, day.match || day.halloween ? 6 : 5) : channel === 'barra' ? between(1, 2) : 1
-      const rounds = channel === 'llevar' ? 1 : Math.max(1, Math.min(4, Math.round(stay / 45)))
+      const rounds = channel === 'llevar' ? 1 : Math.max(1, Math.min(byQr ? 2 : 4, Math.round(stay / 45)))
       const roundGap = rounds > 1 ? Math.floor((stay - 20) / rounds) : 0
       const bucketChance = inMatch ? 0.55 : day.promo === 'miercoles' ? 0.5 : day.payday ? 0.35 : 0.25
       const pickBucket = () => {
@@ -360,7 +376,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
       const gifts: Line[] = []
       const gift = (sku: string, round: number, comp: CompReason, qty = 1, compNote?: string) =>
         gifts.push({ p: bySku(sku), qty, seat: null, round, comp, compNote })
-      if (channel !== 'llevar') {
+      if (channel !== 'llevar' && !byQr) {
         for (const l of lines) {
           if (day.promo === 'lunes' && l.p.category === 'malteadas') gift('SOD-SAB', l.round, 'promo')
           if (day.promo === 'martes' && l.p.sku === 'COC-MAR') gift('COC-LAG', l.round, 'promo')
@@ -374,7 +390,9 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
 
       const tableLabel = table?.label ?? null
       const waiter = waiterFor(tableLabel, k)
-      const billRequestedAt = isTable ? at(closeMin - between(5, 10)) : null
+      // El pedido QR lo firma el usuario sistema; la mesera igual cierra la mesa
+      const orderer = byQr ? qrActor! : waiter
+      const billRequestedAt = cashierOn && isTable ? at(closeMin - between(5, 10)) : null
       let allPicked = true
       let orderTotal = 0
       let orderTax = 0
@@ -419,11 +437,11 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
           lineTotal,
           taxAmount,
           course: 1,
-          seat: line.seat,
+          seat: byQr ? null : line.seat,
           status: pickedUp ? 'picked_up' : 'sent',
           stationId: refs.stationIds[cat.station]!,
           sendBatchId: refs.id(`history:batch:${d}:${k}:${line.round}`),
-          createdBy: waiter,
+          createdBy: orderer,
           createdAt: new Date(Math.max(openedAt.getTime(), sentAt.getTime() - between(0, 2) * 60000)),
           sentAt,
           pickedUpAt: pickedUp ? new Date(pickedUpMs) : null,
@@ -472,13 +490,13 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
         tabName,
         status: live ? 'open' : 'closed',
         guests,
-        note: inMatch && isTable && chance(0.3) ? 'Llegan para el partido' : null,
-        openedBy: waiter,
+        note: inMatch && isTable && !byQr && chance(0.3) ? 'Llegan para el partido' : null,
+        openedBy: orderer,
         openedAt,
         billRequestedAt: billRequestedAt && (!live || (allPicked && billRequestedAt.getTime() <= nowMs)) ? billRequestedAt : null,
         closedAt: live ? null : closedAt
       })
-      if (live) continue
+      if (live || !cashierOn) continue
 
       // Propina voluntaria: menos frecuente que en restaurante; 10 % de la base sin INC
       const base = orderTotal - orderTax
@@ -513,7 +531,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
           receivedAmount: received,
           changeAmount: change,
           reference,
-          createdBy: cashier,
+          createdBy: cashier!,
           createdAt: new Date(closedAt.getTime() - 60000)
         })
         fiscalPayments.push({ method, amount, tipAmount: t, reference })
@@ -547,6 +565,7 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
       })
     }
 
+    if (!cashierOn) continue
     // Turno del día: los anteriores cerrados con arqueo; el de hoy queda abierto para la demo
     const opening = 200000
     const expected = opening + cashTotal
@@ -555,10 +574,10 @@ async function seedHistory(ctx: TenantCtx, refs: HistoryRefs) {
       id: sessionId,
       tenantId,
       locationId: refs.locationId,
-      openedBy: cashier,
+      openedBy: cashier!,
       openedAt: sessionOpen,
       openingFloat: opening,
-      closedBy: isToday ? null : cashier,
+      closedBy: isToday ? null : cashier!,
       closedAt: isToday ? null : at(Math.min(day.closeHour * 60 + 15, 24 * 60 - 2)),
       countedCash: isToday ? null : expected + diff!,
       expectedCash: isToday ? null : expected,
@@ -581,8 +600,10 @@ export async function seedDemo(opts: { db?: Db; history?: boolean; actorId?: str
   return withTenant(
     DEMO_TENANT_ID,
     async (ctx) => {
+      // El plan es del proveedor: si Comal Azul ya existe se siembra con el que tiene, no con el de la semilla
+      const [existing] = await ctx.tx.select({ modules: tenants.modules }).from(tenants).where(eq(tenants.id, ctx.tenantId))
       await resetTenantData(ctx)
-      const result = await seedTenant(ctx, { slug: DEMO_TENANT_SLUG, history: opts.history ?? true })
+      const result = await seedTenant(ctx, { slug: DEMO_TENANT_SLUG, history: opts.history ?? true, modules: existing?.modules ?? DEMO_SETTINGS.modules })
       // Los tokens de marco emitidos antes del reinicio dejan de valer (server/utils/demoFrame.ts)
       await nextCounter(ctx.tx, ctx.tenantId, 'demo_epoch')
       ctx.emit({ type: 'demo.reset', channels: ['waiter', 'menu', 'cashier', 'dashboard', 'kitchen'], payload: {} })

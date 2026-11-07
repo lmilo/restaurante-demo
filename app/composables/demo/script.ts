@@ -4,6 +4,8 @@
  * «Hacerlo por mí» o en «Automático». El orden es el de §4.7 de la propuesta.
  */
 
+import type { TenantModules } from '~~/shared/types'
+
 export type FrameId = 'mesera' | 'cocina' | 'cliente' | 'caja' | 'dashboard' | 'admin'
 export type CenterId = 'cocina' | 'caja' | 'dashboard' | 'admin'
 
@@ -22,7 +24,9 @@ export interface ScriptContext {
 }
 
 export interface ScriptStep {
-  key: 'pedido' | 'barra' | 'cortesia' | 'agotado' | 'qr' | 'recoger-parcial' | 'recoger-todo' | 'cuenta' | 'cobro' | 'documento' | 'dashboard'
+  key:
+    | 'pedido' | 'barra' | 'cortesia' | 'agotado' | 'qr' | 'pedido-qr' | 'recoger-parcial' | 'recoger-todo'
+    | 'cuenta' | 'cobro' | 'documento' | 'cierre' | 'dashboard'
   title: string
   /** Marco que se resalta */
   frame: FrameId
@@ -30,6 +34,8 @@ export interface ScriptStep {
   center: CenterId
   /** Qué hacer o mirar, en una o dos frases */
   instruction: string
+  /** Módulo que el paso exige encendido (`cashier`) o apagado (`!cashier`); sin él, el paso va siempre */
+  needs?: 'cashier' | '!cashier' | 'qrOrdering'
   /** Tiene acción ejecutable por la API */
   action: boolean
   /** Al entrar al paso (manual o automático) */
@@ -40,7 +46,7 @@ export interface ScriptStep {
 
 const toTable = (c: ScriptContext): Nudge => ({ frame: 'mesera', type: 'demo:navigate', to: `/mesera?mesa=${c.tableId}` })
 
-export const SCRIPT: ScriptStep[] = [
+const ALL_STEPS: ScriptStep[] = [
   {
     key: 'pedido',
     title: 'La mesera abre la mesa 4: cócteles, cervezas y algo de picar',
@@ -86,6 +92,16 @@ export const SCRIPT: ScriptStep[] = [
     onEnter: () => [{ frame: 'cliente', type: 'demo:find', target: 'product-mojito-tropical', text: 'Mojito tropical' }]
   },
   {
+    key: 'pedido-qr',
+    needs: 'qrOrdering',
+    title: 'El cliente pide otra ronda desde el QR de su mesa',
+    frame: 'cliente',
+    center: 'cocina',
+    instruction: 'En el celular del cliente: 2 limonadas naturales y unos nachos › Enviar pedido. Llegan a la barra y a la cocina sin pasar por la mesera, que recibe el aviso en la mesa 4.',
+    action: true,
+    afterRun: (c) => [toTable(c)]
+  },
+  {
     key: 'recoger-parcial',
     title: 'La mesera recoge los Comal Azul y el ticket se encoge',
     frame: 'mesera',
@@ -104,6 +120,7 @@ export const SCRIPT: ScriptStep[] = [
   },
   {
     key: 'cuenta',
+    needs: 'cashier',
     title: 'La mesa pide la cuenta',
     frame: 'mesera',
     center: 'caja',
@@ -113,6 +130,7 @@ export const SCRIPT: ScriptStep[] = [
   },
   {
     key: 'cobro',
+    needs: 'cashier',
     title: 'Caja cobra en partes iguales y con propina',
     frame: 'caja',
     center: 'caja',
@@ -124,6 +142,7 @@ export const SCRIPT: ScriptStep[] = [
   },
   {
     key: 'documento',
+    needs: 'cashier',
     title: 'Sale el documento POS simulado, con la cortesía',
     frame: 'caja',
     center: 'caja',
@@ -135,6 +154,16 @@ export const SCRIPT: ScriptStep[] = [
     ]
   },
   {
+    key: 'cierre',
+    needs: '!cashier',
+    title: 'La mesera cierra la mesa',
+    frame: 'mesera',
+    center: 'cocina',
+    instruction: 'En la mesera: Mesa 4 › Cerrar mesa. Sin caja no hay cobro ni documento: la cuenta queda cerrada y la mesa libre en el mapa.',
+    action: true,
+    afterRun: () => [{ frame: 'mesera', type: 'demo:navigate', to: '/mesera' }]
+  },
+  {
     key: 'dashboard',
     title: 'El dueño lo ve en vivo, cortesías incluidas',
     frame: 'dashboard',
@@ -143,6 +172,19 @@ export const SCRIPT: ScriptStep[] = [
     action: false
   }
 ]
+
+const NO_CASHIER_DASHBOARD =
+  'Cuentas abiertas y cerradas, lo más pedido, tiempos de barra y cocina y cuántas cortesías se dieron hoy, sin recargar. Sin caja no hay montos.'
+
+/** Guion según los módulos del bar: lo que no contrató no se muestra (sin caja no hay cobro ni documento) */
+export function scriptFor(modules: Pick<TenantModules, 'cashier' | 'qrOrdering'>): ScriptStep[] {
+  return ALL_STEPS.filter((s) => {
+    if (s.needs === 'cashier') return modules.cashier
+    if (s.needs === '!cashier') return !modules.cashier
+    if (s.needs === 'qrOrdering') return modules.qrOrdering
+    return true
+  }).map((s) => (s.key === 'dashboard' && !modules.cashier ? { ...s, instruction: NO_CASHIER_DASHBOARD } : s))
+}
 
 export const FRAME_LABEL: Record<FrameId, string> = {
   mesera: 'Mesera',
@@ -169,4 +211,16 @@ export const FRAME_ICON: Record<FrameId, string> = {
   caja: 'banknote',
   dashboard: 'chart-column',
   admin: 'settings'
+}
+
+export const FRAME_IDS: FrameId[] = ['mesera', 'cocina', 'caja', 'dashboard', 'admin', 'cliente']
+
+/** Marcos, pestañas del centro y atajos según el plan del bar: sin caja no hay marco ni pestaña de caja */
+export function layoutFor(cashier: boolean) {
+  const frameIds = FRAME_IDS.filter((id) => cashier || id !== 'caja')
+  const focusIds: FrameId[] = ['mesera', 'cocina', 'cliente', ...(cashier ? (['caja'] as const) : []), 'dashboard']
+  const focusItems = focusIds.map((id, i) => ({ id, key: String(i + 1) }))
+  const centerIds: CenterId[] = ['cocina', ...(cashier ? (['caja'] as const) : []), 'dashboard', 'admin']
+  const centers = centerIds.map((id) => ({ id, key: focusItems.find((f) => f.id === id)?.key ?? String(focusItems.length + 1) }))
+  return { frameIds, focusItems, centers }
 }

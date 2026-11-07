@@ -5,6 +5,7 @@ import type { Role } from '../../shared/types'
 import { counters, diningTables, users } from '../db/schema'
 import type { TenantCtx } from '../db/tenant'
 import { SCRIPT_TABLE } from '../domain/demoScript'
+import { loadSettings } from '../domain/menu'
 
 /**
  * Sesión por marco del modo presentación (/demo).
@@ -111,11 +112,14 @@ export async function buildDemoFrames(ctx: TenantCtx, admin: { userId: string; n
     .select({ id: diningTables.id, qrToken: diningTables.qrToken })
     .from(diningTables)
     .where(and(eq(diningTables.label, SCRIPT_TABLE), eq(diningTables.active, true)))
+  // /demo arma sus marcos y su guion con los módulos del bar: sin caja no hay marco de caja
+  const { modules } = await loadSettings(ctx)
   return {
+    modules,
     frames: {
       mesera: frame(pick('mesero')),
       cocina: frame(pick('cocina')),
-      caja: frame(pick('cajero')),
+      caja: modules.cashier ? frame(pick('cajero')) : null,
       admin: frame(staff.find((u) => u.id === admin.userId))
     },
     table: table ? { id: table.id, label: SCRIPT_TABLE, qrToken: table.qrToken } : null

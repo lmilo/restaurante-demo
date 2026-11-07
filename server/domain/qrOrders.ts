@@ -110,7 +110,8 @@ export async function submitQrOrder(input: { token: string; ip: string; order: Q
   }
 }
 
-async function placeOrder(ctx: TenantCtx, tableId: string, items: QrOrderInput['items']): Promise<QrOrderResult> {
+/** También lo usa el guion de /demo para que «Hacerlo por mí» pida como lo haría el cliente */
+export async function placeOrder(ctx: TenantCtx, tableId: string, items: QrOrderInput['items']): Promise<QrOrderResult> {
   const [table] = await ctx.tx.select().from(diningTables).where(eq(diningTables.id, tableId)).for('update')
   if (!table || !table.active) throw notFound('Mesa')
   // Una mesa unida pide sobre la orden de la principal

@@ -4,7 +4,8 @@
  * generación: si se pausa y se vuelve a arrancar rápido, el bucle viejo se detiene solo y nunca
  * quedan dos vivos.
  */
-import { SCRIPT, type CenterId, type FrameId, type Nudge, type ScriptContext, type ScriptStep } from '~/composables/demo/script'
+import { scriptFor, type CenterId, type FrameId, type Nudge, type ScriptContext, type ScriptStep } from '~/composables/demo/script'
+import type { TenantModules } from '~~/shared/types'
 
 interface ScriptHooks {
   /** Al entrar a un paso: qué app va al centro y qué columna se enfoca */
@@ -13,11 +14,12 @@ interface ScriptHooks {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export function useDemoScript(iframes: Map<FrameId, HTMLIFrameElement>, hooks: ScriptHooks) {
+export function useDemoScript(iframes: Map<FrameId, HTMLIFrameElement>, modules: Ref<Pick<TenantModules, 'cashier' | 'qrOrdering'>>, hooks: ScriptHooks) {
   const { api } = useApi()
 
+  const SCRIPT = computed(() => scriptFor(modules.value))
   const stepIndex = ref(0)
-  const step = computed(() => SCRIPT[stepIndex.value]!)
+  const step = computed(() => SCRIPT.value[stepIndex.value] ?? SCRIPT.value[0]!)
   const ctx = reactive<ScriptContext>({ tableId: '', tableLabel: '4', fiscalNumber: null })
   const running = ref(false)
   const auto = ref(false)
@@ -38,9 +40,9 @@ export function useDemoScript(iframes: Map<FrameId, HTMLIFrameElement>, hooks: S
   }
 
   async function go(i: number) {
-    if (i < 0 || i >= SCRIPT.length) return
+    if (i < 0 || i >= SCRIPT.value.length) return
     stepIndex.value = i
-    const s = SCRIPT[i]!
+    const s = SCRIPT.value[i]!
     hooks.onStep(s.center, s.frame)
     if (s.onEnter) {
       await wait(300)
@@ -74,7 +76,7 @@ export function useDemoScript(iframes: Map<FrameId, HTMLIFrameElement>, hooks: S
   }
 
   function next() {
-    if (stepIndex.value < SCRIPT.length - 1) void go(stepIndex.value + 1)
+    if (stepIndex.value < SCRIPT.value.length - 1) void go(stepIndex.value + 1)
   }
   function prev() {
     if (stepIndex.value > 0) void go(stepIndex.value - 1)
@@ -92,13 +94,13 @@ export function useDemoScript(iframes: Map<FrameId, HTMLIFrameElement>, hooks: S
     const alive = () => generation === mine
     auto.value = true
     try {
-      await go(stepIndex.value === SCRIPT.length - 1 ? 0 : stepIndex.value)
+      await go(stepIndex.value === SCRIPT.value.length - 1 ? 0 : stepIndex.value)
       while (alive()) {
         await wait(2200)
         if (!alive()) return
         if (step.value.action && !done.has(stepIndex.value)) await runStep()
         await wait(step.value.action ? 3800 : 2600)
-        if (!alive() || stepIndex.value >= SCRIPT.length - 1) return
+        if (!alive() || stepIndex.value >= SCRIPT.value.length - 1) return
         await go(stepIndex.value + 1)
       }
     } finally {

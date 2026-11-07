@@ -59,7 +59,7 @@ async function save() {
 </script>
 
 <template>
-  <AdminShell title="Ajustes" description="Propina, cobro por Bre-B y tiempos de las pantallas de barra y cocina.">
+  <AdminShell title="Ajustes" :description="modules?.cashier ? 'Propina, cobro por Bre-B y tiempos de las pantallas de barra y cocina.' : 'Módulos del plan y tiempos de las pantallas de barra y cocina.'">
     <UiBanner v-if="settings.error.value" tone="danger" icon="circle-alert" title="No pudimos cargar los ajustes." description="Toca para reintentar." @click="settings.load" />
     <UiCard v-else class="max-w-[640px]">
       <UiSkeleton v-if="settings.loading.value" :lines="6" />

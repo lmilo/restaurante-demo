@@ -8,7 +8,7 @@
  * `useDemoScript`. Aquí queda solo el teclado, la pantalla completa y el reinicio.
  */
 import { FRAME_ICON, FRAME_LABEL, FRAME_WHERE, type FrameId } from '~/composables/demo/script'
-import { CENTERS, FOCUS_ITEMS, FRAME_IDS, NATIVE, columnOf, useDemoStage } from '~/composables/demo/useDemoStage'
+import { FRAME_IDS, NATIVE, columnOf, useDemoStage } from '~/composables/demo/useDemoStage'
 import { useDemoScript } from '~/composables/demo/useDemoScript'
 
 definePageMeta({ layout: false, roles: PAGE_ROLES.demo, demoOnly: true })
@@ -19,14 +19,14 @@ const toast = useToast()
 const brand = useTenantBrand()
 
 const stage = ref<HTMLElement | null>(null)
-const { setup, setupError, loadFrames, srcFor, frameName, center, focus, mounted, boxes, visible, showCenter, focusFrame: focusColumn } = useDemoStage(stage)
+const { setup, setupError, modules, layout, loadFrames, srcFor, frameName, center, focus, mounted, boxes, visible, showCenter, focusFrame: focusColumn } = useDemoStage(stage)
 
 /** Una recarga por marco (tras reiniciar) cambia la key del iframe */
 const reloadKey = ref(0)
 const loaded = reactive<Record<FrameId, boolean>>({ mesera: false, cocina: false, cliente: false, caja: false, dashboard: false, admin: false })
 const iframes = new Map<FrameId, HTMLIFrameElement>()
 
-const script = useDemoScript(iframes, {
+const script = useDemoScript(iframes, modules, {
   onStep: (c, frame) => {
     showCenter(c)
     if (focus.value) focus.value = columnOf(frame)
@@ -75,7 +75,7 @@ async function resetDemo() {
   try {
     // El reinicio revoca los tokens de marco: los nuevos vienen en la respuesta
     const r = await resetReq()
-    setup.value = { frames: r.frames, table: r.table }
+    setup.value = { frames: r.frames, table: r.table, modules: r.modules }
     script.restart()
     focus.value = null
     for (const id of FRAME_IDS) loaded[id] = false
@@ -117,7 +117,7 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'f' || e.key === 'F') void toggleFullscreen()
   else if (e.key === 'a' || e.key === 'A') void script.toggleAuto()
   else {
-    const item = FOCUS_ITEMS.find((x) => x.key === e.key)
+    const item = layout.value.focusItems.find((x) => x.key === e.key)
     if (item) focusFrame(focus.value === columnOf(item.id) && visible(item.id) ? null : item.id)
   }
 }
@@ -146,7 +146,7 @@ const ring = computed(() => {
   const b = boxes.value[id]
   return b && visible(id) ? b : null
 })
-const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
+const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.value.length) * 100)
 </script>
 
 <template>
@@ -184,7 +184,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
           </button>
           <div v-if="menuOpen" class="demo-menu" role="menu">
             <p class="demo-menu-head">Enfocar un rol</p>
-            <button v-for="it in FOCUS_ITEMS" :key="it.id" type="button" role="menuitem" class="demo-menu-item" @click="focusFullscreen(it.id)">
+            <button v-for="it in layout.focusItems" :key="it.id" type="button" role="menuitem" class="demo-menu-item" @click="focusFullscreen(it.id)">
               <Icon :name="`lucide:${FRAME_ICON[it.id]}`" class="size-[18px]" aria-hidden="true" />
               <span class="flex-1">{{ FRAME_LABEL[it.id] }}</span>
               <kbd>{{ it.key }}</kbd>
@@ -222,7 +222,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
         <button type="button" class="demo-btn demo-btn-light" @click="loadFrames">Reintentar</button>
       </p>
       <template v-if="setup">
-        <template v-for="id in FRAME_IDS" :key="id">
+        <template v-for="id in layout.frameIds" :key="id">
           <div
             v-if="mounted[id] && boxes[id]"
             class="demo-frame"
@@ -275,7 +275,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
     <footer class="demo-foot">
       <div class="demo-tabs" role="tablist" aria-label="Marco central">
         <button
-          v-for="c in CENTERS"
+          v-for="c in layout.centers"
           :key="c.id"
           type="button"
           role="tab"
@@ -287,7 +287,7 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.length) * 100)
         </button>
       </div>
       <p class="demo-keys">
-        <kbd>←</kbd><kbd>→</kbd> pasos · <kbd>1</kbd>–<kbd>5</kbd> enfocar · <kbd>Esc</kbd> ver todo · <kbd>A</kbd> automático · <kbd>F</kbd> pantalla completa
+        <kbd>←</kbd><kbd>→</kbd> pasos · <kbd>1</kbd>–<kbd>{{ layout.focusItems.length }}</kbd> enfocar · <kbd>Esc</kbd> ver todo · <kbd>A</kbd> automático · <kbd>F</kbd> pantalla completa
       </p>
       <p class="demo-local"><Icon name="lucide:laptop" class="size-4" aria-hidden="true" />Corre en este equipo · datos ficticios</p>
     </footer>

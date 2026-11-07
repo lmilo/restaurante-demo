@@ -4,8 +4,9 @@ import type { TenantCtx } from '../db/tenant'
 import { getFiscalForOrder } from '../fiscal'
 import { chargeOrder, findOpenSession, getBill, openSession } from './cashier'
 import { badRequest } from './errors'
-import { getMenu, markSoldOut } from './menu'
-import { addItems, createOrder, getOrderView, pickupItems, requestBill, sendOrder } from './orders'
+import { getMenu, loadSettings, markSoldOut } from './menu'
+import { addItems, closeOrderManually, createOrder, getOrderView, pickupItems, requestBill, sendOrder } from './orders'
+import { placeOrder } from './qrOrders'
 
 /**
  * Guion del modo presentación (/demo). Cada paso que tiene acción la ejecuta
@@ -13,13 +14,17 @@ import { addItems, createOrder, getOrderView, pickupItems, requestBill, sendOrde
  * la demo pueda correr sola («Automático») o el presentador pida «Hacerlo por mí».
  * Los pasos sin acción solo invitan a mirar un marco.
  *
- * Todo es idempotente: repetir un paso ya hecho no duplica nada.
+ * Todo es idempotente: repetir un paso ya hecho no duplica nada. Los pasos que dependen de un módulo
+ * (`cuenta`, `cobro` y `documento` de la caja; `cierre` de su ausencia; `pedido-qr` del pedido por QR)
+ * se saltan si el módulo no aplica: /demo arma el guion según los módulos del bar.
  */
 
 export const SCRIPT_TABLE = '4'
 export const SCRIPT_PRODUCT_SOLD_OUT = 'Mojito tropical'
 /** Promo de los martes en Comal Azul: por una margarita, una Laguna azul gratis */
 export const SCRIPT_COMP_PRODUCT = 'Laguna azul'
+/** Lo que pide el cliente desde el QR de la mesa del guion: una bebida de barra y algo de la cocina */
+export const SCRIPT_QR_PRODUCTS = [{ name: 'Limonada natural', qty: 2 }, { name: 'Nachos', qty: 1 }] as const
 
 export const SCRIPT_STEPS = [
   { key: 'pedido', actor: 'mesero' },
@@ -27,11 +32,13 @@ export const SCRIPT_STEPS = [
   { key: 'cortesia', actor: 'mesero' },
   { key: 'agotado', actor: 'mesero' },
   { key: 'qr', actor: null },
+  { key: 'pedido-qr', actor: 'qr' },
   { key: 'recoger-parcial', actor: 'mesero' },
   { key: 'recoger-todo', actor: 'mesero' },
   { key: 'cuenta', actor: 'mesero' },
   { key: 'cobro', actor: 'cajero' },
   { key: 'documento', actor: null },
+  { key: 'cierre', actor: 'mesero' },
   { key: 'dashboard', actor: null }
 ] as const
 
@@ -86,6 +93,12 @@ async function catalog(ctx: TenantCtx) {
 }
 
 export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
+  const modules = (await loadSettings(ctx)).modules
+  const notApplicable =
+    (['cuenta', 'cobro', 'documento'].includes(key) && !modules.cashier) ||
+    (key === 'cierre' && modules.cashier) ||
+    (key === 'pedido-qr' && !modules.qrOrdering)
+  if (notApplicable) return { orderId: null, skipped: true }
   switch (key) {
     case 'pedido': {
       const table = await scriptTable(ctx)
@@ -129,6 +142,23 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
       if (!p.available) return { productId: p.id, skipped: true }
       await markSoldOut(ctx, p.id)
       return { productId: p.id }
+    }
+    case 'pedido-qr': {
+      const table = await scriptTable(ctx)
+      const order = await scriptOrder(ctx)
+      if (order?.status === 'open') {
+        const view = await getOrderView(ctx, order.id)
+        if (view.items.some((i) => i.name === SCRIPT_QR_PRODUCTS[0].name && i.status !== 'void')) return { orderId: order.id, skipped: true }
+      }
+      const c = await catalog(ctx)
+      const r = await placeOrder(ctx, table.id, SCRIPT_QR_PRODUCTS.map((p) => ({ productId: c.product(p.name).id, qty: p.qty, modifierIds: [], note: null })))
+      return { orderId: order?.id ?? null, sent: r.sent.length }
+    }
+    case 'cierre': {
+      const order = await requireOrder(ctx)
+      if (order.status !== 'open') return { orderId: order.id, skipped: true }
+      await closeOrderManually(ctx, order.id)
+      return { orderId: order.id }
     }
     case 'recoger-parcial': {
       const order = await requireOrder(ctx)

@@ -22,7 +22,8 @@ export const DEMO_SETTINGS: TenantSettings = {
     kit: 'comal'
   },
   tipsEnabled: true,
-  modules: { cashier: true, qrOrdering: false, publicMenu: false },
+  // Comal Azul contrató Comandas + carta pública + pedido por QR; la caja no
+  modules: { cashier: false, qrOrdering: true, publicMenu: true },
   qrOrderingOnlyOpenTable: false,
   // Barra y cocina comparten umbral: un cóctel a los 6 min ya se nota, unas empanaditas a los 12 llegan tarde
   kitchenThresholds: { warnMin: 6, lateMin: 12 },
@@ -61,6 +62,14 @@ export const DEMO_USERS: { key: string; name: string; role: Role; pin: string }[
   // Rol cocina = las TV de barra y cocina (solo lectura)
   { key: 'cocina', name: 'Ramiro (barra)', role: 'cocina', pin: '5555' }
 ]
+
+/**
+ * Sin caja el rol `cajero` no tiene pantalla (ROLE_HOME apunta a /caja, apagada): Julián pasa a
+ * mesero con el mismo PIN para que el equipo de la demo siga siendo de cinco personas.
+ */
+export function demoUsers(cashier: boolean): typeof DEMO_USERS {
+  return DEMO_USERS.map((u) => (u.role === 'cajero' && !cashier ? { key: 'mesera3', name: 'Julián', role: 'mesero' as const, pin: u.pin } : u))
+}
 
 /** La barra hace casi todo; la cocina solo lo de picar. La barra va primero: es la TV por defecto */
 export const DEMO_STATIONS = [
