@@ -27,7 +27,6 @@ logs
 
 # Material privado o de terceros: nunca se versiona
 _producto/
-_comal/
 AUDITORIA-*.md
 qa-enjambre/
 public/fotos/

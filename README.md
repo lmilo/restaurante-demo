@@ -1,12 +1,39 @@
-# Restaurante Demo
+# Otra Ronda · restaurante-demo
 
-Sistema de atención para un bar o restaurante pequeño en Colombia: mesera, TV de barra y de cocina, QR de consulta, caja con documento POS simulado, dashboard y admin de carta. Multi-tenant con RLS desde el modelo de datos.
+**Comandas y pedido por QR para bares y restaurantes de Colombia**: mesera, TV de barra y de cocina en tiempo real, carta QR, caja con documento POS simulado, dashboard y panel de proveedor. Multi-tenant con RLS en Postgres desde el modelo de datos.
 
-Hoy está montado como **demo de venta para Comal Azul** (@comalazul, Carrera 00 # 00-00, Medellín (dirección ficticia)): su marca, su carta y un salón de 24 mesas. **Los precios son de ejemplo** (sugeridos de mercado para un bar de centro comercial del área metropolitana, 2025–2026): el local no los publica y hay que reemplazarlos por su carta real. La marca anterior (Comal Azul, cocina mexicana) quedó en `_branding/_comal-azul/`.
+> **Estado honesto.** Es un proyecto de portafolio en desarrollo activo, no un producto en producción. La demo usa **Comal Azul**, una cantina mexicana ficticia: marca, carta, precios, personas y datos son inventados. El documento POS es simulado (no se transmite a la DIAN). Hoy **no hay demo desplegada**: se corre en local (ver [Arranque](#arranque)). Despliegue previsto en Render + Neon + R2 (`render.yaml`, [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md)).
+
+## Qué resuelve
+
+- La mesera toma la comanda desde el celular, aunque se caiga el internet (cola offline).
+- La barra y la cocina ven el pedido al instante en una TV de solo lectura (Postgres `LISTEN/NOTIFY` + SSE); la mesera marca lo recogido.
+- El cliente ve la carta y pide desde el QR de su mesa.
+- La caja cobra (completo, por puesto, por ítem o en partes iguales, pagos mixtos, propina voluntaria) y emite el documento POS simulado.
+- El proveedor da de alta bares y enciende módulos (Comandas, Pedido QR, Caja, Carta pública) desde `/plataforma`; el cliente solo los ve.
+
+## Decisiones técnicas
+
+- **Multi-tenant con RLS**: `tenant_id` en todas las tablas, política por `current_setting('app.tenant_id')` con `ENABLE` + `FORCE`; la app corre con un rol sin `BYPASSRLS` y los tests lo comprueban contra una base real.
+- **Tres roles de base de datos**: dueño (migraciones), `restaurante_app` (la app) y `restaurante_platform` (panel del proveedor, esquema aislado: lo que cruza bares solo va por funciones `platform_*_overview()`, nunca filas de negocio).
+- **Tiempo real sin broker**: `LISTEN/NOTIFY` de Postgres hacia Server-Sent Events.
+- **Dispositivos autorizados + PIN**: solo un aparato autorizado ve el equipo; la sesión vive atada al dispositivo.
+- **Migraciones de producción solo por CI** (workflow «Migrar producción»), nunca desde un portátil.
+- Stack: Nuxt 4 (Nitro) + Drizzle + Postgres 16 · Tailwind v4 · Vitest · pnpm.
+
+<details>
+<summary>English summary</summary>
+
+**Otra Ronda** is a multi-tenant order-taking system for small bars and restaurants in Colombia: waiter app (offline queue), real-time bar and kitchen displays (Postgres `LISTEN/NOTIFY` → SSE), QR menu with table ordering, a cashier with a simulated tax document, a dashboard and a provider back-office. Tenant isolation is enforced with Postgres row-level security under a role without `BYPASSRLS`, verified by an integration test suite against a real database. The demo tenant, **Comal Azul**, is a fictitious Mexican cantina; all data is made up. It is a work-in-progress portfolio project, with no live deployment yet: run it locally with Docker (Postgres 16) and `pnpm` (see *Arranque*). Stack: Nuxt 4, Drizzle, Postgres 16, Tailwind v4, Vitest.
+</details>
+
+## Licencia
+
+Todos los derechos reservados. El código se publica para consulta; no se concede permiso de uso, copia ni redistribución. Ver [`LICENSE`](LICENSE).
 
 ## Flujo de servicio (barra y cocina cero clics)
 
-1. La mesera toma el pedido en una mesa o en una **cuenta en barra a nombre** («Juan en la barra»): modificadores (hielo, michelada, escarchado, marca del cubetazo, media o botella), notas rápidas («Poco dulce», «Ají aparte»), texto libre, **alergia aparte**, nota general («Llegan para el partido») y, si es una promo, la línea como **cortesía**.
+1. La mesera toma el pedido en una mesa o en una **cuenta en barra a nombre** («Juan en la barra»): modificadores (hielo, michelada, escarchado, marca del cubetazo, media o botella), notas rápidas («Poco dulce», «Salsa aparte»), texto libre, **alergia aparte**, nota general («Llegan para el partido») y, si es una promo, la línea como **cortesía**.
 2. Lo envía: el ítem pasa a `sent` y aparece en la TV de su estación (**Barra** casi todo; **Cocina** lo de picar). Si se agotó mientras tanto, vuelve como `rejected_sold_out`. Las porciones contadas se descuentan aquí.
 3. **La cocina no toca nada**: su pantalla es solo lectura (tickets por antigüedad, alergias en rojo, all-day).
 4. La mesera recoge en el pase y lo marca `picked_up` (por ítem o el ticket completo de un toque): el ticket sale de cocina. Si algo pasa de `lateMin` sin recoger, recibe un recordatorio.
@@ -23,7 +50,7 @@ Hoy está montado como **demo de venta para Comal Azul** (@comalazul, Carrera 00
 
 Stack: Nuxt 4 full-stack (Nitro) + Drizzle + Postgres 16, mismo patrón que `gestion-glosas`.
 
-## Cómo presentar la demo a Comal Azul
+## Guion de la demo (`/demo`)
 
 > **Corre en tu portátil**, con datos ficticios. No depende de internet ni de Render (que duerme ~50 s en el plan gratis y corta el tiempo real). Los pagos solo se registran y el documento POS es simulado: no se transmite a la DIAN.
 
@@ -36,32 +63,31 @@ pnpm db:seed             # datos de ejemplo limpios
 pnpm dev                 # http://localhost:3210
 ```
 
-0. **Antes de la reunión**: si tienes `_comal/` (material del local, no versionado), corre `node scripts/fotos-comal.mjs && pnpm db:seed` para que la carta tenga sus fotos. En un clon limpio no hay fotos: los productos salen con el placeholder de marca, sin imágenes rotas. Ten a mano las preguntas de `_comal/BRIEF.md` §6 (carta con precios, horario, mesas, promos, permiso para usar su logo).
 1. Abre **http://localhost:3210/demo** en Chrome, entra con el PIN de admin **1111** y espera a que carguen los marcos (la primera vez, en `pnpm dev`, tarda unos 10 s). Si el login dice «Este dispositivo no está autorizado», corre `pnpm device:code` y escribe el código (pasa una sola vez por navegador: reiniciar la demo o correr `pnpm db:seed` no borra los dispositivos autorizados).
 2. Pantalla de 1920×1080 ideal; funciona desde 1366×768. `F` o «Pantalla completa» para el proyector.
 3. Sigue el guion con **Siguiente paso** (o `→`). La franja de arriba dice qué hacer y el marco resaltado dice dónde. Hazlo a mano en el marco o toca **Hacerlo por mí**. **Automático** (`A`) corre todo solo con pausas, para presentar sin manos.
 
 | Paso | Qué pasa | Dónde |
 |---|---|---|
-| 1 | La mesera abre la mesa 4 y pide: 2 Comal Azul «Poco dulce», margarita escarchada con sal, 2 Budweiser en michelada y empanaditas con **alergia al maní** | Mesera |
-| 2 | La TV de la barra recibe los tragos; la de la cocina, las empanaditas con «Llegan para el partido» y el bloque rojo **ALERGIA** | TV |
+| 1 | La mesera abre la mesa 4 y pide: 2 Azul Talavera «Poco dulce», margarita escarchada con sal, 2 Budweiser en michelada y quesadillas con **alergia al maní** | Mesera |
+| 2 | La TV de la barra recibe los tragos; la de la cocina, las quesadillas con «Llegan para el partido» y el bloque rojo **ALERGIA** | TV |
 | 3 | Promo del martes: la Laguna azul entra **de cortesía**: va a la barra, en la cuenta vale $ 0 y queda quién la dio | Mesera |
 | 4 | Se acabó la fruta: la mesera agota el mojito tropical (la TV avisa quién) | Mesera |
 | 5 | La carta QR lo marca «Agotado hoy» al instante, sin recargar | Cliente |
-| 6 | La mesera recoge los Comal Azul: el ticket de la barra se encoge | Mesera |
+| 6 | La mesera recoge los Azul Talavera: el ticket de la barra se encoge | Mesera |
 | 7 | Recoge el resto: los tickets salen de las TV | Mesera |
 | 8 | La mesa pide la cuenta: caja la ve primero, con la cortesía aparte | Mesera → Caja |
 | 9 | Caja cobra en 2 partes iguales: efectivo con propina 10 % y Nequi (la cortesía no entra en las partes) | Caja |
 | 10 | Documento POS simulado: INC 8 %, la Laguna azul como cortesía en $ 0, consecutivo, CUDE y QR | Caja |
 | 11 | El dashboard sube: ventas, ticket promedio, tiempos y **cortesías de hoy** | Dashboard |
 
-**Qué mostrar a mano después del guion** (lo que más le pega a un bar de fútbol):
+**Qué mostrar a mano después del guion** (lo que más luce en un bar con partido):
 
 - **Cuenta en barra**: en la mesera, «En barra» › nombre («Juan en la barra») › pide un cubetazo. Sale en la sección Barra del mapa, en la TV con su nombre y en caja como «Barra · Juan en la barra».
 - **Otra ronda**: en una mesa con todo recogido, «Otra ronda» repite las bebidas del último envío; ajusta y envía.
 - **Cortesía después de pedir**: el icono de regalo en cualquier línea (mesera o caja) y «Cerrar sin cobro» cuando toda la cuenta es cortesía.
 - **Cortesía sin PIN (decisión, no omisión)**: la mesera puede dar cortesía aunque el plato ya esté servido, a diferencia de anular, que pide PIN de caja o admin. Anular lo servido es el fraude clásico de POS; la cortesía deja la línea en $ 0 con quién, motivo y valor de carta, y el dashboard la suma. Se decide en `compItem` (`server/domain/orders.ts`).
-- **Promos reales del local** (brief §3): lunes de malteada (+ soda gratis), martes de margarita (+ Laguna azul), miércoles de cubetazo (+ 2 cervezas o empanaditas). Hoy se registran como cortesía con motivo «Promo del día»; reglas automáticas por día y hora quedan para una fase siguiente.
+- **Promos del día**: lunes de malteada (+ soda gratis), martes de margarita (+ Laguna azul), miércoles de cubetazo (+ 2 cervezas o quesadillas). Hoy se registran como cortesía con motivo «Promo del día»; reglas automáticas por día y hora quedan para una fase siguiente.
 
 > Los precios que ves son **de ejemplo**: dilo al empezar. La carta QR lo dice en el pie.
 
@@ -116,17 +142,18 @@ La sesión dura 12 h (un turno), vive atada a su dispositivo y se revoca al desa
 
 ## Datos sembrados
 
-- Marca **Comal Azul** (`_branding/`): logo SVG propio en `public/brand/`, colores en `tenants.settings.brand` (selva `#1E4A2A`, hawai oscuro `#1F6E8C`, pola `#F7CA50`), umbrales de barra y cocina 6/12 min.
-- 41 productos en 10 categorías (cócteles de la casa, cervezas, cubetazos, licores, sangrías, malteadas con licor, para picar, sodas saborizadas, jugos y limonadas, bebidas calientes), tomados de su carta e Instagram. **Precios sugeridos de mercado, de ejemplo**, con INC 8 % incluido.
-- Estaciones **Barra** (principal: todo lo de tomar) y **Cocina** (lo de picar).
-- Modificadores de bar: hielo, escarchado (sal, tajín, azúcar), cerveza sola / limón y sal / michelada (+$ 3.000), marca del cubetazo (Heineken +$ 12.000, Corona +$ 22.000), media o botella (+$ 55.000), acompañantes, jugo en agua o en leche, chorizo jalapeño o casero, sangría copa o jarra, sabor de la soda (los 4 sabores son de ejemplo).
-- 20 notas rápidas («Poco dulce», «Bien fría», «Destapar en la mesa», «Ají aparte», «Bien doraditas», «Sin azúcar»…).
-- Porciones contadas: empanaditas (24) y el **cubetazo del partido** (10, «Del día», hasta agotar).
-- **Fotos**: `node scripts/fotos-comal.mjs` recorta 16 fotos de producto desde `_comal/ig/` a `public/fotos/comal/` (con miniaturas). Ninguna de las dos carpetas se versiona (`.git/info/exclude`): son material del local. La semilla solo asigna la foto si el archivo existe; **en un clon limpio salen placeholders de marca**. Las fotos viejas de `public/menu/` (Comal Azul) ya no se usan.
-- Un salón de **24 mesas** con QR cada una (redondas de 2–4 y algunas cuadradas; las 12 y 18 de 6).
+Todo es ficticio (`server/db/seed-data.ts`):
+
+- Marca **Comal Azul** (`_branding/`): logo SVG propio en `public/brand/`, colores en `tenants.settings.brand` (terracota `#A8431F`, talavera `#1F4E8C`, maíz `#F2B233`), tipografía Young Serif, umbrales de barra y cocina 6/12 min.
+- 42 productos en 10 categorías (cócteles de la casa, cervezas, cubetazos, tequilas y licores, sangrías, malteadas con licor, antojitos, sodas, jugos y limonadas, bebidas calientes). **Precios de ejemplo**, con INC 8 % incluido. Las fotos de `public/menu/` son provisionales, generadas con IA.
+- Estaciones **Barra** (principal: todo lo de tomar) y **Cocina** (los antojitos).
+- Modificadores: hielo, escarchado (sal, tajín, azúcar), cerveza sola / limón y sal / michelada (+$ 3.000), marca del cubetazo, media o botella, acompañantes, salsa del choriqueso, sangría copa o jarra, sabor de la soda.
+- 20 notas rápidas («Poco dulce», «Bien fría», «Salsa aparte», «Bien doradas»…).
+- Porciones contadas: quesadillas (24) y el **cubetazo del partido** (10, «Del día», hasta agotar).
+- Un salón de **24 mesas** con QR cada una. Plan completo: Comandas, Caja, Pedido QR y Carta pública.
 - Llave Bre-B ficticia `@comalazul`. Razón social y NIT del documento POS: de ejemplo.
-- 31 días de historial de bar hasta el momento del reinicio (~900 órdenes), día por día según el calendario (`server/db/seed-calendar.ts`): festivos de Colombia y domingos de puente, quincena, Halloween, partidos de Nacional y la promo de cada día (lunes malteada, martes margarita, miércoles cubetazo, cortesía del partido). El horario cambia por día (domingo y festivo desde las 12, viernes, sábado y víspera de festivo hasta medianoche), entre semana floja atiende una sola mesera y las mesas no se cruzan. Pagos, turnos cerrados con arqueo y documentos POS. Hoy quedan abiertas las cuentas que siguen en curso a esa hora (menos las mesas 3 y 4, que usan el smoke y el guion de /demo) y el turno de caja de hoy.
-- Los IDs y los tokens QR de la demo son estables: la carta de la mesa 1 queda siempre en la misma URL (la lista sale de `GET /api/tables`, campo `qrToken`; la página es `/carta/<qrToken>`).
+- 31 días de historial hasta el momento del reinicio (~800 órdenes), día por día según el calendario (`server/db/seed-calendar.ts`): festivos de Colombia, quincena, Halloween, partidos y la promo de cada día.
+- Los IDs y los tokens QR de la demo son estables: la lista sale de `GET /api/tables` (campo `qrToken`) y la página es `/carta/<qrToken>`.
 
 `POST /api/demo/reset` (admin, con `NUXT_DEMO_MODE=true`) restaura todo en ~3 s.
 
@@ -146,7 +173,6 @@ La sesión dura 12 h (un turno), vive atada a su dispositivo y se revoca al desa
 | `pnpm tenant:create` | Alta de un bar con enlace de activación de 48 h |
 | `pnpm tenant:modules` | Muestra o cambia los módulos del plan de un bar |
 | `pnpm thumbs` | Genera las miniaturas de `public/menu/` (sharp) |
-| `node scripts/fotos-comal.mjs` | Recorta las fotos de producto de Comal Azul desde `_comal/ig/` (solo en local; luego `pnpm db:seed`) |
 | `pnpm smoke` | Smoke test del flujo completo contra el servidor en marcha (`BASE=http://localhost:3210`, requiere `jq`) |
 | `pnpm audit:prod` | `pnpm audit --prod --audit-level=high` (lo corre CI) |
 
@@ -264,7 +290,7 @@ Crea el bar, local, piso, mesas con QR, estaciones y la cuenta del proveedor, **
 
 ### Landing
 
-`/` muestra la landing de Otra Ronda a quien no tiene sesión ni cookie de equipo; un navegador autorizado como equipo de un bar va a `/login`, y con sesión abierta va a su pantalla de rol. Las imágenes de `public/landing/` (incluida la OG de 1200×630) se regeneran con `node scripts/landing-images.mjs`, a partir de las capturas con datos ficticios de `_producto/landing-src/`.
+`/` muestra la landing de Otra Ronda a quien no tiene sesión ni cookie de equipo; un navegador autorizado como equipo de un bar va a `/login`, y con sesión abierta va a su pantalla de rol. Las imágenes de `public/landing/` (incluida la OG de 1200×630) se regeneran con `node scripts/landing-images.mjs`, a partir de capturas con datos ficticios que no se versionan.
 
 ### Riesgos aceptados
 

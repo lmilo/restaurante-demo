@@ -368,7 +368,7 @@ export const orders = pgTable(
     guests: integer('guests'),
     /** Nota general de la orden ("cliente con afán") */
     note: text('note'),
-    /** Nombre de la cuenta en barra ("Juan, camiseta roja"): obligatorio en barra, nulo en los demás canales */
+    /** Nombre de la cuenta en barra ("Juan en la barra"): obligatorio en barra, nulo en los demás canales */
     tabName: text('tab_name'),
     version: integer('version').notNull().default(1),
     openedBy: uuid('opened_by').notNull(),
