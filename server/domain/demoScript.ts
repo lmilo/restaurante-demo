@@ -21,7 +21,7 @@ import { placeOrder } from './qrOrders'
 
 export const SCRIPT_TABLE = '4'
 export const SCRIPT_PRODUCT_SOLD_OUT = 'Mojito tropical'
-/** Promo de los martes en Comal Azul: por una margarita, una Laguna azul gratis */
+/** Promo de los martes: por una margarita, una Laguna azul gratis */
 export const SCRIPT_COMP_PRODUCT = 'Laguna azul'
 /** Lo que pide el cliente desde el QR de la mesa del guion: una bebida de barra y algo de la cocina */
 export const SCRIPT_QR_PRODUCTS = [{ name: 'Limonada natural', qty: 2 }, { name: 'Nachos', qty: 1 }] as const
@@ -111,15 +111,15 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
       const view = await getOrderView(ctx, order.id)
       if (view.items.some((i) => i.status !== 'void' && i.status !== 'rejected_sold_out')) return { orderId: order.id, skipped: true }
       const c = await catalog(ctx)
-      const comal = c.product('Comal Azul')
+      const azul = c.product('Azul Talavera')
       const margarita = c.product('Margarita')
       const bud = c.product('Budweiser')
-      const empanadas = c.product('Empanaditas')
+      const empanadas = c.product('Quesadillas')
       await addItems(ctx, order.id, [
-        { productId: comal.id, qty: 2, seat: 1, quickNoteIds: c.note(comal, 'Poco dulce') },
+        { productId: azul.id, qty: 2, seat: 1, quickNoteIds: c.note(azul, 'Poco dulce') },
         { productId: margarita.id, qty: 1, seat: 2, modifierIds: [c.mod(margarita, 'Escarchado', 'Sal')] },
         { productId: bud.id, qty: 2, seat: 3, modifierIds: [c.mod(bud, 'Cerveza', 'Michelada')] },
-        { productId: empanadas.id, qty: 1, seat: null, quickNoteIds: c.note(empanadas, 'Ají aparte'), allergyNote: 'Maní' }
+        { productId: empanadas.id, qty: 1, seat: null, quickNoteIds: c.note(empanadas, 'Salsa aparte'), allergyNote: 'Maní' }
       ])
       const sent = await sendOrder(ctx, order.id)
       return { orderId: order.id, batchId: sent.batchId }
@@ -163,8 +163,8 @@ export async function runScriptStep(ctx: TenantCtx, key: ScriptStepKey) {
     case 'recoger-parcial': {
       const order = await requireOrder(ctx)
       const view = await getOrderView(ctx, order.id)
-      // Los dos Comal Azul salen primero: el ticket de la barra se encoge
-      const first = view.items.find((i) => i.status === 'sent' && !i.held && i.name === 'Comal Azul')
+      // Los dos Azul Talavera salen primero: el ticket de la barra se encoge
+      const first = view.items.find((i) => i.status === 'sent' && !i.held && i.name === 'Azul Talavera')
       if (!first) return { orderId: order.id, skipped: true }
       const r = await pickupItems(ctx, order.id, [first.id])
       return { orderId: order.id, itemIds: r.itemIds }

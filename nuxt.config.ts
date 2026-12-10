@@ -39,9 +39,8 @@ export default defineNuxtConfig({
   // Se descargan en build y se sirven desde /_fonts: cero peticiones a Google en producción
   fonts: {
     families: [
-      // Par `comal` (_branding/TOKENS.md §Tipografía): Kaushan solo para el logotipo y el título de la carta
-      { name: 'Bebas Neue', provider: 'google', weights: [400] },
-      { name: 'Kaushan Script', provider: 'google', weights: [400] },
+      // Par `comal` (_branding/TOKENS.md §Tipografía): Young Serif para titulares y precios de la carta
+      { name: 'Young Serif', provider: 'google', weights: [400] },
       // Pares de settings.brand.fonts (shared/utils/brand.ts). Fraunces (bistro) y Barlow Condensed (taller)
       // solo pesan si un bar los elige: @nuxt/fonts sirve el @font-face y el navegador baja el archivo al usarlo.
       { name: 'Fraunces', provider: 'google', weights: ['700 800'], styles: ['normal', 'italic'] },

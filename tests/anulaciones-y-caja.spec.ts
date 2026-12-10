@@ -9,7 +9,7 @@ import { createTenant, setPortions, type TestTenant } from './helpers'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Orden para llevar con limonada (8.000) y 2 empanaditas (28.000, con porciones) ya enviada: 36.000 */
+/** Orden para llevar con limonada (8.000) y 2 quesadillas (28.000, con porciones) ya enviada: 36.000 */
 async function sentOrder(t: TestTenant) {
   const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar' }))
   const { itemIds } = await t.as('mesera', (ctx) =>

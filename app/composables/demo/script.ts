@@ -52,16 +52,16 @@ const ALL_STEPS: ScriptStep[] = [
     title: 'La mesera abre la mesa 4: cócteles, cervezas y algo de picar',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'Toca Mesa 4. Pide 2 Comal Azul «Poco dulce», una margarita escarchada con sal, 2 Budweiser en michelada y empanaditas con alergia al maní. Envía.',
+    instruction: 'Toca Mesa 4. Pide 2 Azul Talavera «Poco dulce», una margarita escarchada con sal, 2 Budweiser en michelada y quesadillas con alergia al maní. Envía.',
     action: true,
     afterRun: (c) => [toTable(c)]
   },
   {
     key: 'barra',
-    title: 'La barra recibe los tragos y la cocina las empanaditas',
+    title: 'La barra recibe los tragos y la cocina las quesadillas',
     frame: 'cocina',
     center: 'cocina',
-    instruction: 'Cada estación ve solo lo suyo: la TV de la barra los cócteles y las cervezas, la de la cocina las empanaditas con «Llegan para el partido» y el bloque rojo ALERGIA · Maní.',
+    instruction: 'Cada estación ve solo lo suyo: la TV de la barra los cócteles y las cervezas, la de la cocina las quesadillas con «Llegan para el partido» y el bloque rojo ALERGIA · Maní.',
     action: false
   },
   {
@@ -103,10 +103,10 @@ const ALL_STEPS: ScriptStep[] = [
   },
   {
     key: 'recoger-parcial',
-    title: 'La mesera recoge los Comal Azul y el ticket se encoge',
+    title: 'La mesera recoge los Azul Talavera y el ticket se encoge',
     frame: 'mesera',
     center: 'cocina',
-    instruction: 'En la mesera: Mesa 4 › Recoger en los 2 Comal Azul. En la TV de la barra el ticket muestra lo que ya salió y lo que falta.',
+    instruction: 'En la mesera: Mesa 4 › Recoger en los 2 Azul Talavera. En la TV de la barra el ticket muestra lo que ya salió y lo que falta.',
     action: true,
     onEnter: (c) => [toTable(c)]
   },

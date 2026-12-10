@@ -46,8 +46,8 @@ describe('par tipográfico del bar', () => {
   it('genera solo variables --tenant-* para display y script', () => {
     const c = brandVars(undefined, 'comal')
     expect(Object.keys(c).every((k) => k.startsWith('--tenant-'))).toBe(true)
-    expect(c['--tenant-font-display']).toContain('Bebas Neue')
-    expect(c['--tenant-font-script']).toContain('Kaushan Script')
+    expect(c['--tenant-font-display']).toContain('Young Serif')
+    expect(c['--tenant-font-script']).toContain('Young Serif')
     expect(c['--tenant-display-weight']).toBe('400')
     const n = brandVars({ primary: '#1E4A2A' }, 'neutra')
     expect(n['--tenant-font-display']).toContain('Figtree')

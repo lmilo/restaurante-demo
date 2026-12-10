@@ -6,7 +6,7 @@ ALTER TABLE "platform"."accounts" ADD CONSTRAINT "accounts_free_months_chk" CHEC
 -- A mano (F16: meses gratis y fecha de inicio del cobro). SQL que drizzle-kit no genera.
 -- ============================================================================
 
--- Comal Azul (único fundador) tiene 3 meses gratis; el resto queda con el default de 2
+-- El fundador tiene 3 meses gratis; el resto queda con el default de 2
 UPDATE platform.accounts SET free_months = 3 WHERE kind = 'fundador';
 --> statement-breakpoint
 -- Bares ya activados antes de esta migración: billing_starts_on = primer día de corte en o después de

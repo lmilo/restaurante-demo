@@ -31,7 +31,7 @@ describe('utilidades de UI compartidas', () => {
     expect(Object.keys(vars).every((k) => k.startsWith('--tenant-'))).toBe(true)
     expect(vars['--tenant-on-brand']).toBe('#FFFFFF')
     expect(brandVars({ primary: 'rojo' })).toEqual({})
-    // Verde comal como texto sobre arena falla (2,39): el admin lo rechaza
+    // Verde claro como texto sobre crema falla (2,39): el admin lo rechaza
     expect(brandIssues({ primary: '#7BAF3F', secondary: '#1F6E8C' })).toEqual(['primary'])
   })
 

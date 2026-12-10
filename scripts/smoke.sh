@@ -130,7 +130,7 @@ code() {
   [[ -z "$body" ]] && body='{}'
   curl -s -o /dev/null -w '%{http_code}' -X "$2" -b "$SMOKE_DIR/$1.jar" -H 'content-type: application/json' -d "$body" "$BASE$3"
 }
-CHORIZO=$(pid 'Chorizo con papitas'); MARGARITA=$(pid 'Margarita'); LIMONADA=$(pid 'Limonada natural')
+CHORIZO=$(pid 'Choriqueso'); MARGARITA=$(pid 'Margarita'); LIMONADA=$(pid 'Limonada natural')
 CERVEZA=$(pid 'Budweiser'); MANDARINA=$(pid 'Jugo de mandarina'); HEINEKEN=$(pid 'Heineken')
 ok "carta con $(echo "$MENU" | jq '[.categories[].products[]] | length') productos"
 COCINA_ID=$(echo "$MENU" | jq -r '.stations[] | select(.name=="Cocina") | .id')
@@ -150,8 +150,8 @@ ORDER_ID=$(echo "$ORDER" | jq -r '.id')
 ok "orden #$(echo "$ORDER" | jq -r '.number') abierta"
 req mesera PATCH "/api/orders/$ORDER_ID" '{"note":"cliente con afán"}' | jq -r '"  nota de la orden: \(.note)"'
 ITEMS=$(jq -nc --arg chorizo "$CHORIZO" --arg margarita "$MARGARITA" --arg limonada "$LIMONADA" --arg cerveza "$CERVEZA" \
-  --arg casero "$(mid 'Chorizo con papitas' 'Casero')" \
-  --arg aji "$(qid 'Chorizo con papitas' 'Ají aparte')" --arg sinpicante "$(qid 'Chorizo con papitas' 'Sin picante')" \
+  --arg casero "$(mid 'Choriqueso' 'Rojo')" \
+  --arg aji "$(qid 'Choriqueso' 'Salsa aparte')" --arg sinpicante "$(qid 'Choriqueso' 'Sin picante')" \
   --arg sal "$(mid 'Margarita' 'Sal')" --arg michelada "$(mid 'Budweiser' 'Michelada')" \
   '{items: [
     {productId: $chorizo, qty: 1, seat: 1, modifierIds: [$casero], quickNoteIds: [$aji, $sinpicante],
@@ -186,7 +186,7 @@ step "Cocina (solo lectura): ticket con notas y alergia separadas, all-day"
 TICKETS=$(req cocina GET "/api/kitchen/tickets?stationId=$COCINA_ID")
 echo "$TICKETS" | jq -r '.tickets[] | "  ticket #\(.orderNumber) mesa \(.tableLabel) (\(.orderNote)): \([.items[] | "\(.qty)x \(.name)"] | join(", ")) [\(.urgency)]"'
 [[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[] | select(.allergy) | .allergy.note') == "alérgica al maní" ]] && ok "alergia aparte en el ticket" || fail "alergia aparte en el ticket"
-[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Ají aparte,Sin picante" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
+[[ $(echo "$TICKETS" | jq -r --arg o "$ORDER_ID" '.tickets[] | select(.orderId==$o) | .items[0].quickNotes | join(",")') == "Salsa aparte,Sin picante" ]] && ok "notas rápidas en el ticket" || fail "notas rápidas en el ticket"
 req cocina GET "/api/kitchen/all-day?stationId=$COCINA_ID" | jq -r '.items[] | "  all-day: \(.qty) \(.name)"'
 
 step "Ticket con mesera y mesa con minutos en cocina"
@@ -302,12 +302,12 @@ grep -q 'event: ready' "$PUB_SSE" && ok "stream público listo con Last-Event-ID
 step "Tenant demo-simple (sin caja, una estación, QR y carta pública)"
 SC=$(cd "$ROOT" && pnpm -s device:code --json --tenant demo-simple --name "smoke simple" | jq -r .code)
 req simple POST /api/auth/device "{\"code\":\"$SC\",\"tenant\":\"demo-simple\"}" > /dev/null && ok "dispositivo autorizado en demo-simple"
-# El aparato recuerda su tenant: la lista del personal sale sin ?tenant=, y es la de demo-simple (no la de Comal Azul)
+# El aparato recuerda su tenant: la lista del personal sale sin ?tenant=, y es la de demo-simple (no la del bar de demo)
 SSTAFF=$(req simple GET /api/auth/staff)
-[[ $(echo "$SSTAFF" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 && $(echo "$SSTAFF" | jq '.users | length') == 2 ]] && ok "login del aparato usa su tenant (sin ?tenant=) y no lista a Comal Azul" || fail "lista de personal de demo-simple"
-# Un navegador autorizado SOLO en demo-simple que pide ?tenant=demo: pide autorizar demo, nunca lista a Comal Azul
+[[ $(echo "$SSTAFF" | jq '[.users[] | select(.name=="Julián (caja)")] | length') == 0 && $(echo "$SSTAFF" | jq '.users | length') == 2 ]] && ok "login del aparato usa su tenant (sin ?tenant=) y no lista al bar de demo" || fail "lista de personal de demo-simple"
+# Un navegador autorizado SOLO en demo-simple que pide ?tenant=demo: pide autorizar demo, nunca lista al bar de demo
 CROSS=$(curl -s -b "$SMOKE_DIR/simple.jar" "$BASE/api/auth/staff?tenant=demo")
-[[ $(echo "$CROSS" | jq -r '.data.code // .statusMessage') == "device_not_enrolled" && $(echo "$CROSS" | jq -r '.data.tenant') == "demo" && $(echo "$CROSS" | jq '.users | length') == 0 ]] && ok "?tenant=demo sin aparato de demo pide autorizar demo y no lista a Comal Azul" || fail "?tenant= cayó en otro tenant"
+[[ $(echo "$CROSS" | jq -r '.data.code // .statusMessage') == "device_not_enrolled" && $(echo "$CROSS" | jq -r '.data.tenant') == "demo" && $(echo "$CROSS" | jq '.users | length') == 0 ]] && ok "?tenant=demo sin aparato de demo pide autorizar demo y no lista al bar de demo" || fail "?tenant= cayó en otro tenant"
 # ?tenant=demo-simple explícito sigue funcionando con su cookie
 EXPL=$(curl -s -b "$SMOKE_DIR/simple.jar" "$BASE/api/auth/staff?tenant=demo-simple")
 [[ $(echo "$EXPL" | jq '.users | length') == 2 ]] && ok "?tenant=demo-simple lista a demo-simple" || fail "?tenant=demo-simple"

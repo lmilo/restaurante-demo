@@ -74,7 +74,7 @@ const comalKit = computed(() => usesComalKit(brand.brand.value))
   background-size: 16px 16px;
 }
 .carta-placeholder.is-kit {
-  background-color: var(--selva-50);
-  background-image: radial-gradient(circle at 50% 50%, color-mix(in oklch, var(--pola-500), transparent 55%) 0 2.5px, transparent 3px);
+  background-color: var(--terracota-50);
+  background-image: radial-gradient(circle at 50% 50%, color-mix(in oklch, var(--maiz-500), transparent 55%) 0 2.5px, transparent 3px);
 }
 </style>

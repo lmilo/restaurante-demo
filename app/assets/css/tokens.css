@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    Comal Azul — tokens del sistema de diseño (re-tematizable por tenant)
    Fuente de verdad en prosa: _branding/TOKENS.md
-   Colores sacados de sus piezas de Instagram (_branding/MOODBOARD.md).
+   Paleta: talavera, terracota, maíz y crema (_branding/MOODBOARD.md).
 
    Uso en Nuxt 4 + Tailwind v4 (mismo patrón que gestion-glosas):
      app/assets/css/main.css
@@ -25,16 +25,16 @@
                          servidor con contraste ≥ 4.5 (ver TOKENS.md §Re-tematizar)
 
    Pares que FALLAN y no se usan (TOKENS.md §Contraste): blanco sobre pico (2,45),
-   comal sobre arena (2,39) y blanco sobre hawai claro en texto normal (3,52).
+   verde claro sobre crema (2,39) y blanco sobre talavera claro en texto normal (3,52).
    ═══════════════════════════════════════════════════════════════════ */
 
 @theme {
   /* ── Tipografía ─────────────────────────────────────────────────── */
   /* Display y script son POR BAR: el layout escribe --tenant-font-* desde settings.brand.fonts
-     (shared/utils/brand.ts, pares curados). Sin ellos, neutra: Figtree 800. Bebas Neue y Kaushan Script
+     (shared/utils/brand.ts, pares curados). Sin ellos, neutra: Figtree 800. Young Serif
      son del par `comal` (_branding/TOKENS.md §Tipografía), no del producto.
      Display: titulares, títulos de la carta y precios grandes. Script: SOLO nombre del bar sin logo y lema.
-     El peso va aparte (.fw-display / .fw-script): Bebas solo existe en 400 y la neutra pide 800.
+     El peso va aparte (.fw-display / .fw-script): Young Serif solo existe en 400 y la neutra pide 800.
      Figtree: interfaz y cuerpo, con cifras tabulares para caja. */
   --font-display: var(--tenant-font-display, 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif);
   --font-script: var(--tenant-font-script, 'Figtree', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif);
@@ -86,7 +86,7 @@
   --radius-xl: 20px;
   --radius-pill: 999px;
 
-  /* ── Sombras: tinte selva, nunca negro puro ────────────────────── */
+  /* ── Sombras: tinte barro, nunca negro puro ────────────────────── */
   --shadow-xs: 0 1px 2px rgb(15 31 20 / 0.08);
   --shadow-sm: 0 1px 3px rgb(15 31 20 / 0.10), 0 1px 2px rgb(15 31 20 / 0.06);
   --shadow-md: 0 6px 16px -4px rgb(15 31 20 / 0.16), 0 2px 4px rgb(15 31 20 / 0.06);
@@ -107,34 +107,29 @@
 /* ═════════════════ 2. Primitivos + personal (claro) ═════════════════ */
 :root {
   /* Primitivos de marca — no usar directo en componentes (salvo los pocos que documenta TOKENS.md) */
-  --noche: #0F1F14;          /* selva oscurecido: TV y fondos oscuros */
-  --selva-50: #EDF4EF;
-  --selva-100: #D3E5D8;
-  --selva-300: #8DBF9B;
-  --selva-600: #1E4A2A;      /* color de marca */
-  --selva-700: #163A20;
-  --comal-300: #B5D58A;
-  --comal-500: #7BAF3F;    /* cuerpo de la mascota: relleno e ilustración, nunca texto sobre claro */
-  --pola-300: #FBE3A0;
-  --pola-500: #F7CA50;       /* cerveza y pico: destacados, siempre con texto oscuro */
-  --pola-600: #E8B42A;
-  --pico-100: #FCEBD3;
-  --pico-500: #E89219;       /* avisos y porciones, solo con texto oscuro */
-  --hawai-50: #E8F3F7;
-  --hawai-100: #D3E9F0;
-  --hawai-300: #8CCBE0;
-  --hawai-500: #3593B2;      /* camisa hawaiana: decoración y texto grande */
-  --hawai-600: #1F6E8C;      /* hawai oscuro: acción del personal y foco */
-  --hawai-700: #17566E;
-  --hawai-900: #0B2B38;
-  --madera-500: #8A7356;
-  --madera-700: #5C4427;     /* letreros de madera: bordes y texto secundario de la carta */
-  --arena-50: #FFFBF4;
-  --arena-100: #FBF4E8;      /* fondo de la carta */
-  --arena-200: #F3E7D2;
-  --arena-300: #E5D4B6;
-  --tinta: #1C1F20;          /* caligrafía del logo: texto principal */
-  --hibisco-600: #B3261E;    /* peligro: anular, agotado */
+  --barro-900: #2B1D14;      /* barro oscuro: TV y fondos oscuros */
+  --terracota-50: #FBEFE9;
+  --terracota-500: #C4572F;
+  --terracota-600: #A8431F;  /* color de marca de Comal Azul */
+  --maiz-300: #F8E3B5;
+  --maiz-500: #F2B233;       /* destacados, siempre con texto oscuro */
+  --maiz-600: #E8A317;
+  --chile-100: #FCEBD3;
+  --chile-500: #E89219;      /* avisos y porciones, solo con texto oscuro */
+  --talavera-50: #EEF3FA;
+  --talavera-100: #E4ECF6;
+  --talavera-300: #8FB0DD;
+  --talavera-600: #1F4E8C;   /* azul talavera: acción del personal y foco */
+  --talavera-700: #173C6D;
+  --talavera-900: #0D2240;
+  --barro-500: #9C8268;
+  --barro-700: #6B5444;      /* texto secundario de la carta */
+  --crema-50: #FFFDF8;
+  --crema-100: #FBF5EA;      /* fondo de la carta */
+  --crema-200: #F3E8D4;
+  --crema-300: #E6D6BA;
+  --tinta: #1C1F20;          /* texto principal */
+  --rojo-600: #B3261E;       /* peligro: anular, agotado */
   --gris-0: #FFFFFF;
   --gris-50: #F5F6F2;
   --gris-100: #ECEEE9;
@@ -146,7 +141,7 @@
   --gris-900: #1C1F20;
 
   /* Marca del tenant (sobrescribible) */
-  --brand: var(--tenant-brand, #18181B);          /* tinta de Otra Ronda; Comal Azul guarda los suyos en tenants.settings */
+  --brand: var(--tenant-brand, #18181B);          /* tinta de Otra Ronda; cada bar guarda los suyos en tenants.settings */
   --brand-2: var(--tenant-brand-2, #3F3D39);       /* tinta-2: blanco sobre él 10,9:1 */
   --on-brand: var(--tenant-on-brand, #FFFFFF);
   --brand-hover: color-mix(in oklch, var(--brand), black 16%);
@@ -169,12 +164,12 @@
   --line: var(--gris-300);
   --line-strong: var(--gris-500);
 
-  /* Acción primaria del personal: hawai oscuro, no el verde de marca.
+  /* Acción primaria del personal: azul talavera, no el color de marca.
      Verde junto al rojo de "Anular" se confunde con deuteranopía, y el verde ya es "Recoger". */
   --action: var(--brand-2);
   --action-hover: color-mix(in oklch, var(--brand-2), black 22%);
   --on-action: #FFFFFF;
-  --focus: var(--hawai-600);
+  --focus: var(--talavera-600);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
 
   /* Estados */
@@ -182,11 +177,11 @@
   --on-success: #FFFFFF;
   --success-bg: #E3F2E8;
   --success-fg: #14532F;
-  --warning: var(--pico-500);
+  --warning: var(--chile-500);
   --on-warning: #1C1206;
-  --warning-bg: var(--pico-100);
+  --warning-bg: var(--chile-100);
   --warning-fg: #7A3E00;
-  --danger: var(--hibisco-600);
+  --danger: var(--rojo-600);
   --on-danger: #FFFFFF;
   --danger-bg: #FDE8E6;
   --danger-fg: #8F1C13;
@@ -197,15 +192,15 @@
   /* Disponibilidad de platos */
   --soldout-bg: var(--gris-200);
   --soldout-fg: var(--gris-700);
-  --portions-bg: var(--pico-100);
+  --portions-bg: var(--chile-100);
   --portions-fg: #7A3E00;
 
   /* Mesas (mapa de la mesera). Siempre acompañado de icono + texto. */
   --table-free: var(--surface);
-  --table-busy: var(--hawai-50);
-  --table-kitchen: var(--pico-100);
+  --table-busy: var(--talavera-50);
+  --table-kitchen: var(--chile-100);
   --table-ready: #E3F2E8;
-  --table-bill: var(--pola-300);
+  --table-bill: var(--maiz-300);
 
   /* Duraciones (aquí y no en @theme para poder anularlas con reduced-motion) */
   --dur-instant: 80ms;
@@ -250,14 +245,14 @@
 
   --action: var(--brand-2);
   --action-hover: color-mix(in oklch, var(--brand-2), white 18%);
-  --on-action: var(--hawai-900);
-  --focus: var(--hawai-300);
+  --on-action: var(--talavera-900);
+  --focus: var(--talavera-300);
 
   --success: #3FA36B;
   --on-success: #06140C;
   --success-bg: #13301F;
   --success-fg: #86DBA8;
-  --warning: var(--pola-500);
+  --warning: var(--maiz-500);
   --on-warning: #1A1206;
   --warning-bg: #352409;
   --warning-fg: #F5C46A;
@@ -285,30 +280,30 @@
 
 /* ═════════════════ 4. Superficie del cliente: carta QR / POS ═════════════════ */
 [data-surface='carta'] {
-  --bg: var(--arena-100);
-  --surface: var(--arena-50);
-  --surface-2: var(--arena-200);
-  --surface-raised: var(--arena-50);
+  --bg: var(--crema-100);
+  --surface: var(--crema-50);
+  --surface-2: var(--crema-200);
+  --surface-raised: var(--crema-50);
 
   --ink: var(--tinta);
-  --ink-muted: var(--madera-700);
-  --ink-subtle: var(--madera-700);
+  --ink-muted: var(--barro-700);
+  --ink-subtle: var(--barro-700);
 
-  --line: var(--arena-300);
-  --line-strong: var(--madera-500);
+  --line: var(--crema-300);
+  --line-strong: var(--barro-500);
 
   /* En la carta la acción sí es la marca del bar: es su casa */
   --action: var(--brand);
   --action-hover: var(--brand-hover);
   --on-action: var(--tenant-on-brand, #F7F5F0);
-  --focus: var(--hawai-600);
+  --focus: var(--talavera-600);
 
   --soldout-bg: var(--tinta);
-  --soldout-fg: var(--arena-100);
-  --portions-bg: var(--pola-300);
+  --soldout-fg: var(--crema-100);
+  --portions-bg: var(--maiz-300);
   --portions-fg: #6E3A00;
-  --allergen-bg: var(--hawai-100);
-  --allergen-fg: var(--hawai-700);
+  --allergen-bg: var(--talavera-100);
+  --allergen-fg: var(--talavera-700);
 
   --card-radius: var(--radius-lg);
   --control-radius: var(--radius-md);
@@ -333,10 +328,10 @@
      color de cabecera (luminancia distinta), icono con forma distinta y patrón. */
   --kds-normal-head: #2A3A2F;
   --kds-normal-on: #F2F5EE;
-  --kds-attn-head: var(--pola-500);
+  --kds-attn-head: var(--maiz-500);
   --kds-attn-on: #1A1206;
-  --kds-attn-edge: var(--pola-500);
-  --kds-late-head: var(--hibisco-600);
+  --kds-attn-edge: var(--maiz-500);
+  --kds-late-head: var(--rojo-600);
   --kds-late-on: #FFFFFF;
   --kds-late-edge: #EF5A4C;
   --kds-stripe: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.14) 0 10px, transparent 10px 20px);
@@ -344,9 +339,9 @@
   --kds-new-bg: #F2F5EE;            /* franja NUEVO: el elemento más claro del ticket */
   --kds-new-on: #0B140E;
   --kds-item: #E3E9E0;              /* nombre del plato: un paso por debajo de --ink */
-  --kds-mod: var(--pola-500);       /* "MICHELADA", "SIN HIELO" */
-  --kds-note: var(--hawai-300);     /* nota libre por plato, entre comillas */
-  --kds-order-note-bg: var(--hawai-300);     /* nota general de la orden en la cabecera */
+  --kds-mod: var(--maiz-500);       /* "MICHELADA", "SIN HIELO" */
+  --kds-note: var(--talavera-300);     /* nota libre por plato, entre comillas */
+  --kds-order-note-bg: var(--talavera-300);     /* nota general de la orden en la cabecera */
   --kds-order-note-on: #0B2533;
   --kds-allergy-bg: #8E1B12;        /* bloque ALERGIA: rojo profundo sólido, sin trama */
   --kds-allergy-on: #FFFFFF;
@@ -361,7 +356,7 @@
   --on-success: #06140C;
   --success-bg: #13301F;
   --success-fg: #86DBA8;
-  --warning: var(--pola-500);
+  --warning: var(--maiz-500);
   --on-warning: #1A1206;
   --warning-bg: #352409;
   --warning-fg: #F5C46A;
@@ -375,7 +370,7 @@
 
   --soldout-bg: #F5F0E8;
   --soldout-fg: #0E0C0A;
-  --portions-bg: var(--pola-500);
+  --portions-bg: var(--maiz-500);
   --portions-fg: #1A1206;
 
   --card-radius: var(--radius-sm);

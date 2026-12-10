@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Carta del cliente (QR y pública): arena, una columna de máx. 560 px centrada, guirnalda de
+ * Carta del cliente (QR y pública): crema, una columna de máx. 560 px centrada, guirnalda de
  * bombillos arriba con los colores de marca del tenant.
  * Sin registro, sin cookies de seguimiento, sin pop-ups. La marca la pone la página con
  * useTenantBrand().setBrand(menu.tenant.brand).

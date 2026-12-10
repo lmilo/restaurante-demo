@@ -3,7 +3,7 @@
  * Numérico con stepper "− N +" (botones de 44–48 px). Para porciones ("quedan N"), comensales,
  * partes iguales. Con `money` acepta pesos enteros y muestra separador de miles mientras no se edita.
  *
- *   <UiNumberInput v-model="portions" :min="0" :max="99" aria-label="Porciones de empanaditas" />
+ *   <UiNumberInput v-model="portions" :min="0" :max="99" aria-label="Porciones de quesadillas" />
  *   <UiField label="Base del turno"><UiNumberInput v-model="float" money :step="10000" /></UiField>
  */
 defineOptions({ inheritAttrs: false })

@@ -207,7 +207,7 @@ export async function seedTenant(ctx: TenantCtx, opts: { slug: string; history: 
 
 /**
  * Plan con el que `seedTenant` siembra cuando nadie dice otro: el de los tenants de prueba (con caja,
- * sin QR). Comal Azul se siembra con el plan que tiene (`seedDemo`).
+ * sin QR). El bar de demo se siembra con el plan que tiene (`seedDemo`).
  */
 const FIXTURE_MODULES: TenantModules = { cashier: true, qrOrdering: false, publicMenu: false }
 
@@ -600,7 +600,7 @@ export async function seedDemo(opts: { db?: Db; history?: boolean; actorId?: str
   return withTenant(
     DEMO_TENANT_ID,
     async (ctx) => {
-      // El plan es del proveedor: si Comal Azul ya existe se siembra con el que tiene, no con el de la semilla
+      // El plan es del proveedor: si el bar de demo ya existe se siembra con el que tiene, no con el de la semilla
       const [existing] = await ctx.tx.select({ modules: tenants.modules }).from(tenants).where(eq(tenants.id, ctx.tenantId))
       await resetTenantData(ctx)
       const result = await seedTenant(ctx, { slug: DEMO_TENANT_SLUG, history: opts.history ?? true, modules: existing?.modules ?? DEMO_SETTINGS.modules })

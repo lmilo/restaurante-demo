@@ -59,7 +59,7 @@ async function runAction(t: Toast) {
             type="button"
             :class="[
               'min-h-11 shrink-0 rounded-control px-3 text-[15px] font-black focus-visible:outline-2',
-              t.variant === 'neutral' ? 'text-[var(--hawai-300)] hover:bg-white/10' : 'underline underline-offset-2 hover:bg-black/5'
+              t.variant === 'neutral' ? 'text-[var(--talavera-300)] hover:bg-white/10' : 'underline underline-offset-2 hover:bg-black/5'
             ]"
             @click="runAction(t)"
           >

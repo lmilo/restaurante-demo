@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><g id="isotipo">
-    <circle cx="32" cy="32" r="31" fill="#A8431F"/>
-    <circle cx="32" cy="32" r="24.5" fill="#FBF5EA"/>
-    <g fill="#1F4E8C"><path d="M32 32C27.6 26 27.8 17.5 32 12.5C36.2 17.5 36.4 26 32 32Z" transform="rotate(0 32 32)"/><path d="M32 32C27.6 26 27.8 17.5 32 12.5C36.2 17.5 36.4 26 32 32Z" transform="rotate(90 32 32)"/><path d="M32 32C27.6 26 27.8 17.5 32 12.5C36.2 17.5 36.4 26 32 32Z" transform="rotate(180 32 32)"/><path d="M32 32C27.6 26 27.8 17.5 32 12.5C36.2 17.5 36.4 26 32 32Z" transform="rotate(270 32 32)"/><circle cx="41.5" cy="22.5" r="2.3"/><circle cx="41.5" cy="41.5" r="2.3"/><circle cx="22.5" cy="41.5" r="2.3"/><circle cx="22.5" cy="22.5" r="2.3"/></g>
-    <circle cx="32" cy="32" r="3.2" fill="#FBF5EA"/>
-  </g></svg>

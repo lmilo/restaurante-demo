@@ -316,8 +316,8 @@ const progress = computed(() => ((stepIndex.value + 1) / SCRIPT.value.length) * 
   --stage-line: #4d463f;
   --stage-ink: #f5f0e8;
   --stage-muted: #c4bbaf;
-  --stage-accent: var(--pola-500);
-  --stage-accent-hover: var(--pola-300);
+  --stage-accent: var(--maiz-500);
+  --stage-accent-hover: var(--maiz-300);
   --stage-on-accent: var(--tinta);
   --bezel: #0e0c0b;
   position: fixed;

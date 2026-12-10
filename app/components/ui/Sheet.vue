@@ -4,7 +4,7 @@
  * sin perder la lista). Modal accesible (foco atrapado, Esc cierra, devuelve el foco).
  * Se cierra con "Cerrar" (48 px) o deslizando el asa hacia abajo.
  *
- *   <UiSheet v-model:open="open" title="Comal Azul ×2" description="Puesto 2 · $ 48.000">
+ *   <UiSheet v-model:open="open" title="Azul Talavera ×2" description="Puesto 2 · $ 48.000">
  *     …contenido con scroll…
  *     <template #footer><UiButton block size="lg">Agregar · $ 36.000</UiButton></template>
  *   </UiSheet>

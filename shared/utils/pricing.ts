@@ -63,7 +63,7 @@ export function chargeAmount(account: { billingCycle: 'monthly' | 'annual' }, mo
   return account.billingCycle === 'annual' ? monthly * 10 : monthly
 }
 
-/** Meses gratis por defecto desde la activación: Comal Azul (fundador) 3, el resto 2 */
+/** Meses gratis por defecto desde la activación: El fundador 3, el resto 2 */
 export const DEFAULT_FREE_MONTHS = 2
 export const FOUNDER_FREE_MONTHS = 3
 export const defaultFreeMonths = (kind: AccountKind): number => (kind === 'fundador' ? FOUNDER_FREE_MONTHS : DEFAULT_FREE_MONTHS)

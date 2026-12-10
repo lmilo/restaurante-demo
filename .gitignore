@@ -24,3 +24,10 @@ logs
 # Worktrees de agentes
 .claude/worktrees/
 .playwright-mcp/
+
+# Material privado o de terceros: nunca se versiona
+_producto/
+_comal/
+AUDITORIA-*.md
+qa-enjambre/
+public/fotos/

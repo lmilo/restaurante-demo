@@ -7,7 +7,7 @@ import { nextCounter, withTenant } from './tenant'
 
 /**
  * Segundo tenant de demo, para mostrar el perfil sin caja: una sola estación, carta pública y
- * pedido por QR. Genérico a propósito (nada de Comal Azul). No lleva historial, así que los
+ * pedido por QR. Genérico a propósito (nada de la marca de demo). No lleva historial, así que los
  * tableros nacen vacíos y no hay pagos que sembrar. Los dispositivos autorizados sobreviven al reinicio.
  */
 export const SIMPLE_TENANT_SLUG = 'demo-simple'

@@ -39,9 +39,9 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
       ])
     )
     // Notas rápidas válidas: global, de la categoría Para picar y del producto
-    const ids = await Promise.all(['Para compartir', 'Ají aparte', 'Bien doraditas'].map(noteId))
+    const ids = await Promise.all(['Para compartir', 'Salsa aparte', 'Bien doradas'].map(noteId))
     await t.as('mesera', (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 1, quickNoteIds: ids }]))
-    // Una nota de jugos no aplica a unas empanaditas
+    // Una nota de jugos no aplica a unas quesadillas
     await expect(
       t.as('mesera', async (ctx) => addItems(ctx, o.id, [{ productId: t.product('PIC-EMP'), qty: 1, quickNoteIds: [await noteId('Sin hielo')] }]))
     ).rejects.toMatchObject({ code: 'invalid_quick_note' })
@@ -55,7 +55,7 @@ describe('cocina cero clics: enviado → recogido por la mesera', () => {
     expect(withAllergy!.allergy).toEqual({ note: 'alérgica al maní' })
     expect(withAllergy!.notes).toBe('una sin salsa verde')
     expect(withNotes!.allergy).toBeNull()
-    expect(withNotes!.quickNotes).toEqual(['Para compartir', 'Ají aparte', 'Bien doraditas'])
+    expect(withNotes!.quickNotes).toEqual(['Para compartir', 'Salsa aparte', 'Bien doradas'])
 
     await t.as('mesera', (ctx) => updateOrder(ctx, o.id, { note: 'mesa de cumpleaños' }))
     expect((await t.as('mesera', (ctx) => getOrderView(ctx, o.id))).note).toBe('mesa de cumpleaños')

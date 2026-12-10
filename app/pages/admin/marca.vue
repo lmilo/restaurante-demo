@@ -32,7 +32,7 @@ watch(() => settings.data.value, fill, { immediate: true })
 const validHex = (v: string) => HEX.test(v)
 const issues = computed(() => brandIssues({ primary: form.primary, secondary: form.secondary }))
 const suggestion = computed(() => ({
-  primary: issues.value.includes('primary') ? darkenUntil(form.primary, '#FFFBF4') : null,
+  primary: issues.value.includes('primary') ? darkenUntil(form.primary, '#FFFDF8') : null,
   secondary: issues.value.includes('secondary') ? darkenUntil(form.secondary, '#FFFFFF') : null
 }))
 const saved = computed(() => settings.data.value?.settings.brand)
@@ -194,7 +194,7 @@ async function save() {
         <div class="flex flex-col gap-5">
           <div>
             <p class="mb-2 text-sm font-bold text-ink-muted">Tarjeta de la carta</p>
-            <div class="rounded-card border p-4" style="background: #FFFBF4; border-color: #E5D4B6; color: #1C1F20">
+            <div class="rounded-card border p-4" style="background: #FFFDF8; border-color: #E5D4B6; color: #1C1F20">
               <div class="flex items-center gap-2 text-2xl leading-none" style="color: #1C1F20" :style="pvFonts.script"><span class="size-3 shrink-0 rounded-pill" :style="{ background: pv.accent }" aria-hidden="true" />{{ form.name || 'Tu restaurante' }}</div>
               <p class="mt-3 text-[28px] leading-none" :style="pvFonts.display">Entradas</p>
               <p class="mt-2 text-xl font-extrabold">Plato de la casa</p>
@@ -215,7 +215,7 @@ async function save() {
             </div>
           </div>
           <ul class="grid gap-1 text-sm text-ink-muted" aria-label="Contraste de colores">
-            <li class="flex items-center gap-2"><Icon :name="issues.includes('primary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('primary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Principal sobre arena: {{ issues.includes('primary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
+            <li class="flex items-center gap-2"><Icon :name="issues.includes('primary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('primary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Principal sobre crema: {{ issues.includes('primary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
             <li class="flex items-center gap-2"><Icon :name="issues.includes('secondary') ? 'lucide:circle-x' : 'lucide:circle-check'" :class="['size-4', issues.includes('secondary') ? 'text-danger' : 'text-success']" aria-hidden="true" />Secundario sobre blanco: {{ issues.includes('secondary') ? 'no cumple 4,5:1' : 'cumple 4,5:1' }}</li>
           </ul>
         </div>

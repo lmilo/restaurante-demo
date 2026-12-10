@@ -113,7 +113,7 @@ describe('cortesías: se preparan, se cobran $0 y quedan registradas', () => {
     expect(r.closed).toBe(true)
     const [doc] = await t.as('cajero', ({ tx }) => tx.select().from(fiscalDocuments).where(eq(fiscalDocuments.id, r.fiscalDocument.id)))
     expect(doc!.payload).toMatchObject({ total: 0, taxTotal: 0, courtesies: { count: 1, listValue: 14000 } })
-    expect(doc!.payload.lines[0]).toMatchObject({ description: 'Empanaditas (cortesía)', total: 0, courtesy: { reason: 'Cortesía de la casa', listValue: 14000 } })
+    expect(doc!.payload.lines[0]).toMatchObject({ description: 'Quesadillas (cortesía)', total: 0, courtesy: { reason: 'Cortesía de la casa', listValue: 14000 } })
     // Con saldo pendiente no se cierra así
     const { orderId } = await promoOrder(t, '6')
     await expect(t.as('cajero', (ctx) => closeZeroBalance(ctx, orderId))).rejects.toMatchObject({ code: 'balance_pending' })

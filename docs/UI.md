@@ -2,7 +2,7 @@
 
 > Fase 1.5 · 2026-11-01. Base compartida para los 4 agentes que construyen en paralelo: (1) mesera, (2) cocina + carta QR, (3) caja + documento POS, (4) dashboard + admin. Si algo transversal falta o no te sirve, **no lo cambies: pídelo en tu reporte**.
 >
-> Lee también: `docs/API.md` (contrato de datos), `_branding/BRAND.md` (voz y copy), `_branding/TOKENS.md` (color, tipo, motion), `_branding/LAYOUT.md` (retícula y estados de cada pantalla). Patrones vivos en **`/dev/ui`** (solo en dev). Capturas de referencia en `docs/screens/fase-1-5/`.
+> Lee también: `docs/API.md` (contrato de datos), `_branding/BRAND.md` (voz y copy), `_branding/TOKENS.md` (color, tipo, motion), `_branding/LAYOUT.md` (retícula y estados de cada pantalla). Patrones vivos en **`/dev/ui`** (solo en dev). 
 
 ## 1. Dónde escribe cada agente
 
@@ -212,7 +212,7 @@ Lista de disponibilidad (buscador sin tildes, filtro "Agotados", switch Agotado,
 ## 8. Copy (de BRAND.md, obligatorio)
 
 - **Tuteo**, español colombiano neutro. Nada de "usted" ni voseo.
-- **Producto, no plato**; **Preparando, no «en cocina»**: en Comal Azul casi todo sale de la barra.
+- **Producto, no plato**; **Preparando, no «en cocina»**: en una cantina casi todo sale de la barra.
 - Botones de 1 a 3 palabras con verbo: "Enviar", "Otra ronda", "Dar de cortesía", "Cobrar $ 64.800", "Marcar agotado", "Recoger todo (5 productos)", "Pedir la cuenta".
 - Dinero `$ 18.000` (usa `UiMoney`/`formatMoney`), sin decimales; di si incluye INC.
 - Errores: qué pasó y qué hacer, sin "¡Ups!" ni culpas. "Sin conexión. Tu pedido quedó guardado y se envía solo cuando vuelva el internet. No lo repitas."
@@ -249,7 +249,6 @@ Objetivos táctiles ≥ 48 px (56 la acción principal de la mesera), foco visib
 
 ## 12. Correcciones de la auditoría externa (2026-11-01)
 
-Capturas antes/después en `docs/screens/auditoria/` (`antes/` son las de la auditoría; `despues/` el flujo completo y `/demo` en Automático).
 
 - **TV de cocina (`useTicketFit`)**: un ticket nunca pierde platos. Si es más alto que la pantalla toma 2, 3… columnas contiguas (`span`) y sus platos fluyen entre ellas con un filete punteado («Sigue →» en la cabecera). Si ni con todas cabe, se condensa (`dense`: modificadores y notas a la letra del plato, sin versalitas) y, como último recurso, se corta a la altura de la pantalla con una franja roja al pie que nombra los platos que siguen. La compactación 1-2 también se dispara con un ticket recortado. Mientras mide (`measuring`) nadie se recorta. La alergia dice a qué plato pertenece (`UiAllergyBlock :item`) y se repite bajo el plato.
 - **Caja**: tras la parte 1 de «Iguales» el panel sigue en «Iguales · parte 2 de N»; subtotal e INC se prorratean sobre lo que se cobra ahora («A cobrar ahora»). Desde 1024 px son dos columnas (qué se cobra + totales | propina + medios) y Cobrar queda a la vista a 1024×768 y 1366×768. Chips de efectivo `min-h-tap` sin el monto duplicado; al agregar un medio el foco va a la referencia o a lo recibido.
@@ -262,7 +261,6 @@ Capturas antes/después en `docs/screens/auditoria/` (`antes/` son las de la aud
 
 ### Correcciones del enjambre de QA (2026-11-02)
 
-Capturas en `docs/screens/qa/` (`antes-*` salen del informe del enjambre; `*-despues-*` son de esta pasada).
 
 - **TV sin parámetro**: `/cocina` elige la estación con más tickets activos (empate: menor orden) y nunca se queda en una vacía si otra tiene trabajo (`useKitchenBoard`: `counts`, `others`). El encabezado dice «⇄ Barra 5» con lo que hay en las demás estaciones y el estado vacío nombra la estación («Sin pedidos pendientes en Barra. Hay pedidos en Cocina (9)»). Sin parámetro se escuchan los canales de todas las estaciones; con estación fija, el aviso se refresca cada 20 s.
 - **ALERGIA nunca en la cola** (`useTicketFit(area, keys, isPriority)`): el tanteo prueba los huecos tras el corte; si no cabe, cede el lugar el ticket normal más reciente (uno a uno); solo si ni solo cabe, se ensancha. La ficha de la cola lleva «Alergia» (`QueueChip`).
@@ -278,7 +276,6 @@ Capturas en `docs/screens/qa/` (`antes-*` salen del informe del enjambre; `*-des
 
 ## 13. Barra oculta de la TV y panel «En vivo» (2026-11-02)
 
-Capturas en `docs/screens/en-vivo/`.
 
 - **Barra de la TV** (`CocinaTopBar`, la monta `layouts/kitchen.vue`): overlay fijo de 56 px, translúcido (`bg-surface/85` + blur), sobre el encabezado; no ocupa lugar y no tapa tickets. Aparece con `mousemove`, `pointerdown`, `touchstart` o `keydown` y se oculta a los 3 s (`useIdleVisibility`); sigue visible mientras haya un diálogo abierto o el selector tenga el foco. Oculta va `inert` y `aria-hidden`. Solo anima `opacity` y `transform`, y con `prefers-reduced-motion` no anima. El cursor, oculto en la TV, vuelve mientras la barra está a la vista.
   - Admin: «Viendo como cocina», selector de estación, «Pantalla completa» (Fullscreen API; no sale si el navegador no la soporta) y «Volver al admin» (`/dashboard`, o el `?from=` si es una ruta interna: `safeFrom` descarta URLs externas).
@@ -294,9 +291,9 @@ Capturas en `docs/screens/en-vivo/`.
 
 ## 14. Comal Azul: marca, cortesías, barra y Otra ronda (2026-11-02)
 
-Capturas en `docs/screens/comal/`. Marca y tokens en `_branding/` (Comal Azul quedó en `_branding/_comal-azul/`).
+Marca y tokens en `_branding/`.
 
-- **Marca**: selva `#1E4A2A` (principal), hawai oscuro `#1F6E8C` (acción del personal), pola `#F7CA50` (acento). Logo SVG propio en `public/brand/`. La TV pasa a verde noche; la carta a arena con guirnalda.
+- **Marca**: terracota `#A8431F` (principal), talavera `#1F4E8C` (acción del personal), maíz `#F2B233` (acento). Logo SVG propio en `public/brand/`. La TV pasa a barro oscuro; la carta a crema con guirnalda.
 - **Mesera**
   - Mapa: 24 mesas en un solo salón, y arriba la sección **Barra · cuentas a nombre** (`GET /api/tables` → `tabs`). Abajo, **En barra** (hoja con el nombre del cliente; la cuenta se abre al enviar con `channel: "barra"` y `tabName`) y **Para llevar**. Rutas: `/mesera?barra=<orderId>`.
   - Hoja del producto: «Cuándo sale» (Ya / Después, antes Entrada / Fuerte) y bloque **Cortesía** con interruptor y motivo; el carrito lleva `comp` y la cola offline lo manda en el ítem.

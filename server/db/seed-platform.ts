@@ -13,16 +13,15 @@ export async function seedPlatformAccounts(now = new Date()) {
   const db = usePlatformDb()
   const twoMonthsAgo = new Date(now)
   twoMonthsAgo.setUTCMonth(twoMonthsAgo.getUTCMonth() - 2)
+  // Cuenta de pago a precio de lista, activada hace dos meses, con instalación ya pagada
   await seedAccount(db, DEMO_TENANT_ID, {
-    kind: 'fundador',
-    priceOverride: 150_000,
-    installationFee: 700_000,
+    kind: 'pago',
+    installationFee: 800_000,
     installationPaidAt: localDateKey(twoMonthsAgo, 'America/Bogota'),
     cutDay: 5,
     billingCycle: 'monthly',
-    // Comal Azul: 3 meses gratis desde su activación (4 nov 2026) → primer cobro el 5 feb 2027
-    freeMonths: 3,
-    billingStartsOn: billingStart('2026-11-04', 3, 5)
+    freeMonths: 2,
+    billingStartsOn: billingStart(localDateKey(twoMonthsAgo, 'America/Bogota'), 2, 5)
   })
   await seedAccount(db, SIMPLE_TENANT_ID, { kind: 'demo' })
 }

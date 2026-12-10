@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * Chip seleccionable (aria-pressed). Dos usos:
- * - `variant="note"` (por defecto): notas rápidas de la mesera, 44 px. Activo = hawai oscuro + check.
+ * - `variant="note"` (por defecto): notas rápidas de la mesera, 44 px. Activo = azul talavera + check.
  *   `tone="danger"` para los chips de la caja de alergia (activo = rojo sólido).
  *   `count` > 1 muestra "2 · Sin cebolla" cuando la nota aplica a parte de la cantidad.
- * - `variant="category"`: chips de categoría (carta 40 px, mesera 44 px). Activo = tinta + arena.
+ * - `variant="category"`: chips de categoría (carta 40 px, mesera 44 px). Activo = tinta + crema.
  *
  *   <UiChip v-model:pressed="sinCebolla">Sin cebolla</UiChip>
  *   <UiChip variant="category" :pressed="active === c.id" @click="go(c.id)">{{ c.name }}</UiChip>
@@ -30,7 +30,7 @@ function toggle() {
 const classes = computed(() => {
   if (props.variant === 'category') {
     return pressed.value
-      ? 'bg-[var(--tinta)] text-[var(--arena-100)] border-[var(--tinta)] dark:bg-ink dark:text-bg dark:border-ink'
+      ? 'bg-[var(--tinta)] text-[var(--crema-100)] border-[var(--tinta)] dark:bg-ink dark:text-bg dark:border-ink'
       : 'bg-transparent text-ink border-line-strong hover:bg-surface-2'
   }
   if (props.tone === 'danger') {

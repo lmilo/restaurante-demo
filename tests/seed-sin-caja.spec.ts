@@ -13,7 +13,8 @@ import type { TenantModules } from '../shared/types'
 import { layoutFor, scriptFor } from '../app/composables/demo/script'
 import { createTenant, setTestModules } from './helpers'
 
-const comal: TenantModules = { cashier: false, qrOrdering: true, publicMenu: true }
+const SIN_CAJA: TenantModules = { cashier: false, qrOrdering: true, publicMenu: true }
+const TODO: TenantModules = { cashier: true, qrOrdering: true, publicMenu: true }
 
 async function seedWithHistory(modules: TenantModules) {
   const id = uuidv7()
@@ -21,11 +22,11 @@ async function seedWithHistory(modules: TenantModules) {
   return id
 }
 
-describe('plan de Comal Azul en la semilla', () => {
+describe('plan de la demo en la semilla', () => {
   afterAll(() => closeDb())
 
-  it('Comal Azul no contrata la caja: Comandas, carta pública y pedido por QR', () => {
-    expect(DEMO_SETTINGS.modules).toEqual(comal)
+  it('la demo trae el plan completo: comandas, caja, carta pública y pedido por QR', () => {
+    expect(DEMO_SETTINGS.modules).toEqual(TODO)
   })
 
   it('sin caja, Julián pasa a mesero con el mismo PIN y no queda ningún cajero', () => {
@@ -35,26 +36,26 @@ describe('plan de Comal Azul en la semilla', () => {
     expect(demoUsers(true).find((u) => u.role === 'cajero')).toMatchObject({ pin: '2222' })
   })
 
-  it('el reinicio de Comal Azul no reescribe el plan que el proveedor le dejó', async () => {
+  it('el reinicio de la demo no reescribe el plan que el proveedor le dejó', async () => {
     await seedDemo({ history: false })
-    await setTestModules({ id: DEMO_TENANT_ID }, { cashier: true, qrOrdering: false })
+    await setTestModules({ id: DEMO_TENANT_ID }, { cashier: false, qrOrdering: false })
     try {
       await seedDemo({ history: false })
       const [t] = await withTenant(DEMO_TENANT_ID, ({ tx }) => tx.select({ modules: tenants.modules }).from(tenants).where(eq(tenants.id, DEMO_TENANT_ID)))
-      expect(t!.modules).toMatchObject({ cashier: true, qrOrdering: false })
-      // Con la caja encendida el equipo vuelve a traer al cajero
+      expect(t!.modules).toMatchObject({ cashier: false, qrOrdering: false })
+      // Sin caja el equipo no trae cajero
       const roles = await withTenant(DEMO_TENANT_ID, ({ tx }) => tx.select({ role: users.role }).from(users))
-      expect(roles.some((r) => r.role === 'cajero')).toBe(true)
+      expect(roles.some((r) => r.role === 'cajero')).toBe(false)
     } finally {
-      await setTestModules({ id: DEMO_TENANT_ID }, comal)
+      await setTestModules({ id: DEMO_TENANT_ID }, TODO)
     }
     await seedDemo({ history: false })
     const [t] = await withTenant(DEMO_TENANT_ID, ({ tx }) => tx.select({ modules: tenants.modules }).from(tenants).where(eq(tenants.id, DEMO_TENANT_ID)))
-    expect(t!.modules).toEqual(comal)
+    expect(t!.modules).toEqual(TODO)
   })
 
   it('historia sin caja: cuentas cerradas sin pagos, turnos ni documentos, y con pedidos por QR', async () => {
-    const id = await seedWithHistory(comal)
+    const id = await seedWithHistory(SIN_CAJA)
     await withTenant(id, async ({ tx }) => {
       const n = async (t: typeof payments | typeof cashSessions | typeof fiscalDocuments) => (await tx.select({ n: count() }).from(t))[0]!.n
       expect(await n(payments)).toBe(0)
@@ -107,9 +108,9 @@ describe('guion de /demo según los módulos', () => {
   })
 
   it('el guion sin caja no cobra: pide por QR, cierra la mesa a mano y termina en el dashboard', () => {
-    const keys = scriptFor(comal).map((s) => s.key)
+    const keys = scriptFor(SIN_CAJA).map((s) => s.key)
     expect(keys).toEqual(['pedido', 'barra', 'cortesia', 'agotado', 'qr', 'pedido-qr', 'recoger-parcial', 'recoger-todo', 'cierre', 'dashboard'])
-    expect(scriptFor(comal).some((s) => s.frame === 'caja' || s.center === 'caja')).toBe(false)
+    expect(scriptFor(SIN_CAJA).some((s) => s.frame === 'caja' || s.center === 'caja')).toBe(false)
     const conCaja = scriptFor({ cashier: true, qrOrdering: false }).map((s) => s.key)
     expect(conCaja).toEqual(['pedido', 'barra', 'cortesia', 'agotado', 'qr', 'recoger-parcial', 'recoger-todo', 'cuenta', 'cobro', 'documento', 'dashboard'])
   })

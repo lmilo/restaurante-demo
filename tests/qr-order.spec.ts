@@ -95,7 +95,7 @@ describe('pedido desde el QR de mesa', () => {
     await enable(t)
     await setPortions(t, 'PIC-EMP', 0)
     const mixed = await order(t, '4', [{ productId: t.product('PIC-EMP'), qty: 1 }, { productId: t.product('CAL-TIN'), qty: 1 }])
-    expect(mixed.rejected).toEqual([{ name: 'Empanaditas', qty: 1, reason: 'portions_exhausted' }])
+    expect(mixed.rejected).toEqual([{ name: 'Quesadillas', qty: 1, reason: 'portions_exhausted' }])
     expect(mixed.sent).toEqual([{ name: 'Tinto', qty: 1 }])
 
     const alone = await order(t, '5', [{ productId: t.product('PIC-EMP'), qty: 1 }])

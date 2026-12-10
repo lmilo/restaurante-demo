@@ -79,7 +79,7 @@ export function useDemoStage(stage: Ref<HTMLElement | null>) {
   /** Admin se monta la primera vez que se abre: no hace falta en el guion */
   const mounted = reactive<Record<FrameId, boolean>>({ mesera: true, cocina: true, cliente: true, caja: true, dashboard: true, admin: false })
   const size = reactive({ w: 0, h: 0 })
-  // Hasta que lleguen los módulos se asume el plan sin caja (el de Comal Azul)
+  // Hasta que lleguen los módulos se asume el plan sin caja (el de un bar sin caja)
   const modules = computed(() => setup.value?.modules ?? { cashier: false, qrOrdering: true, publicMenu: true })
   const layout = computed(() => layoutFor(modules.value.cashier))
 

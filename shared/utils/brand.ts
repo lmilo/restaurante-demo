@@ -14,8 +14,8 @@ const INK = '#1C1F20'
 const WHITE = '#FFFFFF'
 /** Superficie oscura del personal: los colores de marca se aclaran hasta leerse sobre ella */
 const DARK_SURFACE = '#17201A'
-/** Superficie de la carta (arena-50): ahí el color principal se lee como texto */
-const CARTA_SURFACE = '#FFFBF4'
+/** Superficie de la carta (crema-50): ahí el color principal se lee como texto */
+const CARTA_SURFACE = '#FFFDF8'
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 function channel(c: number): number {
@@ -65,7 +65,7 @@ export function darkenUntil(hex: string, bg = CARTA_SURFACE, min = 4.5): string 
   return '#000000'
 }
 
-/** Reglas del admin al guardar: principal legible como texto sobre la arena de la carta, secundario como acción sobre blanco */
+/** Reglas del admin al guardar: principal legible como texto sobre la crema de la carta, secundario como acción sobre blanco */
 export function brandIssues(colors: BrandColors): string[] {
   const issues: string[] = []
   if (colors.primary && HEX.test(colors.primary) && contrast(colors.primary, CARTA_SURFACE) < 4.5) issues.push('primary')
@@ -97,9 +97,9 @@ export const FONT_PAIRS: Record<FontPairKey, FontPair> = {
   },
   comal: {
     label: 'Comal Azul',
-    description: 'Titulares condensados en mayúsculas y nombre a pincel.',
-    display: { family: "'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif", weight: 400 },
-    script: { family: "'Kaushan Script', 'Brush Script MT', cursive", weight: 400, style: 'normal' }
+    description: 'Serif de cartel de fonda para titulares y precios.',
+    display: { family: "'Young Serif', Georgia, 'Times New Roman', serif", weight: 400 },
+    script: { family: "'Young Serif', Georgia, 'Times New Roman', serif", weight: 400, style: 'normal' }
   },
   bistro: {
     label: 'Bistró',
