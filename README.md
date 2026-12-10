@@ -4,6 +4,10 @@
 
 > **Estado honesto.** Es un proyecto de portafolio en desarrollo activo, no un producto en producción. La demo usa **Comal Azul**, una cantina mexicana ficticia: marca, carta, precios, personas y datos son inventados. El documento POS es simulado (no se transmite a la DIAN). Hoy **no hay demo desplegada**: se corre en local (ver [Arranque](#arranque)). Despliegue previsto en Render + Neon + R2 (`render.yaml`, [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md)).
 
+## Flujo mesera → cocina → caja
+
+![Flujo: la mesera toma la comanda, la TV de barra y cocina la recibe en tiempo real, la caja cobra y emite el documento simulado](docs/demo.gif)
+
 ## Qué resuelve
 
 - La mesera toma la comanda desde el celular, aunque se caiga el internet (cola offline).
