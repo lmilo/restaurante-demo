@@ -30,7 +30,10 @@ export function useCartaMenu(key: MaybeRefOrGetter<string>, kind: CartaKind = 't
   async function load() {
     // La ruta se arma según el tipo de carta: no es un literal que Nitro pueda tipar, así que se fija el tipo a mano
     const untyped = api as unknown as (url: string, opts: object) => Promise<unknown>
-    return (await untyped(base('menu'), { toast: false })) as CartaMenu
+    const m = (await untyped(base('menu'), { toast: false })) as CartaMenu
+    // La marca se fija aquí, antes del render, para que el SSR y la hidratación pinten lo mismo (el watch de abajo corre después)
+    brand.setBrand(m.tenant.brand)
+    return m
   }
   const asyncMenu = useAsyncData(`carta-${kind}-${toValue(key)}`, load)
   const { data: menu, error, refresh } = asyncMenu
