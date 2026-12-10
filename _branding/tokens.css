@@ -1,0 +1,454 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Comal Azul — tokens del sistema de diseño (provisional, re-tematizable)
+   Fuente de verdad en prosa: _branding/TOKENS.md
+
+   Uso en Nuxt 4 + Tailwind v4 (mismo patrón que gestion-glosas):
+     app/assets/css/main.css
+       @import 'tailwindcss';
+       @import './tokens.css';            ← copia de este archivo
+       @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+   Capas:
+     1. @theme          → valores estáticos (fuentes, escala, radios, motion)
+     2. :root           → primitivos de color + semántica de las pantallas del personal (claro)
+     3. [data-theme=dark]    → personal en oscuro (caja/dashboard/admin de noche)
+     4. [data-surface=carta] → lo que ve el cliente: carta QR y documento POS
+     5. [data-surface=cocina]→ TV de cocina: siempre oscuro, tipografía para 2–3 m
+     6. @theme inline   → puente a utilidades: bg-surface, text-ink, border-line…
+
+   Marca del tenant: el layout inyecta en <html style="…"> lo que venga de
+   tenants.settings.colors. Solo se tocan --tenant-*; todo lo demás se deriva.
+     --tenant-brand      color principal (default terracota)
+     --tenant-brand-2    color secundario (default azul talavera)
+     --tenant-on-brand   texto sobre brand: #fff o la tinta, lo calcula el
+                         servidor con contraste ≥ 4.5 (ver TOKENS.md §Re-tematizar)
+   ═══════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* ── Tipografía ─────────────────────────────────────────────────── */
+  --font-display: 'Young Serif', 'Georgia', 'Times New Roman', serif;
+  --font-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Escala de interfaz (personal y carta). Base 16 px: en celular nunca menos. */
+  --text-xs: 0.8125rem;   /* 13 — solo metadatos, nunca acciones */
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.875rem;    /* 14 */
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;      /* 16 */
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;    /* 18 — nombre de plato en lista */
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.375rem;    /* 22 */
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.75rem;    /* 28 */
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 2.25rem;    /* 36 — totales en caja, KPI */
+  --text-3xl--line-height: 1.1;
+  --text-4xl: 3rem;       /* 48 — confirmación de mesa */
+  --text-4xl--line-height: 1;
+
+  /* Escala de cocina (TV 43–50" a 1080p, leída a 2–3 m, solo lectura). Ver LAYOUT.md §Cocina
+     Jerarquía invertida a propósito: lo que cambia el plato (notas, modificadores, alergias)
+     pesa más que el nombre del plato, que el cocinero ya conoce de memoria. */
+  --text-kds-meta: 1.375rem;   /* 22 — mesera, canal, "ya salieron" */
+  --text-kds-item: 1.625rem;   /* 26 / 600 — nombre del plato */
+  --text-kds-mod: 1.875rem;    /* 30 / 800 — modificadores y notas por plato */
+  --text-kds-allergy: 1.875rem;/* 30 / 800 — bloque ALERGIA */
+  --text-kds-order-note: 1.625rem; /* 26 / 800 — nota general en la cabecera */
+  --text-kds-head: 2.5rem;     /* 40 — mesa y cronómetro */
+  --text-kds-allday: 1.75rem;  /* 28 — panel lateral all-day */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-black: 800;
+
+  --tracking-caps: 0.08em;     /* versalitas de etiquetas y estados */
+
+  /* ── Radios ────────────────────────────────────────────────────── */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;   /* tarjeta de plato en la carta */
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* ── Sombras: tinte cálido, nunca negro puro ───────────────────── */
+  --shadow-xs: 0 1px 2px rgb(43 29 20 / 0.08);
+  --shadow-sm: 0 1px 3px rgb(43 29 20 / 0.10), 0 1px 2px rgb(43 29 20 / 0.06);
+  --shadow-md: 0 6px 16px -4px rgb(43 29 20 / 0.16), 0 2px 4px rgb(43 29 20 / 0.06);
+  --shadow-lg: 0 18px 40px -12px rgb(43 29 20 / 0.28);
+  --shadow-sheet: 0 -8px 32px rgb(43 29 20 / 0.20);   /* hoja inferior de la mesera */
+
+  /* ── Motion ────────────────────────────────────────────────────── */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+
+  /* ── Breakpoints (además de los de Tailwind) ───────────────────── */
+  --breakpoint-tablet: 48rem;   /* 768 — caja en tablet */
+  --breakpoint-desk: 80rem;     /* 1280 — dashboard */
+  --breakpoint-tv: 120rem;      /* 1920 — TV de cocina y modo presentación */
+}
+
+/* ═════════════════ 2. Primitivos + personal (claro) ═════════════════ */
+:root {
+  /* Primitivos de marca — no usar directo en componentes */
+  --terracota-50: #FBEFE9;
+  --terracota-100: #F5D9CC;
+  --terracota-300: #E58A66;
+  --terracota-500: #C4572F;
+  --terracota-600: #A8431F;
+  --terracota-700: #8C3718;
+  --barro-500: #9C8268;
+  --barro-700: #6B5444;
+  --barro-900: #2B1D14;
+  --talavera-50: #EEF3FA;
+  --talavera-100: #E4ECF6;
+  --talavera-300: #8FB0DD;
+  --talavera-600: #1F4E8C;
+  --talavera-700: #173C6D;
+  --talavera-900: #0D2240;
+  --crema-50: #FFFDF8;
+  --crema-100: #FBF5EA;
+  --crema-200: #F3E8D4;
+  --crema-300: #E6D6BA;
+  --maiz-300: #F8E3B5;
+  --maiz-500: #F2B233;
+  --maiz-600: #E8A317;
+  --piedra-0: #FFFFFF;
+  --piedra-50: #F6F5F3;
+  --piedra-100: #EFEDEA;
+  --piedra-200: #E7E4E0;
+  --piedra-300: #D9D4CE;
+  --piedra-500: #8A837B;
+  --piedra-600: #6B645C;
+  --piedra-700: #57514A;
+  --piedra-900: #1C1916;
+
+  /* Marca del tenant (sobrescribible) */
+  --brand: var(--tenant-brand, var(--terracota-600));
+  --brand-2: var(--tenant-brand-2, var(--talavera-600));
+  --on-brand: var(--tenant-on-brand, #FFFFFF);
+  --brand-hover: color-mix(in oklch, var(--brand), black 16%);
+  --brand-subtle: color-mix(in oklch, var(--brand), white 88%);
+
+  /* Superficies */
+  --bg: var(--piedra-50);
+  --surface: var(--piedra-0);
+  --surface-2: var(--piedra-100);
+  --surface-raised: var(--piedra-0);
+  --overlay: rgb(28 25 22 / 0.48);
+
+  /* Texto */
+  --ink: var(--piedra-900);
+  --ink-muted: var(--piedra-700);
+  --ink-subtle: var(--piedra-600);
+  --ink-inverse: var(--piedra-50);
+
+  /* Bordes: line = divisor decorativo; line-strong = borde de control (≥ 3:1) */
+  --line: var(--piedra-300);
+  --line-strong: var(--piedra-500);
+
+  /* Acción primaria del personal: talavera, no terracota.
+     Terracota junto al rojo de peligro confunde en un botón de "Anular". */
+  --action: var(--brand-2);
+  --action-hover: color-mix(in oklch, var(--brand-2), black 22%);
+  --on-action: #FFFFFF;
+  --focus: var(--talavera-600);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Estados */
+  --success: #1E6B43;
+  --on-success: #FFFFFF;
+  --success-bg: #E3F2E8;
+  --success-fg: #14532F;
+  --warning: var(--maiz-600);
+  --on-warning: #1C1206;
+  --warning-bg: #FDF0D5;
+  --warning-fg: #7A3E00;
+  --danger: #B42318;
+  --on-danger: #FFFFFF;
+  --danger-bg: #FDE8E6;
+  --danger-fg: #8F1C13;
+  --info: #0B6378;
+  --info-bg: #E0F1F5;
+  --info-fg: #084C5C;
+
+  /* Disponibilidad de platos */
+  --soldout-bg: var(--piedra-200);
+  --soldout-fg: #4A443E;
+  --portions-bg: #FDF0D5;
+  --portions-fg: #7A3E00;
+
+  /* Mesas (mapa de la mesera). Siempre acompañado de icono + texto. */
+  --table-free: var(--surface);
+  --table-busy: var(--talavera-50);
+  --table-kitchen: #FDF0D5;
+  --table-ready: #E3F2E8;
+  --table-bill: #F5D9CC;
+
+  /* Duraciones (aquí y no en @theme para poder anularlas con reduced-motion) */
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-kds-pulse: 1600ms;
+  --dur-kds-enter: 260ms;   /* ticket nuevo: fundido + 12 px hacia arriba */
+  --dur-kds-exit: 220ms;    /* plato o ticket recogido: fundido + colapso */
+  --dur-kds-reflow: 280ms;  /* FLIP de los tickets que se reacomodan */
+
+  /* Tamaños funcionales */
+  --tap-min: 48px;        /* objetivo táctil mínimo (WCAG 2.5.8 pide 24, Apple/Material 44–48) */
+  --tap-primary: 56px;    /* botón principal de la mesera (zona del pulgar) */
+
+  --control-radius: var(--radius-sm);
+  --card-radius: var(--radius-md);
+
+  color-scheme: light;
+}
+
+/* ═════════════════ 3. Personal en oscuro ═════════════════ */
+:root[data-theme='dark'],
+.dark {
+  --brand: var(--tenant-brand-dark, var(--terracota-300));
+  --brand-2: var(--tenant-brand-2-dark, var(--talavera-300));
+  --on-brand: var(--tenant-on-brand-dark, var(--barro-900));
+
+  --bg: #141210;
+  --surface: #1E1B18;
+  --surface-2: #282420;
+  --surface-raised: #282420;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --ink: #F3EFE9;
+  --ink-muted: #B5ADA3;
+  --ink-subtle: #9A9288;
+  --ink-inverse: var(--piedra-900);
+
+  --line: #3A352F;
+  --line-strong: #6E665D;
+
+  --action: var(--brand-2);
+  --action-hover: color-mix(in oklch, var(--brand-2), white 18%);
+  --on-action: var(--talavera-900);
+  --focus: var(--talavera-300);
+
+  --success: #3FA36B;
+  --on-success: #06140C;
+  --success-bg: #13301F;
+  --success-fg: #86DBA8;
+  --warning: var(--maiz-500);
+  --on-warning: #1A1206;
+  --warning-bg: #352409;
+  --warning-fg: #F5C46A;
+  --danger: #E5544A;
+  --on-danger: #1A0503;
+  --danger-bg: #3A1512;
+  --danger-fg: #FF9C92;
+  --info: #4FB3C9;
+  --info-bg: #0E2A31;
+  --info-fg: #86D3E3;
+
+  --soldout-bg: #2E2A26;
+  --soldout-fg: #B5ADA3;
+  --portions-bg: #352409;
+  --portions-fg: #F5C46A;
+
+  --table-free: var(--surface);
+  --table-busy: #16263D;
+  --table-kitchen: #352409;
+  --table-ready: #13301F;
+  --table-bill: #3A1E14;
+
+  color-scheme: dark;
+}
+
+/* ═════════════════ 4. Superficie del cliente: carta QR / POS ═════════════════ */
+[data-surface='carta'] {
+  --bg: var(--crema-100);
+  --surface: var(--crema-50);
+  --surface-2: var(--crema-200);
+  --surface-raised: var(--crema-50);
+
+  --ink: var(--barro-900);
+  --ink-muted: var(--barro-700);
+  --ink-subtle: var(--barro-700);
+
+  --line: var(--crema-300);
+  --line-strong: var(--barro-500);
+
+  /* En la carta la acción sí es la marca: es su casa */
+  --action: var(--brand);
+  --action-hover: var(--brand-hover);
+  --on-action: var(--tenant-on-brand, #FFF8F0);
+  --focus: var(--talavera-600);
+
+  --soldout-bg: var(--barro-900);
+  --soldout-fg: var(--crema-100);
+  --portions-bg: var(--maiz-300);
+  --portions-fg: #6E3A00;
+  --allergen-bg: var(--talavera-100);
+  --allergen-fg: var(--talavera-700);
+
+  --card-radius: var(--radius-lg);
+  --control-radius: var(--radius-md);
+
+  color-scheme: light;
+}
+
+/* ═════════════════ 5. TV de cocina ═════════════════ */
+[data-surface='cocina'] {
+  --bg: #0E0C0A;
+  --surface: #1C1916;
+  --surface-2: #26221E;
+  --surface-raised: #26221E;
+
+  --ink: #F5F0E8;
+  --ink-muted: #BDB4A8;
+  --ink-subtle: #BDB4A8;
+  --line: #3A352F;
+  --line-strong: #6E665D;
+
+  /* Estados del ticket por antigüedad. Tres señales redundantes:
+     color de cabecera (luminancia distinta), icono con forma distinta y patrón. */
+  --kds-normal-head: #34302B;
+  --kds-normal-on: #F5F0E8;
+  --kds-attn-head: var(--maiz-500);
+  --kds-attn-on: #1A1206;
+  --kds-attn-edge: var(--maiz-500);
+  --kds-late-head: #B3261E;
+  --kds-late-on: #FFFFFF;
+  --kds-late-edge: #EF5A4C;
+  --kds-stripe: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.14) 0 10px, transparent 10px 20px);
+
+  --kds-new-bg: #F5F0E8;            /* franja NUEVO: crema, el elemento más claro del ticket */
+  --kds-new-on: #0E0C0A;
+  --kds-item: #E8E1D6;              /* nombre del plato: un paso por debajo de --ink */
+  --kds-mod: var(--maiz-500);       /* "SIN CEBOLLA", "término 3/4" */
+  --kds-note: #8FD3FF;              /* nota libre por plato, entre comillas */
+  --kds-order-note-bg: #8FD3FF;     /* nota general de la orden en la cabecera */
+  --kds-order-note-on: #0B2533;
+  --kds-allergy-bg: #8E1B12;        /* bloque ALERGIA: rojo profundo sólido, sin trama */
+  --kds-allergy-on: #FFFFFF;
+  --kds-allergy-edge: #FF6B5E;      /* filete izquierdo de 8 px */
+  --kds-hold: #B9A8F0;              /* en espera: fuerte que aún no se dispara */
+  --kds-picked: var(--ink-muted);   /* línea "Ya salieron: 2" */
+  --kds-online: #86DBA8;            /* indicador de conexión en la barra inferior */
+  /* Sin tokens de foco: la TV no tiene teclado ni puntero (solo lectura). */
+
+  /* Estados genéricos (conexión, avisos): mismos valores que el personal oscuro */
+  --success: #3FA36B;
+  --on-success: #06140C;
+  --success-bg: #13301F;
+  --success-fg: #86DBA8;
+  --warning: var(--maiz-500);
+  --on-warning: #1A1206;
+  --warning-bg: #352409;
+  --warning-fg: #F5C46A;
+  --danger: #E5544A;
+  --on-danger: #1A0503;
+  --danger-bg: #3A1512;
+  --danger-fg: #FF9C92;
+  --info: #4FB3C9;
+  --info-bg: #0E2A31;
+  --info-fg: #86D3E3;
+
+  --soldout-bg: #F5F0E8;
+  --soldout-fg: #0E0C0A;
+  --portions-bg: var(--maiz-500);
+  --portions-fg: #1A1206;
+
+  --card-radius: var(--radius-sm);
+
+  color-scheme: dark;
+}
+
+/* ═════════════════ Motion reducido ═════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms;
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --dur-kds-pulse: 0ms;   /* el ticket tarde se distingue igual: borde, icono y patrón */
+    --dur-kds-enter: 0ms;
+    --dur-kds-exit: 0ms;
+    --dur-kds-reflow: 0ms;
+  }
+}
+
+/* ═════════════════ 6. Puente a utilidades de Tailwind ═════════════════ */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-raised: var(--surface-raised);
+  --color-overlay: var(--overlay);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-inverse: var(--ink-inverse);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-on-brand: var(--on-brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-success-bg: var(--success-bg);
+  --color-success-fg: var(--success-fg);
+  --color-warning: var(--warning);
+  --color-on-warning: var(--on-warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-fg: var(--warning-fg);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-fg: var(--info-fg);
+  --color-soldout-bg: var(--soldout-bg);
+  --color-soldout-fg: var(--soldout-fg);
+  --color-portions-bg: var(--portions-bg);
+  --color-portions-fg: var(--portions-fg);
+  --color-allergen-bg: var(--allergen-bg);
+  --color-allergen-fg: var(--allergen-fg);
+  --color-table-free: var(--table-free);
+  --color-table-busy: var(--table-busy);
+  --color-table-kitchen: var(--table-kitchen);
+  --color-table-ready: var(--table-ready);
+  --color-table-bill: var(--table-bill);
+  --color-kds-normal: var(--kds-normal-head);
+  --color-kds-attn: var(--kds-attn-head);
+  --color-kds-late: var(--kds-late-head);
+  /* Sufijos -ink/-bg: text-kds-mod, text-kds-item… ya son tamaños de letra (@theme). Sin sufijo chocan */
+  --color-kds-mod-ink: var(--kds-mod);
+  --color-kds-note: var(--kds-note);
+  --color-kds-hold: var(--kds-hold);
+  --color-kds-item-ink: var(--kds-item);
+  --color-kds-allergy-bg: var(--kds-allergy-bg);
+  --color-kds-allergy-edge: var(--kds-allergy-edge);
+  --color-kds-order-note-bg: var(--kds-order-note-bg);
+  --radius-card: var(--card-radius);
+  --radius-control: var(--control-radius);
+  --spacing-tap: var(--tap-min);
+  --spacing-tap-primary: var(--tap-primary);
+}
+
+/* Cifras: dinero y tiempos siempre tabulares para que no "bailen" al cambiar */
+.tabular,
+[data-money],
+[data-timer] {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
