@@ -151,7 +151,7 @@ describe('cuentas en barra: a nombre, sin mesa', () => {
     await expect(t.as('mesera', (ctx) => createOrder(ctx, { channel: 'llevar', tabName: 'Juan' }))).rejects.toMatchObject({ code: 'tab_name_not_allowed' })
     const o = await t.as('mesera', (ctx) => createOrder(ctx, { channel: 'barra', tabName: '  Juan en la barra ' }))
     expect(o).toMatchObject({ channel: 'barra', tabName: 'Juan en la barra', tableId: null })
-    await expect(t.as('mesera', (ctx) => createOrder(ctx, { channel: 'barra', tabName: 'Juan en la barra' }))).rejects.toMatchObject({
+    await expect(t.as('mesera', (ctx) => createOrder(ctx, { channel: 'barra', tabName: 'JUAN en la barra' }))).rejects.toMatchObject({
       code: 'tab_name_taken',
       data: { orderId: o.id }
     })
