@@ -87,11 +87,11 @@
   --radius-pill: 999px;
 
   /* ── Sombras: tinte barro, nunca negro puro ────────────────────── */
-  --shadow-xs: 0 1px 2px rgb(15 31 20 / 0.08);
-  --shadow-sm: 0 1px 3px rgb(15 31 20 / 0.10), 0 1px 2px rgb(15 31 20 / 0.06);
-  --shadow-md: 0 6px 16px -4px rgb(15 31 20 / 0.16), 0 2px 4px rgb(15 31 20 / 0.06);
-  --shadow-lg: 0 18px 40px -12px rgb(15 31 20 / 0.28);
-  --shadow-sheet: 0 -8px 32px rgb(15 31 20 / 0.20);   /* hoja inferior de la mesera */
+  --shadow-xs: 0 1px 2px rgb(43 29 20 / 0.08);
+  --shadow-sm: 0 1px 3px rgb(43 29 20 / 0.10), 0 1px 2px rgb(43 29 20 / 0.06);
+  --shadow-md: 0 6px 16px -4px rgb(43 29 20 / 0.16), 0 2px 4px rgb(43 29 20 / 0.06);
+  --shadow-lg: 0 18px 40px -12px rgb(43 29 20 / 0.28);
+  --shadow-sheet: 0 -8px 32px rgb(43 29 20 / 0.20);   /* hoja inferior de la mesera */
 
   /* ── Motion ────────────────────────────────────────────────────── */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -152,7 +152,7 @@
   --surface: var(--gris-0);
   --surface-2: var(--gris-100);
   --surface-raised: var(--gris-0);
-  --overlay: rgb(15 31 20 / 0.5);
+  --overlay: rgb(43 29 20 / 0.5);
 
   /* Texto */
   --ink: var(--tinta);
@@ -229,19 +229,19 @@
   --brand-2: var(--tenant-brand-2-dark, #D6D3CC);
   --on-brand: var(--tenant-on-brand-dark, #18181B);
 
-  --bg: #0E1511;
-  --surface: #17201A;
-  --surface-2: #212C24;
-  --surface-raised: #212C24;
+  --bg: #141210;
+  --surface: #1E1B18;
+  --surface-2: #282420;
+  --surface-raised: #282420;
   --overlay: rgb(0 0 0 / 0.6);
 
-  --ink: #ECF1EC;
-  --ink-muted: #AEB9B1;
-  --ink-subtle: #96A29A;
+  --ink: #F3EFE9;
+  --ink-muted: #B5ADA3;
+  --ink-subtle: #9A9288;
   --ink-inverse: var(--tinta);
 
-  --line: #2F3B33;
-  --line-strong: #6A766E;
+  --line: #3A352F;
+  --line-strong: #6E665D;
 
   --action: var(--brand-2);
   --action-hover: color-mix(in oklch, var(--brand-2), white 18%);
@@ -265,7 +265,7 @@
   --info-fg: #86D3E3;
 
   --soldout-bg: #26302A;
-  --soldout-fg: #AEB9B1;
+  --soldout-fg: #B5ADA3;
   --portions-bg: #352409;
   --portions-fg: #F5C46A;
 
@@ -313,21 +313,21 @@
 
 /* ═════════════════ 5. TV de barra y de cocina ═════════════════ */
 [data-surface='cocina'] {
-  --bg: #0B140E;
-  --surface: #142019;
-  --surface-2: #1C2A21;
-  --surface-raised: #1C2A21;
+  --bg: #0E0C0A;
+  --surface: #1C1916;
+  --surface-2: #26221E;
+  --surface-raised: #26221E;
 
-  --ink: #F2F5EE;
-  --ink-muted: #B9C4BC;
-  --ink-subtle: #B9C4BC;
-  --line: #2F3B33;
-  --line-strong: #6A766E;
+  --ink: #F5F0E8;
+  --ink-muted: #BDB4A8;
+  --ink-subtle: #BDB4A8;
+  --line: #3A352F;
+  --line-strong: #6E665D;
 
   /* Estados del ticket por antigüedad. Tres señales redundantes:
      color de cabecera (luminancia distinta), icono con forma distinta y patrón. */
-  --kds-normal-head: #2A3A2F;
-  --kds-normal-on: #F2F5EE;
+  --kds-normal-head: #2F2A25;
+  --kds-normal-on: #F5F0E8;
   --kds-attn-head: var(--maiz-500);
   --kds-attn-on: #1A1206;
   --kds-attn-edge: var(--maiz-500);
@@ -336,9 +336,9 @@
   --kds-late-edge: #EF5A4C;
   --kds-stripe: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.14) 0 10px, transparent 10px 20px);
 
-  --kds-new-bg: #F2F5EE;            /* franja NUEVO: el elemento más claro del ticket */
-  --kds-new-on: #0B140E;
-  --kds-item: #E3E9E0;              /* nombre del plato: un paso por debajo de --ink */
+  --kds-new-bg: #F5F0E8;            /* franja NUEVO: el elemento más claro del ticket */
+  --kds-new-on: #0E0C0A;
+  --kds-item: #E8E1D6;              /* nombre del plato: un paso por debajo de --ink */
   --kds-mod: var(--maiz-500);       /* "MICHELADA", "SIN HIELO" */
   --kds-note: var(--talavera-300);     /* nota libre por plato, entre comillas */
   --kds-order-note-bg: var(--talavera-300);     /* nota general de la orden en la cabecera */

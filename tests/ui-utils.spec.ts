@@ -23,7 +23,7 @@ describe('utilidades de UI compartidas', () => {
     expect(contrast('#FFFFFF', '#E89219')).toBeLessThan(3)
     expect(onColor('#1E4A2A')).toBe('#FFFFFF')
     expect(onColor('#F7CA50')).toBe('#1C1F20')
-    expect(contrast(lightenUntil('#1E4A2A'), '#17201A')).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(lightenUntil('#1E4A2A'), '#1E1B18')).toBeGreaterThanOrEqual(4.5)
   })
 
   it('la marca solo escribe variables --tenant-* y valida AA', () => {

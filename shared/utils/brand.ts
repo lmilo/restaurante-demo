@@ -13,7 +13,7 @@ export interface BrandColors {
 const INK = '#1C1F20'
 const WHITE = '#FFFFFF'
 /** Superficie oscura del personal: los colores de marca se aclaran hasta leerse sobre ella */
-const DARK_SURFACE = '#17201A'
+const DARK_SURFACE = '#1E1B18'
 /** Superficie de la carta (crema-50): ahí el color principal se lee como texto */
 const CARTA_SURFACE = '#FFFDF8'
 const HEX = /^#[0-9a-fA-F]{6}$/
