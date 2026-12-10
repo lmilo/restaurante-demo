@@ -197,7 +197,7 @@ const KINDS: { v: Kind; label: string }[] = [
         <div class="pf-grid">
           <div class="pf-field">
             <label for="pf-fee">Instalación (monto)</label>
-            <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 1000000" autocomplete="off" :aria-invalid="!!feeErr" :aria-describedby="feeErr ? 'pf-fee-e' : undefined">
+            <input id="pf-fee" v-model="f.fee" class="pf-input pf-input--mono" inputmode="numeric" placeholder="Ej.: 800000" autocomplete="off" :aria-invalid="!!feeErr" :aria-describedby="feeErr ? 'pf-fee-e' : undefined">
             <p v-if="feeErr" id="pf-fee-e" class="pf-err" role="alert">{{ feeErr }}</p>
           </div>
           <div class="pf-field">
