@@ -1,3 +1,24 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+minimumReleaseAgeExclude:
+  - minimatch@11.0.1
+  - node-forge@1.4.3
+  - '@nuxt/schema@4.6.4'
+  - '@nuxt/nitro-server@4.6.4'
+  - nuxt@4.6.4
+  - '@nuxt/vite-server@4.6.4'
+  - glob@13.0.7
+  - glob@14.0.6
+  - cross-spawn@7.1.0
+  - ws@8.23.0
+  - minimatch@11.0.8
+  - node-forge@1.4.4
+  - terser@5.51.3
+  - tar@8.0.0
+  - tar@8.0.2
+  - tar@7.5.24
+  - cross-spawn@7.1.1
+# tar < 8.0.2 tiene avisos altos y solo entra de forma transitiva (nitropack › @vercel/nft › node-pre-gyp)
+overrides:
+  tar: '>=8.0.2'
