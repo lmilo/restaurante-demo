@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { closeDb, useDb, usePlatformDb } from '../server/db/client'
 import { devices, locations, orderEvents, orderItems, orders, platformAuditLog, platformCharges, platformPriceList, stations, tenants } from '../server/db/schema'
@@ -384,5 +384,17 @@ describe('uso semanal', () => {
     // El otro bar tiene lo suyo y no entró en la suma
     const o = await inTenant(other.id, (ctx) => weeklyUsage(ctx, 3, USAGE_NOW))
     expect(o[1]).toMatchObject({ orders: 2, sales: 16_000, devicesSeen: 0 })
+  })
+
+  it('una zona horaria maliciosa guardada en el bar no se ejecuta como SQL', async () => {
+    const t = await createTenant('use-evil')
+    await seedUsage(t)
+    for (const evil of ["UTC'); drop table orders; --", "x' or 1=1 --", 'America/Bogota\\']) {
+      await db().execute(sql`update tenants set settings = settings || jsonb_build_object('timezone', ${evil}::text) where id = ${t.id}`)
+      await expect(inTenant(t.id, (ctx) => weeklyUsage(ctx, 3, USAGE_NOW))).resolves.toHaveLength(3) // zona inválida: cae a la de por defecto, nunca llega como SQL
+    }
+    // Las órdenes siguen ahí: la entrada se trató como dato, no como SQL
+    const left = await t.as('admin', ({ tx }) => tx.select().from(orders))
+    expect(left.length).toBeGreaterThan(0)
   })
 })

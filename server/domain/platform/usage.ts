@@ -17,6 +17,14 @@ const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`
 type Row = Record<string, unknown>
 const rows = async (ctx: TenantCtx, q: ReturnType<typeof sql>) => (await ctx.tx.execute(q)) as unknown as Row[]
 
+const COLS = {
+  'o.opened_at': sql`o.opened_at`,
+  'o.closed_at': sql`o.closed_at`,
+  'i.created_at': sql`i.created_at`,
+  'd.last_seen_at': sql`d.last_seen_at`
+} as const
+type UsageCol = keyof typeof COLS
+
 /**
  * Uso por semana (lunes a domingo, zona del bar) de las últimas `weeks` semanas, la actual incluida.
  * Solo agregados: nunca filas de negocio.
@@ -39,8 +47,10 @@ export async function weeklyUsage(ctx: TenantCtx, weeks = 8, now = new Date()): 
   const starts = Array.from({ length: weeks }, (_, k) => startOfLocalDay(now, tz, -sinceMonday - 7 * (weeks - 1 - k)))
   const from = starts[0]!
   const to = startOfLocalDay(now, tz, -sinceMonday + 7)
-  const wk = (col: string) => sql.raw(`to_char(date_trunc('week', ${col} at time zone '${tz.replaceAll("'", '')}'), 'YYYY-MM-DD')`)
-  const range = (col: string) => sql`${sql.raw(col)} >= ${ts(from)} and ${sql.raw(col)} < ${ts(to)}`
+  // Las columnas salen de una lista cerrada y la zona va como parámetro: ningún texto dinámico entra al SQL.
+  // Los GROUP BY son posicionales (`group by 1`), así que el parámetro repetido no rompe el agrupado.
+  const wk = (col: UsageCol) => sql`to_char(date_trunc('week', ${COLS[col]} at time zone ${tz}), 'YYYY-MM-DD')`
+  const range = (col: UsageCol) => sql`${COLS[col]} >= ${ts(from)} and ${COLS[col]} < ${ts(to)}`
 
   const [ordersR, itemsR, salesR, staffR, devicesR] = [
     await rows(ctx, sql`select ${wk('o.opened_at')} as w, count(*) as n from orders o where ${range('o.opened_at')} group by 1`),

@@ -98,6 +98,7 @@ export async function resetTenantData(ctx: TenantCtx) {
     'products',
     'categories'
   ]) {
+    // Seguro: `table` sale de la lista fija de arriba, nunca de una entrada externa.
     await tx.execute(sql.raw(`delete from ${table}`))
   }
   await tx.update(diningTables).set({ parentTableId: null })
