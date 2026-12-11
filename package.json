@@ -31,7 +31,7 @@
     "drizzle-orm": "^0.45.4",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.5.34",
-    "postgres": "^3.4.11",
+    "postgres": "^4.2.0",
     "reka-ui": "^2.12.0",
     "sharp": "^0.35.6",
     "uqr": "^0.1.3",
